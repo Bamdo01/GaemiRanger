@@ -1,0 +1,76 @@
+"""자동 시험 공통 준비 (2026-11-26).
+
+실제 돈·실제 데이터를 절대 건드리지 않게 하는 것이 이 파일의 일이다.
+- app 을 불러오기 전에 환경을 바꾼다: 데이터는 임시 폴더, 설정은 tests/test.env (가짜 값), 비밀 값은 지운다
+- 밖으로 나가는 모든 HTTP 를 막는다 (KIS 주문·시세, 텔레그램, Anthropic). 막힌 호출은 시험 실패가 된다
+- AI 는 시험마다 가짜로 바꿔 끼운다 (기본은 부르면 실패)
+"""
+
+import os
+import pathlib
+import tempfile
+
+HERE = pathlib.Path(__file__).parent
+for k in list(os.environ):
+    if k.startswith(("KIS_", "TELEGRAM_", "APP_PASSWORD", "ANTHROPIC_", "CLAUDE_", "DART_", "SESSION_SECRET")):
+        del os.environ[k]
+os.environ["GR_ENV_FILE"] = str(HERE / "test.env")
+os.environ["GR_DATA_DIR"] = tempfile.mkdtemp(prefix="gaemi-test-")
+
+import httpx  # noqa: E402
+import pytest  # noqa: E402
+
+from app import config  # noqa: E402
+
+assert pathlib.Path(config.DATA).resolve() != (config.BASE / "data").resolve(), "시험이 진짜 데이터 폴더를 쓰려 함"
+assert not config.kis_configured() and not config.REAL, "시험에 KIS 설정이 들어옴"
+assert not config.TELEGRAM_BOT_TOKEN and not config.ANTHROPIC_API_KEY and not config.CLAUDE_CODE_OAUTH_TOKEN
+
+PASSWORD = "test-password-1234"
+
+
+def _no_net(*a, **k):
+    raise RuntimeError("시험 중에는 밖으로 나가는 통신이 막혀 있습니다")
+
+
+async def _no_net_async(*a, **k):
+    _no_net()
+
+
+httpx.HTTPTransport.handle_request = _no_net
+httpx.AsyncHTTPTransport.handle_async_request = _no_net_async
+
+from app import activity, ai, alerts, guard, harness, ledger, orders, rules, settings  # noqa: E402
+
+# 모듈마다 데이터 파일 이름. 시험마다 tmp_path 로 옮긴다
+FILES = [
+    (activity, "FILE"), (alerts, "FILE"), (alerts, "SETTINGS"), (alerts, "SEEN"), (guard, "FILE"),
+    (harness, "FILE"), (ledger, "FILE"), (orders, "LOG"), (rules, "FILE"), (rules, "EVENTS"), (settings, "FILE"),
+]
+
+
+async def _ai_forbidden(*a, **k):
+    raise AssertionError("이 시험은 AI 를 부르면 안 됩니다 (가짜 AI 를 끼우세요)")
+
+
+@pytest.fixture(autouse=True)
+def isolated(tmp_path, monkeypatch):
+    for mod, name in FILES:
+        if hasattr(mod, name):
+            monkeypatch.setattr(mod, name, tmp_path / f"{mod.__name__.split('.')[-1]}_{name}{pathlib.Path(getattr(mod, name)).suffix}")
+    harness.data.clear()
+    monkeypatch.setattr(ai, "ask_system", _ai_forbidden)
+    monkeypatch.setattr(ai, "ask_once", _ai_forbidden, raising=False)
+    yield tmp_path
+    harness.data.clear()
+
+
+@pytest.fixture
+def client():
+    from fastapi.testclient import TestClient
+
+    from app import main
+
+    c = TestClient(main.app)
+    assert c.post("/api/login", json={"password": PASSWORD}).status_code == 200
+    return c

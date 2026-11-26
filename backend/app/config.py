@@ -9,8 +9,9 @@ BASE = Path(__file__).resolve().parent.parent
 # GR_ENV_FILE 로 다른 설정 파일을 줄 수 있다 (시험용). 기본은 backend/.env
 load_dotenv(os.getenv("GR_ENV_FILE") or BASE / ".env")
 
-DATA = BASE / "data"  # 토큰 캐시, 주문 기록. .gitignore 에 들어 있다
-DATA.mkdir(exist_ok=True)
+# 토큰 캐시, 주문 기록. .gitignore 에 들어 있다. GR_DATA_DIR 로 다른 폴더를 줄 수 있다 (자동 시험은 임시 폴더를 쓴다)
+DATA = Path(os.getenv("GR_DATA_DIR") or BASE / "data")
+DATA.mkdir(parents=True, exist_ok=True)
 
 # mock(모의투자) 또는 real(실전). 2026-11-23 사용자 결정: 실전으로 완전히 바꾼다 (주문 포함)
 KIS_MODE = os.getenv("KIS_MODE", "mock").strip()
