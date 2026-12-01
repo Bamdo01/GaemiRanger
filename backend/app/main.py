@@ -517,6 +517,15 @@ class AntIn(BaseModel):
     motto: str | None = None
     philosophy: str | None = None
     color: int | None = None
+    tagline: str | None = None
+    job: str | None = None
+    personality: str | None = None
+    voice: str | None = None
+    backstory: str | None = None
+    likes: list[str] | None = None
+    dislikes: list[str] | None = None
+    risk: int | None = None
+    face: dict | None = None
 
 
 class AntStatus(BaseModel):
@@ -525,6 +534,8 @@ class AntStatus(BaseModel):
 
 class AntGen(BaseModel):
     hint: str = ""
+    field: str | None = None  # 이 칸 하나만 다시 만들기
+    draft: dict | None = None  # 지금 화면의 초안 (칸 하나를 다시 만들 때 참고)
 
 
 @app.post("/api/harness", dependencies=api)
@@ -642,7 +653,7 @@ async def gen_ant(b: AntGen):
     if not ai.configured():
         raise HTTPException(400, "AI 가 연결돼 있지 않습니다")
     try:
-        return await ants.generate(b.hint)
+        return await ants.generate(b.hint, b.field, b.draft)
     except ValueError as e:
         raise HTTPException(400, f"AI 답을 읽지 못했습니다: {e}") from e
 

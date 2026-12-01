@@ -591,14 +591,15 @@ ASK = {
 
 
 def _agent_system(a: dict, m: dict, mkt: str) -> str:
+    from . import ants
+
     role, rdesc = ROLES[m["role"]]
     pname, pdesc = PERSONAS[m["persona"]]
     tname, tdesc = TEMPERS[m["temper"]]
     head = (
         f"너는 '{m.get('name') or role}'라는 개미다. '{a['name']}' 가상 투자 계좌(진짜 돈이 아님)를 굴리는 팀의 {role}다. {rdesc}\n"
         f"투자관: {pname} — {pdesc}\n성향: {tname} — {tdesc}\n"
-        + (f"말버릇: {m['motto']} (의견에 자연스럽게 묻어나게)\n" if m.get("motto") else "")
-        + (f"[네 투자 철학 (사용자가 정함, 따른다)] {m['philosophy']}\n" if m.get("philosophy") else "")
+        + (ants.profile_text(m) + "\n" if ants.profile_text(m) else "")
         + 
         "근거는 주어진 데이터(가격, 오늘 등락률, 알림·뉴스 제목, 보유 현황, 팀원 의견)만 쓴다. 데이터에 없는 뉴스·실적은 지어내지 않는다. 한국어로 짧게.\n"
         f"이번에 다루는 시장은 {'국내' if mkt == 'kr' else '미국'} 하나뿐이다. 목표는 시장 평균(코스피·S&P500)보다 더 버는 것이다.\n" + limits_text(a)
@@ -614,12 +615,12 @@ def _agent_system(a: dict, m: dict, mkt: str) -> str:
 
 def solo_system(a: dict, m: dict) -> str:
     """팀원이 최종 결정자 혼자일 때: 단독 지시문 + 그 개미의 캐릭터·교훈"""
+    from . import ants
+
     ls = lessons_text(a, m["id"])
     me = f"\n\n[너] '{m.get('name')}' 개미. 성향 {TEMPERS[m['temper']][0]}, 투자관 {PERSONAS[m['persona']][0]} — {PERSONAS[m['persona']][1]}"
-    if m.get("motto"):
-        me += f"\n말버릇: {m['motto']}"
-    if m.get("philosophy"):
-        me += f"\n[네 투자 철학 (사용자가 정함, 따른다)] {m['philosophy']}"
+    if ants.profile_text(m):
+        me += "\n" + ants.profile_text(m)
     return SYSTEM + me + "\n\n" + limits_text(a) + ("\n\n" + ls if ls else "")
 
 
@@ -812,7 +813,7 @@ async def view() -> dict:
                 "name": a["name"],
                 "kind": a["kind"],
                 "strategy": a["strategy"],
-                "team": team_of(a),
+                "team": [{k: m.get(k) for k in ("id", "ant", "role", "persona", "temper", "name", "motto", "philosophy", "color", "face")} for m in team_of(a)],  # 긴 글 칸은 개미 목록에서
                 "debate": a.get("debate") or {},
                 "enabled": a["enabled"],
                 "start": a["start"],
@@ -834,6 +835,7 @@ async def view() -> dict:
         "personas": {k: {"name": v[0], "desc": v[1]} for k, v in PERSONAS.items()},
         "tempers": {k: {"name": v[0], "desc": v[1]} for k, v in TEMPERS.items()},
         "colors": ants.COLORS,
+        "fields": {"limits": ants.LIMITS, "tagMax": ants.TAG_MAX, "tagLen": ants.TAG_LEN, "faceAcc": ants.FACE_ACC, "faceMood": ants.FACE_MOOD},
     }
     antlist = []
     for x in ants.all_():

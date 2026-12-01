@@ -185,5 +185,8 @@ def test_hq_hire_swap_rest_spawn(monkeypatch):
 
 def test_views_are_json():
     harness.load()
-    json.dumps(run(harness.view()), ensure_ascii=False)
+    v = run(harness.view())
+    json.dumps(v, ensure_ascii=False)
+    assert v["catalog"]["fields"]["limits"]["personality"] == 500  # 화면이 칸 길이를 서버에서 받는다
+    assert all("personality" not in m for a in v["accounts"] for m in a["team"]), "긴 글 칸은 계좌 팀 목록에 넣지 않는다"
     json.dumps(run(harness.summary()), ensure_ascii=False)

@@ -12,6 +12,13 @@ PX = {"MSFT": 400.0, "QQQ": 500.0, "AAPL": 200.0, "KO": 60.0, "AMD": 150.0, "BND
 MOVE = {"MSFT": 1.04, "QQQ": 0.95, "AAPL": 0.98, "KO": 1.02, "AMD": 0.90}
 
 
+# 칸 하나를 다시 만들 때 가짜 AI 가 주는 값
+FIELD_SAMPLES = {
+    "name": "새 개미", "motto": "다시 만든 말버릇", "tagline": "다시 만든 한 줄 소개", "job": "다시 만든 맡은 일", "personality": "다시 만든 성격",
+    "voice": "반말, 짧게", "backstory": "다시 만든 배경 이야기", "likes": ["커피", "산책"], "dislikes": ["야근"], "risk": 70, "philosophy": "다시 만든 투자 철학",
+}
+
+
 def dumps(d: dict) -> str:
     return json.dumps(d, ensure_ascii=False)
 
@@ -35,7 +42,18 @@ def make_ai(systems: list | None = None, hq: dict | None = None, extra: list | N
             if r is not None:
                 return r
         if "개미 캐릭터를 만든다" in system:
-            return dumps({"name": "배당 개미", "role": "analyst", "persona": "buffett", "temper": "cons", "motto": "배당은 거짓말을 안 해", "philosophy": "배당을 10년 넘게 늘린 회사만 본다.", "color": 4})
+            return dumps(
+                {
+                    "name": "배당 개미", "role": "analyst", "persona": "buffett", "risk": 25,
+                    "tagline": "배당을 먼저 보는 느긋한 개미", "job": "배당을 10년 넘게 늘린 회사를 찾아 오래 들고 간다.",
+                    "personality": "느긋하고 말수가 적다. 급등주 이야기가 나오면 한숨부터 쉰다.", "voice": "존댓말, 짧게, 숫자부터",
+                    "backstory": "작은 배당주 하나로 시작해 20년째 같은 집 앞 벤치에서 주식 책을 읽는다.", "likes": ["배당", "낮잠", "벤치"], "dislikes": ["급등주", "빚"],
+                    "motto": "배당은 거짓말을 안 해", "philosophy": "배당을 10년 넘게 늘린 회사만 본다.", "color": 4,
+                }
+            )
+        if "칸 하나를 다시 만든다" in system:
+            field = prompt.split("[다시 만들 칸]", 1)[1].splitlines()[0].strip()
+            return dumps({field: FIELD_SAMPLES.get(field, "다시 만든 값")})
         if '"lessons"' in system:
             return dumps({"lessons": ["시험 교훈: 이익이 꾸준한 대형주 사자는 맞았다", "시험 교훈: 반도체가 급락한 날은 반대가 맞았다"], "note": "시험"})
         if '"moves"' in system:
