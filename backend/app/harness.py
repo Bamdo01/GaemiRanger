@@ -841,5 +841,6 @@ async def view() -> dict:
     for x in ants.all_():
         v = ants.view(x)
         v.update(ant_activity(x["id"]))
+        v["last"] = ants.last_feed(x)  # 개미 목록에 보일 마지막 소식
         antlist.append(v)
     return {"accounts": out, "ants": antlist, "catalog": catalog, "limits": LIMITS, "hard": HARD, "haltPct": HALT_PCT, "hq": evolve.hq_view(), "sessions": market.sessions(), "ai": ai.configured(), "running": state["running"], "lastError": state["lastError"], "fees": {"kr": FEE_KR, "krTax": TAX_KR, "us": FEE_US}}

@@ -491,6 +491,11 @@ async def ai_chat(b: ai.ChatIn):
     return StreamingResponse(gen, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
+@app.get("/api/ai/usage", dependencies=api)
+def ai_usage():
+    return ai.usage()
+
+
 # ---------- 투자 하네스 (가상 계좌) ----------
 class HarnessOn(BaseModel):
     on: bool
@@ -646,6 +651,14 @@ def ant_status(ant_id: str, b: AntStatus):
     harness._save()
     activity.log("harness", f"개미 {'휴직' if b.status == 'rest' else '복귀'}: {x['name']}")
     return ants.view(x)
+
+
+@app.get("/api/ants/{ant_id}/feed", dependencies=api)
+def ant_feed(ant_id: str, before: str = "", limit: int = 30):
+    x = ants.get(ant_id)
+    if not x:
+        raise HTTPException(404, "없는 개미입니다")
+    return ants.feed_page(x, before, limit)
 
 
 @app.post("/api/ants/generate", dependencies=api)

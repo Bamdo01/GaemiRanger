@@ -307,6 +307,61 @@ async def generate(hint: str, field: str | None = None, draft: dict | None = Non
     return check(d)
 
 
+# ---------- 소식 (2026-12-01) ----------
+FEED_MAX = 300
+FEED_KINDS = ("chat_user", "chat_ant", "routine", "system")  # 직접 저장하는 소식. 토론 발언·판단·복기는 기존 기록에서 읽을 때 합친다
+
+
+def add_feed(ant: dict, kind: str, text: str, **meta) -> dict:
+    """개미 소식 하나를 저장한다 (대화, 루틴 결과, 시스템). 최근 300개만 둔다"""
+    if kind not in FEED_KINDS:
+        raise ValueError(f"소식 종류가 잘못됨: {kind}")
+    ant["feedSeq"] = int(ant.get("feedSeq") or 0) + 1
+    item = {"id": f"f{ant['feedSeq']:06d}", "at": _iso(), "kind": kind, "text": str(text)[:4000], **meta}
+    feed = ant.setdefault("feed", [])
+    feed.append(item)
+    del feed[:-FEED_MAX]
+    return item
+
+
+def _derived(ant: dict) -> list[dict]:
+    """토론 발언·결정자 판단·복기를 소식으로 (저장한 것이 아니라 기존 기록에서 읽는다)"""
+    out: list[dict] = []
+    for acc in harness.load()["accounts"]:
+        for d in acc.get("decisions") or []:
+            for s in d.get("debate") or []:
+                if s.get("id") == ant["id"]:
+                    out.append({"id": f"say:{acc['id']}:{d['market']}:{d['at']}", "at": d["at"], "kind": "say", "text": s.get("text") or "", "account": acc["name"], "market": d["market"], "stance": s.get("stance"), "picks": s.get("picks") or [], "block": s.get("block") or []})
+            if d.get("managerId") == ant["id"] and d.get("view"):
+                orders = [f"{'매수' if o.get('side') == 'buy' else '매도'} {o.get('code')}" for o in d.get("orders") or []]
+                out.append({"id": f"dec:{acc['id']}:{d['market']}:{d['at']}", "at": d["at"], "kind": "decision", "text": d["view"], "account": acc["name"], "market": d["market"], "orders": orders, "results": d.get("results") or []})
+    for i, lg in enumerate(ant.get("log") or []):
+        out.append({"id": f"rev:{lg['at']}:{i}", "at": lg["at"], "kind": "review", "text": lg.get("note") or "복기", "added": lg.get("added") or [], "removed": lg.get("removed") or [], "hit": lg.get("hit"), "n": lg.get("n")})
+    return out
+
+
+def feed_page(ant: dict, before: str = "", limit: int = 30) -> dict:
+    """소식을 새것부터 한 쪽. before 는 앞 쪽의 next 값 ("시각|id"). 더 없으면 next 는 빈 글"""
+    items = list(ant.get("feed") or []) + _derived(ant)
+    items.sort(key=lambda x: (x["at"], x["id"]), reverse=True)
+    if before:
+        at, _, iid = before.partition("|")
+        items = [x for x in items if (x["at"], x["id"]) < (at, iid)]
+    limit = max(1, min(100, int(limit)))
+    page = items[:limit]
+    nxt = f"{page[-1]['at']}|{page[-1]['id']}" if len(items) > limit else ""
+    return {"items": page, "next": nxt}
+
+
+def last_feed(ant: dict) -> dict | None:
+    """개미 목록에 보일 마지막 소식 한 줄"""
+    items = feed_page(ant, limit=1)["items"]
+    if not items:
+        return None
+    x = items[0]
+    return {"at": x["at"], "kind": x["kind"], "text": x["text"][:80]}
+
+
 def view(ant: dict) -> dict:
     keys = ("id", "name", "role", "persona", "temper", "motto", "philosophy", "color", "status", "by", "createdAt", "reviewedAt")
     return {

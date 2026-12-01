@@ -74,3 +74,11 @@ def client():
     c = TestClient(main.app)
     assert c.post("/api/login", json={"password": PASSWORD}).status_code == 200
     return c
+
+
+@pytest.fixture
+def fake_harness(monkeypatch):
+    """하네스 판단·복기를 가짜 AI·가짜 시세로 돌릴 때 (시험 서버와 같은 가짜들)"""
+    from tools import dev_server
+
+    dev_server.apply_fakes(False, monkeypatch.setattr)

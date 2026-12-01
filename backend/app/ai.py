@@ -152,6 +152,30 @@ def _count_one() -> None:
     _count["n"] += 1
 
 
+HARNESS_RESERVE = 30  # 하네스 판단 몫으로 남겨 두는 호출 수. 대화·루틴은 하루 한도가 이만큼 남으면 쉰다 (자산 보호가 먼저)
+
+
+def usage() -> dict:
+    """오늘 AI 호출 사용량 (하네스·알림·대화·루틴 모두 같은 한도)"""
+    day = datetime.now(market.KST).strftime("%Y-%m-%d")
+    if _count["day"] != day:
+        _count.update(day=day, n=0)
+    left = max(0, config.AI_DAILY_LIMIT - _count["n"])
+    return {"day": day, "used": _count["n"], "limit": config.AI_DAILY_LIMIT, "left": left, "reserve": HARNESS_RESERVE, "optionalLeft": max(0, left - HARNESS_RESERVE)}
+
+
+def budget_ok(reserve: int = HARNESS_RESERVE) -> bool:
+    return usage()["left"] > reserve
+
+
+async def ask_optional(system: str, prompt: str, max_tokens: int = 1500) -> str:
+    """대화·루틴처럼 없어도 되는 AI 호출. 하루 한도에서 하네스 몫을 남기고 멈춘다 (하네스 호출은 ask_system 으로 한도 끝까지)"""
+    if not budget_ok():
+        u = usage()
+        raise HTTPException(429, f"오늘 AI 호출이 {u['left']}번 남아, 하네스 판단을 위해 대화와 루틴은 쉽니다 (하루 {u['limit']}번 중 하네스 몫 {u['reserve']}번)")
+    return await ask_system(system, prompt, max_tokens)
+
+
 async def answer(b: ChatIn, ctx: str) -> AsyncIterator[str]:
     """글자가 생기는 대로 내보낸다 (화면에 바로 찍힘)"""
     msgs = _check(b)
