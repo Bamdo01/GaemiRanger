@@ -1,13 +1,23 @@
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import AntFace from './AntFace';
+import AntRoom, { AntRoomView } from './AntRoom';
 import { AccountsTab, useHarness, type View } from './HarnessPage';
+import { useIsMobile } from './hooks';
 import { AntCreate } from './AntEdit';
 import type { Ant } from './AntsDex';
 import { ago, KIND_PREFIX, seenAt, type FeedKind } from './antsUtil';
 
 // 개미 (2026-12-01): 그록봇처럼 개미 목록 → 개미마다 방. 위쪽 탭 [개미 | 계좌]. 계좌 탭은 가상 계좌 하네스 화면 그대로
-export default function AntsPage() {
+/** 주소 /ants 와 /ants/:id. 휴대폰은 목록 → 방으로 넘어가고, PC 는 왼쪽 목록 + 오른쪽 방을 같이 보여 준다 */
+export function AntsRoute() {
+  const { id = '' } = useParams();
+  const mobile = useIsMobile();
+  return mobile && id ? <AntRoom /> : <AntsPage selected={id} />;
+}
+
+export default function AntsPage({ selected = '' }: { selected?: string }) {
+  const mobile = useIsMobile();
   const h = useHarness();
   const [sp, setSp] = useSearchParams();
   const tab = sp.get('tab') === 'accounts' ? 'accounts' : 'ants';
@@ -32,6 +42,7 @@ export default function AntsPage() {
     setSp(n, { replace: true });
   };
   const active = x.ants.filter((a) => a.status === 'active').length;
+  const sel = x.ants.find((a) => a.id === selected) ?? [...x.ants].filter((a) => a.status === 'active').sort(byRecent)[0];
   return (
     <div className="assets harness ants-page">
       <div className="seg al-tabs" role="group" aria-label="개미 화면 고르기">
@@ -42,7 +53,18 @@ export default function AntsPage() {
           계좌 {x.accounts.length}
         </button>
       </div>
-      {tab === 'ants' ? <AntList x={x} reload={h.reload} /> : <AccountsTab x={x} reload={h.reload} />}
+      {tab === 'accounts' ? (
+        <AccountsTab x={x} reload={h.reload} />
+      ) : mobile ? (
+        <AntList x={x} reload={h.reload} />
+      ) : (
+        <div className="ants-split">
+          <div className="ants-left">
+            <AntList x={x} reload={h.reload} selected={sel?.id} />
+          </div>
+          <div className="ants-right">{sel ? <AntRoomView key={sel.id} x={x} a={sel} reload={h.reload} embedded /> : <p className="sub">왼쪽에서 개미를 골라 주세요.</p>}</div>
+        </div>
+      )}
     </div>
   );
 }
@@ -54,7 +76,7 @@ function byRecent(a: Ant, b: Ant): number {
   return x === y ? a.name.localeCompare(b.name, 'ko') : x < y ? 1 : -1;
 }
 
-function AntList({ x, reload }: { x: View; reload: () => void }) {
+function AntList({ x, reload, selected = '' }: { x: View; reload: () => void; selected?: string }) {
   const roleName = (a: Ant) => x.catalog.roles[a.role]?.name ?? '';
   const nav = useNavigate();
   const [adding, setAdding] = useState(false);
@@ -84,7 +106,7 @@ function AntList({ x, reload }: { x: View; reload: () => void }) {
       ) : (
         <ul className="al-list">
           {active.map((a) => (
-            <AntRow key={a.id} a={a} role={roleName(a)} onOpen={() => open(a.id)} />
+            <AntRow key={a.id} a={a} role={roleName(a)} selected={a.id === selected} onOpen={() => open(a.id)} />
           ))}
         </ul>
       )}
@@ -96,7 +118,7 @@ function AntList({ x, reload }: { x: View; reload: () => void }) {
           {showRest && (
             <ul className="al-list rest">
               {rest.map((a) => (
-                <AntRow key={a.id} a={a} role={roleName(a)} onOpen={() => open(a.id)} />
+                <AntRow key={a.id} a={a} role={roleName(a)} selected={a.id === selected} onOpen={() => open(a.id)} />
               ))}
             </ul>
           )}
@@ -106,13 +128,13 @@ function AntList({ x, reload }: { x: View; reload: () => void }) {
   );
 }
 
-function AntRow({ a, role, onOpen }: { a: Ant; role: string; onOpen: () => void }) {
+function AntRow({ a, role, selected = false, onOpen }: { a: Ant; role: string; selected?: boolean; onOpen: () => void }) {
   const unread = !!a.last && a.last.at > seenAt(a.id);
   const sub = a.tagline || a.job || (a.motto ? `“${a.motto}”` : a.title);
   const meta = [a.status === 'rest' ? '휴직 중' : a.teams.length ? a.teams.map((t) => t.name).join(', ') : '소속 없음', a.stats.n ? `맞힘 ${a.stats.hit!.toFixed(0)}%` : '채점 전'].join(' · ');
   return (
     <li>
-      <button type="button" className="al-row" onClick={onOpen}>
+      <button type="button" className={`al-row ${selected ? 'sel' : ''}`} aria-current={selected ? 'true' : undefined} onClick={onOpen}>
         <AntFace color={a.color} role={a.role} temper={a.temper} face={a.face} size={48} rest={a.status === 'rest'} />
         <span className="al-main">
           <span className="al-name">

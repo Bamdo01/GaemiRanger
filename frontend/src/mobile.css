@@ -219,7 +219,7 @@
 
 /* 대화 입력창은 아래 탭 위에 붙는다 */
 @media (max-width: 760px) {
-  .cb { margin: 6px -12px -20px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  .cb { margin: auto -12px -20px; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
   .rt-card, .fd-draft { border-radius: 18px; }
   .rt-card { border: 0; }
   .fd-col { max-width: 88%; }

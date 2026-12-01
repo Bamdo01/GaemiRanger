@@ -7,7 +7,7 @@ import { AntProfile } from './AntEdit';
 import { AntRoutines } from './AntRoutines';
 import { AntStats, type Ant } from './AntsDex';
 import { fmtAt, markSeen, type FeedKind } from './antsUtil';
-import { useHarness } from './HarnessPage';
+import { useHarness, type View } from './HarnessPage';
 import Icon from './Icon';
 
 // 개미 한 마리의 방 (2026-12-01): 위에 얼굴·이름, 탭 [소식 | 프로필 | 루틴 | 성적]
@@ -22,18 +22,10 @@ const MK: Record<string, string> = { kr: '국내', us: '미국' };
 const t16 = (iso: string) => `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
 const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
 
+/** 휴대폰 주소 /ants/:id 용: 데이터를 받아 방 화면을 그린다 */
 export default function AntRoom() {
   const { id = '' } = useParams();
-  const [sp, setSp] = useSearchParams();
   const h = useHarness();
-  const tab: Tab = TABS.find(([k]) => k === sp.get('tab'))?.[0] ?? 'feed';
-  const setTab = (t: Tab) => {
-    const n = new URLSearchParams(sp);
-    if (t === 'feed') n.delete('tab');
-    else n.set('tab', t);
-    setSp(n, { replace: true });
-  };
-  const [msg, setMsg] = useState('');
   if (!h.live)
     return (
       <div className="soon">
@@ -47,8 +39,7 @@ export default function AntRoom() {
         <p>{h.error ? `불러오지 못했습니다: ${h.error}` : '불러오는 중…'}</p>
       </div>
     );
-  const x = h.data;
-  const a = x.ants.find((g) => g.id === id);
+  const a = h.data.ants.find((g) => g.id === id);
   if (!a)
     return (
       <div className="soon">
@@ -60,13 +51,29 @@ export default function AntRoom() {
         </p>
       </div>
     );
+  return <AntRoomView x={h.data} a={a} reload={h.reload} />;
+}
+
+/** 개미 방: 머리(얼굴·이름·상태·휴직), 탭 [소식 | 프로필 | 루틴 | 성적]. embedded 면(PC 오른쪽 칸) 뒤로 가기가 없다 */
+export function AntRoomView({ x, a, reload, embedded = false }: { x: View; a: Ant; reload: () => void; embedded?: boolean }) {
+  const [sp, setSp] = useSearchParams();
+  const tab: Tab = TABS.find(([k]) => k === sp.get('tab'))?.[0] ?? 'feed';
+  const setTab = (t: Tab) => {
+    const n = new URLSearchParams(sp);
+    if (t === 'feed') n.delete('tab');
+    else n.set('tab', t);
+    setSp(n, { replace: true });
+  };
+  const [msg, setMsg] = useState('');
   const status = a.status === 'rest' ? '휴직 중' : `${a.teams.length ? `근무 중 · ${a.teams.map((t) => t.name).join(', ')}` : '대기 중 · 소속 없음'}${a.nextRoutine ? ` · 다음 루틴 ${fmtAt(a.nextRoutine)}` : ''}`;
   return (
-    <div className={`ar ${tab === 'feed' ? 'ar-chat' : ''}`}>
+    <div className={`ar ${tab === 'feed' ? 'ar-chat' : ''} ${embedded ? 'ar-embedded' : ''}`}>
       <header className="ar-head">
-        <Link to="/ants" className="ar-back" aria-label="개미 목록으로">
-          <Icon name="back" />
-        </Link>
+        {!embedded && (
+          <Link to="/ants" className="ar-back" aria-label="개미 목록으로">
+            <Icon name="back" />
+          </Link>
+        )}
         <AntFace color={a.color} role={a.role} temper={a.temper} face={a.face} size={48} rest={a.status === 'rest'} />
         <div className="ar-who">
           <b>{a.name}</b>
@@ -80,7 +87,7 @@ export default function AntRoom() {
             setMsg('');
             try {
               await post(`/api/ants/${a.id}/status`, { status: a.status === 'rest' ? 'active' : 'rest' });
-              h.reload();
+              reload();
             } catch (e) {
               setMsg(err(e));
             }
@@ -97,9 +104,9 @@ export default function AntRoom() {
           </button>
         ))}
       </div>
-      {tab === 'feed' && <AntFeed a={a} />}
-      {tab === 'profile' && <AntProfile a={a} x={x} reload={h.reload} />}
-      {tab === 'routines' && <AntRoutines a={a} />}
+      {tab === 'feed' && <AntFeed key={a.id} a={a} />}
+      {tab === 'profile' && <AntProfile key={a.id} a={a} x={x} reload={reload} />}
+      {tab === 'routines' && <AntRoutines key={a.id} a={a} />}
       {tab === 'stats' && <AntStats a={a} />}
     </div>
   );

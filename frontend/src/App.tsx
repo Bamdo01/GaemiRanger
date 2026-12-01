@@ -7,8 +7,7 @@ import MarketPage from './MarketPage';
 import OrderPage from './OrderPage';
 import RulesPage from './RulesPage';
 import LogPage from './LogPage';
-import AntsPage from './AntsPage';
-import AntRoom from './AntRoom';
+import { AntsRoute } from './AntsPage';
 import SettingsPage from './SettingsPage';
 import StockPage, { StockHome } from './StockPage';
 import { useIsMobile, usePalette } from './hooks';
@@ -89,8 +88,8 @@ export default function App() {
           <Route path="/order" element={<OrderPage />} />
           <Route path="/rules" element={<RulesPage />} />
           <Route path="/log" element={<LogPage />} />
-          <Route path="/ants" element={<AntsPage />} />
-          <Route path="/ants/:id" element={<AntRoom />} />
+          <Route path="/ants" element={<AntsRoute />} />
+          <Route path="/ants/:id" element={<AntsRoute />} />
           <Route path="/harness" element={<HarnessRedirect />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/:menu" element={<MenuSoon />} />

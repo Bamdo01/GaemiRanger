@@ -741,7 +741,7 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .al-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); display: block; }
 .al-rest { align-self: flex-start; }
 
-.ar { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 24px; width: 100%; max-width: 760px; margin: 0 auto; overflow: auto; }
+.ar { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 24px; width: 100%; max-width: 760px; margin: 0 auto; overflow: auto; flex: 1 1 auto; min-height: 0; }
 .ar-head { display: flex; align-items: center; gap: 10px; }
 .ar-back { flex: 0 0 auto; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--seg); color: var(--ink); text-decoration: none; }
 .ar-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -819,7 +819,7 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .fd-draft.done { border-style: solid; border-color: var(--line); background: var(--seg); color: var(--sec); font-size: 13px; }
 
 .ar-chat .fd-wrap { flex: 1 1 auto; min-height: 0; }
-.cb { position: sticky; bottom: 0; z-index: 5; margin: 6px -16px -24px; padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.cb { position: sticky; bottom: 0; z-index: 5; margin: auto -16px -24px; padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .cb-row { display: flex; align-items: flex-end; gap: 8px; }
 .cb-in { flex: 1 1 auto; min-width: 0; min-height: 40px; max-height: 120px; padding: 9px 12px; border-radius: 14px; resize: none; line-height: 1.4; }
 .cb-send { flex: 0 0 auto; height: 40px; border-radius: 14px; }
@@ -885,3 +885,13 @@ button.tb-open:hover { background: rgba(255, 255, 255, 0.04); border-radius: 14p
 .tp-score { flex: 0 0 auto; font-size: 12px; color: var(--sec); }
 @media (min-width: 761px) { .tp-back { align-items: center; } .tp { border-radius: 22px; } }
 .tb > .tb-card { margin-right: 7px; margin-top: 7px; }
+
+/* ---------- PC: 왼쪽 개미 목록 + 오른쪽 개미 방 (2026-12-01) ---------- */
+.ants-split { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 340px minmax(0, 1fr); gap: 16px; align-items: stretch; }
+.ants-left, .ants-right { min-height: 0; overflow: auto; border-radius: 16px; }
+.ants-right { background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; overflow: hidden; }
+.ants-right .ar { max-width: none; padding-top: 14px; flex: 1 1 auto; min-height: 0; }
+.ants-split .al-row { padding: 11px 12px; }
+.al-row.sel { background: var(--seg); }
+.al-row.sel:hover { background: var(--seg-on); }
+.ants-left .al-line { white-space: nowrap; }
