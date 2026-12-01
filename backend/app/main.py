@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import activity, ai, alerts, ants, auth, evolve, guard, config, harness, ledger, market, orders, prices, realtime, rules, settings, telegram, views
+from . import activity, ai, alerts, ants, auth, evolve, guard, config, harness, ledger, market, orders, prices, realtime, routines, rules, settings, telegram, views
 from .kis import URGENT, KISError, kis
 from .universe import UNIVERSE
 
@@ -32,6 +32,7 @@ async def lifespan(_: FastAPI):
         asyncio.create_task(alerts.run_forever()),
         asyncio.create_task(guard.run_forever()),
         asyncio.create_task(harness.run_forever()),
+        asyncio.create_task(routines.run_forever()),
     ]
     yield
     for t in tasks:
@@ -651,6 +652,110 @@ def ant_status(ant_id: str, b: AntStatus):
     harness._save()
     activity.log("harness", f"개미 {'휴직' if b.status == 'rest' else '복귀'}: {x['name']}")
     return ants.view(x)
+
+
+class AntChat(BaseModel):
+    text: str
+
+
+def _ant_context() -> str:
+    """개미 대화에 줄 읽기 전용 자료: 내 자산·걸어 둔 규칙·최근 알림 (ai.context 와 같은 것)"""
+    try:
+        port = get_portfolio("all") if config.kis_configured() else None
+    except HTTPException:
+        port = None
+    return ai.context(port, [r["text"] for r in rules.view()["rules"] if r["state"] == "watching"])
+
+
+ants.context_fn = _ant_context  # 루틴이 '내 자산' 자료를 받을 때 쓴다
+
+
+class RoutineIn(BaseModel):
+    name: str | None = None
+    when: dict | None = None
+    task: str | None = None
+    sources: list[str] | None = None
+    deliver: dict | None = None
+    enabled: bool | None = None
+    fromFeed: str | None = None  # 대화의 루틴 초안 카드에서 만들 때 그 소식 id
+
+
+def _ant_or_404(ant_id: str) -> dict:
+    x = ants.get(ant_id)
+    if not x:
+        raise HTTPException(404, "없는 개미입니다")
+    return x
+
+
+@app.get("/api/ants/{ant_id}/routines", dependencies=api)
+def ant_routines(ant_id: str):
+    x = _ant_or_404(ant_id)
+    return {"routines": [routines.view(r) for r in x.get("routines") or []], "max": routines.MAX_PER_ANT, "sources": routines.SOURCE_NAMES, "ai": ai.usage()}
+
+
+@app.post("/api/ants/{ant_id}/routines", dependencies=api)
+def add_routine(ant_id: str, b: RoutineIn):
+    x = _ant_or_404(ant_id)
+    try:
+        r = routines.add(x, b.model_dump(exclude_none=True, exclude={"fromFeed", "enabled"}), b.fromFeed or "")
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    harness._save()
+    activity.log("harness", f"루틴 만듦: {x['name']} · {r['name']}")
+    return routines.view(r)
+
+
+@app.put("/api/ants/{ant_id}/routines/{rid}", dependencies=api)
+def put_routine(ant_id: str, rid: str, b: RoutineIn):
+    x = _ant_or_404(ant_id)
+    r = routines.get(x, rid)
+    if not r:
+        raise HTTPException(404, "없는 루틴입니다")
+    try:
+        routines.update(x, r, b.model_dump(exclude_none=True, exclude={"fromFeed"}))
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    harness._save()
+    return routines.view(r)
+
+
+@app.delete("/api/ants/{ant_id}/routines/{rid}", dependencies=api)
+def del_routine(ant_id: str, rid: str):
+    x = _ant_or_404(ant_id)
+    if not routines.get(x, rid):
+        raise HTTPException(404, "없는 루틴입니다")
+    routines.remove(x, rid)
+    harness._save()
+    return {"ok": True}
+
+
+@app.post("/api/ants/{ant_id}/routines/{rid}/run", dependencies=api)
+async def run_routine(ant_id: str, rid: str):
+    """지금 시험: 시간표와 상관없이 한 번 실행 (AI 호출이 한 번 나간다)"""
+    x = _ant_or_404(ant_id)
+    r = routines.get(x, rid)
+    if not r:
+        raise HTTPException(404, "없는 루틴입니다")
+    if x.get("status") != "active":
+        raise HTTPException(400, "휴직 중인 개미의 루틴은 돌리지 않습니다")
+    e = await routines.run_one(x, r, "지금 시험")
+    harness._save()
+    return {"run": e, "routine": routines.view(r)}
+
+
+@app.post("/api/ants/{ant_id}/chat", dependencies=api)
+async def ant_chat(ant_id: str, b: AntChat):
+    x = ants.get(ant_id)
+    if not x:
+        raise HTTPException(404, "없는 개미입니다")
+    if not ai.configured():
+        raise HTTPException(503, "AI 가 연결돼 있지 않습니다")
+    try:
+        r = await ants.chat(x, b.text, _ant_context())
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    activity.log("ai", f"개미 대화: {x['name']}")
+    return r
 
 
 @app.get("/api/ants/{ant_id}/feed", dependencies=api)

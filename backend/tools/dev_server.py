@@ -122,13 +122,13 @@ async def fake_market_poll() -> None:
 
 def apply_idle(live: bool, setter=setattr) -> None:
     """백그라운드 반복 작업을 멈춘다 (실시간 소켓, 감시, 알림, 지킴이, 하네스, 텔레그램). 가짜 모드는 시세 수집도 멈춘다"""
-    from app import alerts, guard, harness, market, prices, realtime, rules, telegram
+    from app import alerts, guard, harness, market, prices, realtime, routines, rules, telegram
 
     async def idle(*a, **k):
         while True:
             await asyncio.sleep(3600)
 
-    for mod, name in ((realtime, "kis_forever"), (realtime, "upbit_forever"), (rules, "run_forever"), (alerts, "run_forever"), (guard, "run_forever"), (harness, "run_forever"), (telegram, "poll_forever")):
+    for mod, name in ((realtime, "kis_forever"), (realtime, "upbit_forever"), (rules, "run_forever"), (alerts, "run_forever"), (guard, "run_forever"), (harness, "run_forever"), (routines, "run_forever"), (telegram, "poll_forever")):
         setter(mod, name, idle)
     if not live:
         setter(market, "poll_forever", fake_market_poll)  # 시세·잔고를 5초마다 새로 찍는다 (낡은 값 방지)

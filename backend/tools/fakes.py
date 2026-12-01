@@ -41,6 +41,13 @@ def make_ai(systems: list | None = None, hq: dict | None = None, extra: list | N
             r = f(system, prompt)
             if r is not None:
                 return r
+        if "[개미 대화]" in system:
+            said = prompt.split("[사용자 말]", 1)[-1].strip()
+            if "매일 아침" in said:
+                return dumps({"reply": "알겠어요. 아침 브리핑 루틴 초안을 만들었어요. 아래 카드를 눌러 등록해 주세요.", "routine": {"name": "아침 브리핑", "when": {"type": "weekdays", "time": "07:30"}, "task": "간밤 미국장과 내 보유 종목을 세 줄로 알려 줘", "sources": ["asset", "market"], "deliver": {"app": True, "telegram": False}}})
+            if "주문" in said or "사 줘" in said:
+                return dumps({"reply": "나는 글만 써서 직접 주문은 못 해요. 주문 화면에서 직접 하셔야 해요.", "routine": None})
+            return dumps({"reply": f"(가짜 개미) '{said[:30]}' 에 대한 생각이에요.", "routine": None})
         if "개미 캐릭터를 만든다" in system:
             return dumps(
                 {

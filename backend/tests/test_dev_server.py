@@ -9,7 +9,7 @@ import json
 import pytest
 from fastapi import HTTPException
 
-from app import ai, ants, config, harness, kis, orders, rules, telegram
+from app import ai, ants, config, harness, kis, orders, routines, rules, telegram
 from tools import dev_server
 
 
@@ -44,7 +44,7 @@ def test_safety_silences_telegram_and_clears_secrets(monkeypatch):
 
 def test_idle_stops_background_loops(monkeypatch):
     dev_server.apply_idle(False, monkeypatch.setattr)
-    for loop in (harness.run_forever, rules.run_forever):
+    for loop in (harness.run_forever, rules.run_forever, routines.run_forever):
         with pytest.raises(asyncio.TimeoutError):
             run(asyncio.wait_for(loop(), 0.05))  # 일하지 않고 그냥 기다린다
 
