@@ -40,7 +40,10 @@
   .dd { height: 44px; border-radius: 12px; font-size: 15px; box-shadow: none; }
   .seg { border-radius: 12px; }
   .seg button { height: 36px; font-size: 14px; border-radius: 10px; }
-  .link { font-size: 13.5px; }
+  .link { font-size: 13.5px; position: relative; }
+  .link::after { content: ''; position: absolute; inset: -9px -5px; } /* 글자 링크의 누르는 자리만 넓힌다 (보이는 모양은 그대로) */
+  .seg.sm button { height: 34px; padding: 0 12px; font-size: 13px; } /* 일·주·월, 관심·보유, 매수·매도 같은 작은 선택 단추 (26px 였다) */
+  .set-check { min-height: 36px; }
   .empty { border-radius: 22px; border: 0; }
 
   /* ---------- 내 자산 ---------- */
@@ -195,6 +198,8 @@
   .mbar-run { flex-basis: 100%; margin: 0 -12px; }
   .mbar-s, .mbar-i { border: 0; padding: 8px 12px; }
   .st-price .st-sess { align-self: flex-start; }
+  /* 내 자산 화면은 시장 바가 여백 있는 칸 밖에 놓여서, 바의 -12px 를 받아 줄 12px 를 여기서 준다 (없으면 화면이 가로로 12px 넘침) */
+  .m-mbar { padding: 4px 12px 0; flex-shrink: 0; }
 }
 
 /* 개미 목록·개미 방 (2026-12-01): 휴대폰은 화면 끝까지, 목록은 면 하나에 줄로 */

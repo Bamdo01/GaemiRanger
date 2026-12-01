@@ -137,8 +137,9 @@ export default function Chart({ candles, label, fmt = fmtInt }: { candles: Candl
             </g>
           )}
           {hover !== null && <line x1={g.x(hover)} x2={g.x(hover)} y1={0} y2={PRICE_H + VOL_H} className="cross" />}
-          {g.dateIdx.map((i) => (
-            <text key={i} x={g.x(i)} y={PRICE_H + VOL_H + 16} className="axis num" textAnchor="middle">
+          {g.dateIdx.map((i, k) => (
+            // 첫 날짜는 가운데 맞춤이면 왼쪽 절반이 차트 밖으로 잘렸다 → 왼쪽 끝에 붙여 쓴다
+            <text key={i} x={k === 0 ? 0 : g.x(i)} y={PRICE_H + VOL_H + 16} className="axis num" textAnchor={k === 0 ? 'start' : 'middle'}>
               {vis[i].t.slice(2)}
             </text>
           ))}

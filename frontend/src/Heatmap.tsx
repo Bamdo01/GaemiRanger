@@ -68,7 +68,9 @@ export default function Heatmap({ tiles, palette, label, onPick, scale = 3 }: Pr
         const fs = Math.max(11, Math.min(28, w / (t.name.length * 0.95 + 1.2), h / 3.4));
         const ps = Math.max(11, fs * 0.62);
         const showName = w > 40 && h > 24;
-        const showPct = showName && h > 42;
+        const pctText = t.label ?? changeText(t.pct);
+        // 세로뿐 아니라 가로로도 들어갈 때만 (좁은 칸에서 "▲ +3.29%" 가 잘려 보였다. 안쪽 여백 좌우 18px, 글자 폭은 글자 크기의 약 0.62배)
+        const showPct = showName && h > 42 && w - 18 >= pctText.length * ps * 0.62;
         const textH = (showName ? fs * 1.15 : 0) + (showPct ? ps * 1.2 + 2 : 0) + 14;
         const showExtra = !!t.extra && showPct && h > textH + ps * 1.3 && w > 70;
         return (
@@ -103,7 +105,7 @@ export default function Heatmap({ tiles, palette, label, onPick, scale = 3 }: Pr
             )}
             {showPct && (
               <span className="t-pct" style={{ fontSize: Math.round(ps) }}>
-                {t.label ?? changeText(t.pct)}
+                {pctText}
               </span>
             )}
             {showExtra && (

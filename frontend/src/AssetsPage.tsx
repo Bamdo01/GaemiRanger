@@ -91,7 +91,9 @@ export default function AssetsPage({ palette }: { palette: Palette }) {
     return (
       <>
         <LedgerDrawer open={drawer !== null} prefill={drawer} onClose={closeDrawer} candidates={candidates} />
-        <MarketBar status={status} indices={indices} />
+        <div className="m-mbar">
+          <MarketBar status={status} indices={indices} />
+        </div>
         <MobileAssets
           port={port}
           live={live}
