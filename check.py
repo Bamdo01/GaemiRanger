@@ -34,6 +34,10 @@ def step(name: str, cmd: list[str], cwd: Path) -> bool:
 
 
 def main() -> int:
+    try:
+        sys.stdout.reconfigure(encoding="utf-8")  # 윈도 콘솔(cp949)에서도 한글이 깨지지 않게
+    except (AttributeError, ValueError):
+        pass
     what = sys.argv[1] if len(sys.argv) > 1 else "all"
     results = []
     if what in ("all", "back"):
@@ -44,7 +48,7 @@ def main() -> int:
             print("npm 이 없어 화면 빌드를 건너뜀")
             results.append(("화면 빌드", False))
         else:
-            results.append(("화면 빌드", step("화면 빌드", [npm, "run", "build"], FRONT)))
+            results.append(("화면 빌드", step("화면 빌드", [npm, "run", "build:server"], FRONT)))
     print("\n결과: " + ", ".join(f"{n} {'통과' if ok else '실패'}" for n, ok in results))
     return 0 if all(ok for _, ok in results) else 1
 

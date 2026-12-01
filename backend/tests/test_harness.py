@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 import pytest
 
 from app import ai, ants, evolve, harness, market
+from tools.fakes import make_ai
 
 PX = {"MSFT": 400.0, "QQQ": 500.0, "AAPL": 200.0, "KO": 60.0, "005930": 70000.0}
 
@@ -35,24 +36,7 @@ def run(c):
 
 def fake_ai(monkeypatch, hq: dict | None = None):
     systems: list[str] = []
-
-    async def ask(system, prompt, max_tokens=1500):
-        systems.append(system)
-        if "개미 캐릭터를 만든다" in system:
-            return json.dumps({"name": "배당 개미", "role": "analyst", "persona": "buffett", "temper": "cons", "motto": "배당은 거짓말을 안 해", "philosophy": "배당을 10년 넘게 늘린 회사만 본다.", "color": 4}, ensure_ascii=False)
-        if '"lessons"' in system:
-            return json.dumps({"lessons": ["시험 교훈"], "note": "시험"}, ensure_ascii=False)
-        if '"moves"' in system:
-            return json.dumps(hq or {"view": "시험", "moves": []}, ensure_ascii=False)
-        if '"stance"' in prompt:
-            return json.dumps({"opinion": "시험 전략", "stance": "유지"}, ensure_ascii=False)
-        if '"picks"' in prompt:
-            return json.dumps({"opinion": "시험 분석", "picks": [{"side": "buy", "code": "MSFT", "reason": "시험"}]}, ensure_ascii=False)
-        if '"block"' in prompt:
-            return json.dumps({"opinion": "시험 리스크", "block": ["QQQ"]}, ensure_ascii=False)
-        return json.dumps({"view": "시험 결정", "orders": [{"side": "buy", "market": "us", "code": "MSFT", "amountKrw": 900000, "reason": "시험"}]}, ensure_ascii=False)
-
-    monkeypatch.setattr(ai, "ask_system", ask)
+    monkeypatch.setattr(ai, "ask_system", make_ai(systems, hq))
     return systems
 
 

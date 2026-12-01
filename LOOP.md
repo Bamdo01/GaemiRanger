@@ -73,7 +73,9 @@
 
 (위에서부터 차례로. 앞 줄이 뒷 줄의 바탕이다)
 
-- [ ] P0 시험 서버를 저장소로: 이 세션 scratchpad 의 `test_server.py` 를 `backend/tools/dev_server.py` 로 옮기고 안전하게 만든다. 가짜 설정(`backend/tests/test.env`)·고정 시험 비밀번호·127.0.0.1 만·임시 데이터 폴더·가짜 시세·가짜 AI. 주문 함수와 텔레그램 보내기는 항상 막는다. `--live` 를 주면 `backend/.env` 의 한투 키로 시세만 읽고(실시간 소켓 끔) 주문은 여전히 막는다. 가짜 AI 는 시험과 같은 것을 `backend/tools/fakes.py` 로 뽑아 같이 쓴다 (개미 만들기, 토론, 대화, 루틴 초안, 본부, 복기). 처음부터 개미 6마리와 예시 소식·루틴이 보이게 시드한다. 로컬 `.claude/launch.json` 의 `backend-test` 도 새 경로로 고친다 (git 에 안 올라가는 파일). 끝 조건: `python backend/tools/dev_server.py` 로 8002 에서 로그인되고 개미·하네스 화면이 열린다. 시험: 이 서버 모듈을 불러온 상태에서 주문 API 호출이 막히고 텔레그램 호출이 나가지 않는다.
+- [x] P0 시험 서버를 저장소로: 이 세션 scratchpad 의 `test_server.py` 를 `backend/tools/dev_server.py` 로 옮기고 안전하게 만든다. 가짜 설정(`backend/tests/test.env`)·고정 시험 비밀번호·127.0.0.1 만·임시 데이터 폴더·가짜 시세·가짜 AI. 주문 함수와 텔레그램 보내기는 항상 막는다. `--live` 를 주면 `backend/.env` 의 한투 키로 시세만 읽고(실시간 소켓 끔) 주문은 여전히 막는다. 가짜 AI 는 시험과 같은 것을 `backend/tools/fakes.py` 로 뽑아 같이 쓴다 (개미 만들기, 토론, 대화, 루틴 초안, 본부, 복기). 처음부터 개미 6마리와 예시 소식·루틴이 보이게 시드한다. 로컬 `.claude/launch.json` 의 `backend-test` 도 새 경로로 고친다 (git 에 안 올라가는 파일). 끝 조건: `python backend/tools/dev_server.py` 로 8002 에서 로그인되고 개미·하네스 화면이 열린다. 시험: 이 서버 모듈을 불러온 상태에서 주문 API 호출이 막히고 텔레그램 호출이 나가지 않는다. (2026-12-01, 커밋 해시는 아래 줄)
+  - 한 일: `backend/tools/dev_server.py`(가짜 모드는 가짜 한투 설정+통신 차단+가짜 시세 갱신, `--live` 는 시세만 진짜), `backend/tools/fakes.py`(시험과 공용), 시험 24개(주문 경로·텔레그램·통신 차단, 가짜 AI, 예시 기록). 로컬 `.claude/launch.json` 의 `backend-test` 가 새 경로를 가리킴. 비밀번호는 시험용 고정값 `test-password-1234`.
+  - 쓰는 법: `preview_start backend-test` 로 띄우고, 페이지에서 `fetch('/api/login', …)` 로 로그인한 뒤 `http://localhost:8002/?v=<숫자>#/harness` 처럼 해시 주소로 연다(옛 화면이 캐시돼 있으면 `?v=` 를 바꾼다). 화면을 고쳤으면 먼저 `python check.py` (dist 를 새로 만든다).
 - [ ] A1 프로필 칸 늘리기(백엔드): 위 "프로필 칸" 전부, 검사(`check`), 옛 개미 그대로 동작(마이그레이션 시험), `AI 로 채우기` 가 새 칸까지 채우고 칸 하나만 다시 만들 수 있게(`POST /api/ants/generate` 에 `field`), 판단 지시문 반영과 글자 수 자르기, 위험 성향 ↔ `temper` 맞춤. 끝 조건: 옛 개미 6마리가 그대로 판단하는 시험, 새 칸이 지시문에 들어가는 시험(토론용·대화용 구분), 길이 초과가 잘리는 시험.
 - [ ] A2 소식 백엔드: `ants.add_feed`, `GET /api/ants/{id}/feed` (저장한 소식 + 기존 판단·발언·복기를 시간 역순으로 합쳐 페이지로), 300개 상한. 끝 조건: 합친 순서·페이지·상한 시험.
 - [ ] A3 AI 사용량과 예산 보호: `ai.usage()` (오늘 쓴 수·한도), `GET /api/ai/usage`, 루틴·대화가 쓸 `ai.budget_ok(reserve=30)`. 끝 조건: 한도 근처에서 거절되고 하네스 호출은 영향받지 않는 시험.
@@ -108,3 +110,7 @@
 ## 찾은 것
 
 (루프가 고치다가 본 다른 문제를 여기 한 줄씩. 사람이 보고 할 일로 올린다)
+
+- (P0) `check.py` 가 `npm run build`(base `/GaemiRanger/`)를 돌려 `frontend/dist` 가 서버 화면과 안 맞았다 → `build:server` 로 고침.
+- (P0) 가짜 모드의 시장·종목·내 자산 화면은 일부만 채워져 있다(시세 50종목, 보유 3종목). 개미 밖 화면 점검 때 더 채우거나 `--live` 로 본다.
+- (P0) 휴대폰(375)에서 하네스 `계좌 비교` 표가 가로로 잘린다(맡은 돈·총평가 열). A4 에서 계좌 탭을 옮길 때 고친다.
