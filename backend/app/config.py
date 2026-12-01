@@ -22,8 +22,14 @@ KIS_BASE = "https://openapi.koreainvestment.com:9443" if REAL else "https://open
 KIS_WS = "ws://ops.koreainvestment.com:21000" if REAL else "ws://ops.koreainvestment.com:31000"
 
 
+# V→T 규칙에 안 맞는 실전 TR (2026-12-01 확인: 해외주식 체결기준현재잔고는 실전 CTRP6504R. TTRP6504R 로 보내면 "없는 서비스 코드")
+_REAL_TR = {"VTRP6504R": "CTRP6504R"}
+
+
 def tr(mock_id: str) -> str:
-    """계좌·주문 TR ID: 모의는 V 로, 실전은 T 로 시작 (예: VTTC8434R → TTTC8434R). 시세 TR 은 같다"""
+    """계좌·주문 TR ID: 모의는 V 로, 실전은 T 로 시작 (예: VTTC8434R → TTTC8434R). 시세 TR 은 같다. 예외는 _REAL_TR"""
+    if REAL and mock_id in _REAL_TR:
+        return _REAL_TR[mock_id]
     return "T" + mock_id[1:] if REAL and mock_id.startswith("V") else mock_id
 KIS_APP_KEY = os.getenv("KIS_APP_KEY", "").strip()
 KIS_APP_SECRET = os.getenv("KIS_APP_SECRET", "").strip()

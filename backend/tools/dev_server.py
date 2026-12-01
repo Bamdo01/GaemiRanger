@@ -204,7 +204,7 @@ def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="화면 확인용 시험 서버")
     ap.add_argument("--live", action="store_true", help="한투 시세만 진짜로 읽기 (backend/.env). 주문은 막힘")
     ap.add_argument("--port", type=int, default=8002)
-    ap.add_argument("--no-seed", action="store_true", help="예시 기록을 만들지 않음")
+    ap.add_argument("--no-seed", action="store_true", help="예시 기록을 만들지 않음 (--live 는 항상 안 만듦)")
     args = ap.parse_args(argv)
     prepare_env(args.live)
     from app import config, main as app_main, market
@@ -218,7 +218,7 @@ def main(argv: list[str] | None = None) -> None:
     apply_fakes(args.live)
     if not args.live:
         market.indices["sp500"] = {"id": "sp500", "name": "S&P 500", "value": 5100.0, "prev": 5050}
-    if not args.no_seed:
+    if not args.no_seed and not args.live:  # --live 에서는 예시 기록을 만들지 않는다 (만드는 데 쓴 별도 이벤트 루프가 한투 연결을 망가뜨림)
         try:
             seed()
         except Exception as e:  # noqa: BLE001 - 시드가 깨져도 서버는 띄우되 눈에 띄게 알린다

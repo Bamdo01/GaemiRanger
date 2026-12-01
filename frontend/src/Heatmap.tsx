@@ -60,8 +60,10 @@ export default function Heatmap({ tiles, palette, label, onPick, scale = 3 }: Pr
         </div>
       ))}
       {L.tiles.map((t) => {
-        const w = Math.max(0, t.w - GAP);
-        const h = Math.max(0, t.h - GAP);
+        // 작은 칸(종목이 수백 개인 S&P 500 등)은 틈도 줄이고, 안 겹치게 안쪽 여백·둥근 모서리·그림자도 칸 크기에 맞춘다
+        const gap = Math.min(GAP, Math.max(1, Math.min(t.w, t.h) * 0.25));
+        const w = Math.max(0, t.w - gap);
+        const h = Math.max(0, t.h - gap);
         const c = t.color ? { bg: t.color, ink: 'var(--ink)' } : heatColor(t.pct, palette, scale);
         const fs = Math.max(11, Math.min(28, w / (t.name.length * 0.95 + 1.2), h / 3.4));
         const ps = Math.max(11, fs * 0.62);
@@ -75,7 +77,17 @@ export default function Heatmap({ tiles, palette, label, onPick, scale = 3 }: Pr
             type="button"
             className={`tile${t.flash ? ` flash-${t.flash}` : ''}`}
             aria-label={`${t.name} ${t.label ?? changeText(t.pct)}`}
-            style={{ left: t.x + GAP / 2, top: t.y + GAP / 2, width: w, height: h, background: c.bg, color: c.ink, cursor: t.static ? 'default' : undefined }}
+            style={{
+              left: t.x + gap / 2,
+              top: t.y + gap / 2,
+              width: w,
+              height: h,
+              background: c.bg,
+              color: c.ink,
+              cursor: t.static ? 'default' : undefined,
+              ...(showName ? null : { padding: 0 }),
+              ...(Math.min(w, h) < 30 ? { borderRadius: Math.max(1, Math.min(10, Math.min(w, h) / 3)), boxShadow: h < 16 ? 'none' : 'inset 0 -2px 0 rgba(0, 0, 0, 0.14)' } : null),
+            }}
             onClick={() => !t.static && onPick(t.id)}
             onMouseMove={(e) => showTip(t, e.clientX, e.clientY)}
             onFocus={(e) => {
