@@ -22,7 +22,7 @@ export default function PaperCard() {
         <h2 id="h-paper">
           가상 계좌 <small className="sub">AI 가 굴리는 연습 돈 · 총자산에 안 들어감</small>
         </h2>
-        <Link to="/harness" className="link">
+        <Link to="/ants?tab=accounts" className="link">
           하네스 →
         </Link>
       </div>
@@ -68,7 +68,7 @@ export default function PaperCard() {
                       ))}
                     </ul>
                   )}
-                  <Link to={`/harness?a=${a.id}`} className="btn sm">
+                  <Link to={`/ants?tab=accounts&a=${a.id}`} className="btn sm">
                     이 계좌 하네스 보기
                   </Link>
                 </div>

@@ -7,7 +7,8 @@ import MarketPage from './MarketPage';
 import OrderPage from './OrderPage';
 import RulesPage from './RulesPage';
 import LogPage from './LogPage';
-import HarnessPage from './HarnessPage';
+import AntsPage from './AntsPage';
+import AntRoom from './AntRoom';
 import SettingsPage from './SettingsPage';
 import StockPage, { StockHome } from './StockPage';
 import { useIsMobile, usePalette } from './hooks';
@@ -19,7 +20,7 @@ const MENU: [string, string][] = [
   ['order', '주문'],
   ['assets', '내 자산'],
   ['rules', '규칙'],
-  ['harness', '하네스'],
+  ['ants', '개미'],
   ['log', '기록'],
   ['settings', '설정'],
 ];
@@ -88,7 +89,9 @@ export default function App() {
           <Route path="/order" element={<OrderPage />} />
           <Route path="/rules" element={<RulesPage />} />
           <Route path="/log" element={<LogPage />} />
-          <Route path="/harness" element={<HarnessPage />} />
+          <Route path="/ants" element={<AntsPage />} />
+          <Route path="/ants/:id" element={<AntRoom />} />
+          <Route path="/harness" element={<HarnessRedirect />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/:menu" element={<MenuSoon />} />
         </Routes>
@@ -137,15 +140,25 @@ const TABS: [string, string, string][] = [
   ['assets', '내 자산', 'wallet'],
   ['market', '시장', 'grid'],
   ['stock', '종목', 'chart'],
-  ['rules', '규칙', 'flag'],
+  ['ants', '개미', 'ant'],
 ];
 const MORE: [string, string][] = [
-  ['harness', '하네스 (가상 자동매매)'],
+  ['rules', '규칙'],
   ['order', '주문'],
   ['log', '기록'],
   ['settings', '설정'],
 ];
 
+
+/** 옛 주소 /harness 는 개미 화면으로 (?m=개미 → 그 개미 방, ?v=ants → 개미 목록, 그 밖 → 계좌 탭) */
+function HarnessRedirect() {
+  const p = new URLSearchParams(useLocation().search);
+  const m = p.get('m');
+  if (m) return <Navigate to={`/ants/${encodeURIComponent(m)}`} replace />;
+  if (p.get('v') === 'ants') return <Navigate to="/ants" replace />;
+  const a = p.get('a');
+  return <Navigate to={`/ants?tab=accounts${a ? `&a=${encodeURIComponent(a)}` : ''}`} replace />;
+}
 
 function MenuSoon() {
   const { menu = '' } = useParams();

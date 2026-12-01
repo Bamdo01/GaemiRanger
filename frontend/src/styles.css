@@ -701,12 +701,6 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 /* 2026-11-26 개미 캐릭터 */
 .ant-face { flex: 0 0 auto; display: block; }
 .hn-faces { display: inline-flex; flex-wrap: wrap; gap: 1px; vertical-align: middle; }
-.hn-dex-pill { font-weight: 700; }
-.dex { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 10px; }
-.dex-card { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 14px 10px; border-radius: 14px; border: 1px solid var(--line); background: rgba(255, 255, 255, 0.03); color: inherit; font: inherit; text-align: center; cursor: pointer; }
-.dex-card:hover { border-color: var(--sec); }
-.dex-card.rest { opacity: 0.7; }
-.dex-motto { color: var(--ink); font-style: italic; font-size: 12.5px; }
 .ant-form { margin: 10px 0 14px; padding: 12px; border-radius: 12px; background: var(--seg); display: flex; flex-direction: column; gap: 10px; }
 .ant-form-top { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
 .ant-colors { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -716,10 +710,6 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .ant-gen .in { flex: 1 1 auto; min-width: 0; }
 .ant-philo { display: flex; flex-direction: column; gap: 4px; }
 .ant-philo textarea { width: 100%; resize: vertical; font: inherit; }
-.ant-hero { display: flex; gap: 16px; align-items: center; margin: 6px 0 10px; }
-.ant-hero h2 { margin: 0; }
-.ant-hero p { margin: 3px 0 0; }
-.ant-philo-view { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--seg); font-size: 13.5px; line-height: 1.55; }
 .ag-li { display: flex; align-items: center; gap: 8px; }
 .ag-li .ag-row { flex: 1 1 auto; min-width: 0; }
 .pick-ants { list-style: none; margin: 8px 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
@@ -727,7 +717,68 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .pick-ants button span { display: flex; flex-direction: column; min-width: 0; font-size: 13px; }
 .pick-ants button[aria-pressed='true'] { border-color: var(--up); background: color-mix(in srgb, var(--up) 10%, transparent); }
 @media (max-width: 640px) {
-  .dex { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pick-ants { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ant-hero { align-items: flex-start; }
 }
+
+/* ---------- 개미 목록·개미 방 (2026-12-01) ---------- */
+.al-tabs { align-self: flex-start; width: fit-content; max-width: 100%; }
+.al { display: flex; flex-direction: column; gap: 10px; }
+.al-new { width: 100%; height: 48px; border-radius: 14px; border: 1px dashed var(--line); background: transparent; color: var(--accent); font-weight: 800; font-size: 15px; cursor: pointer; }
+.al-new:hover { border-color: var(--accent); }
+.al-empty { padding: 24px 8px; text-align: center; }
+.al-list { list-style: none; margin: 0; padding: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+.al-list.rest { opacity: 0.75; }
+.al-list > li + li { border-top: 1px solid var(--line); }
+.al-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 0; background: none; color: inherit; text-align: left; cursor: pointer; }
+.al-row:hover { background: rgba(255, 255, 255, 0.03); }
+.al-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.al-name { display: flex; align-items: baseline; gap: 6px; font-weight: 800; font-size: 15.5px; }
+.al-name small { font-weight: 600; font-size: 12px; color: var(--sec); }
+.al-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: var(--sec); }
+.al-last { color: var(--ink); opacity: 0.9; }
+.al-meta { font-size: 12px; }
+.al-side { flex: 0 0 auto; align-self: flex-start; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; font-size: 11.5px; color: var(--sec); min-width: 38px; }
+.al-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); display: block; }
+.al-rest { align-self: flex-start; }
+
+.ar { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 24px; width: 100%; max-width: 760px; margin: 0 auto; overflow: auto; }
+.ar-head { display: flex; align-items: center; gap: 10px; }
+.ar-back { flex: 0 0 auto; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--seg); color: var(--ink); text-decoration: none; }
+.ar-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.ar-who b { font-size: 18px; font-weight: 800; letter-spacing: -0.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-who span { font-size: 12.5px; color: var(--sec); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ar-tabs { width: 100%; }
+.ar-tabs button { flex: 1 1 0; }
+
+.fd-wrap { display: flex; flex-direction: column; gap: 10px; }
+.fd { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.fd-more { align-self: center; }
+.fd-empty { padding: 24px 8px; text-align: center; }
+.fd-row { display: flex; align-items: flex-end; gap: 8px; }
+.fd-row.me { justify-content: flex-end; }
+.fd-bubble { max-width: 80%; padding: 10px 13px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); font-size: 14.5px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; border-bottom-left-radius: 6px; }
+.fd-row.me .fd-bubble { background: var(--accent); color: var(--accent-ink); border-color: transparent; border-bottom-left-radius: 18px; border-bottom-right-radius: 6px; }
+.fd-time { flex: 0 0 auto; font-size: 11px; color: var(--sec); }
+.fd-card { padding: 12px 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.fd-card p { margin: 0; font-size: 14px; line-height: 1.5; word-break: break-word; }
+.fd-card-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; color: var(--sec); font-weight: 600; }
+.fd-tag { padding: 1px 9px; border-radius: 99px; background: var(--seg-on); color: var(--ink); font-size: 11.5px; font-weight: 800; }
+.fd-sys { align-self: center; text-align: center; font-size: 12px; color: var(--sec); }
+
+.pf { display: flex; flex-direction: column; gap: 10px; }
+.pf-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.pf-card { padding: 13px 15px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+.pf-k { font-size: 12px; font-weight: 700; color: var(--sec); margin-bottom: 4px; }
+.pf-v { margin: 0; font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.pf-empty { color: var(--sec); font-style: italic; }
+.pf-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.pf-tag { padding: 3px 11px; border-radius: 99px; background: var(--seg); font-size: 13px; }
+.pf-risk { position: relative; height: 8px; margin: 10px 7px 4px; border-radius: 99px; background: linear-gradient(90deg, var(--up), var(--accent), var(--dn)); opacity: 0.85; }
+.pf-risk i { position: absolute; top: -4px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); border: 3px solid var(--bg); transform: translateX(-50%); }
+.pf-risk-ends { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--sec); }
+.al-n { white-space: nowrap; }
+.al-name { min-width: 0; }
+.al-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hn-cmp .hn-faces { flex-wrap: nowrap; }
+.hn-cmp .hn-faces svg + svg { margin-left: -6px; }
+.show-m { display: none; }

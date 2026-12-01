@@ -1,10 +1,10 @@
 import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { post, usePoll, useServer } from './api';
 import { arrow, changeText, fmt, fmt2, signed, tone } from './lib';
 import { HqCard, LimitsCard, type Hq, type LimitsT } from './HarnessParts';
 import AntFace from './AntFace';
-import { AntDex, AntView, PickAnts, TeamAnts, type Ant } from './AntsDex';
+import { PickAnts, TeamAnts, type Ant } from './AntsDex';
 
 // 투자 하네스 (2026-11-25): 계좌 하나를 맡아 굴리는 자동매매 틀. 지금은 가상 계좌(1천만 원)만.
 // AI 가 1시간마다 판단하고, 한도는 서버 코드가 강제한다. 진짜 계좌 주문은 하지 않는다.
@@ -12,10 +12,10 @@ type Pos = { key: string; asset: 'kr' | 'us'; code: string; name: string; qty: n
 type Trade = { at: string; side: 'buy' | 'sell'; market: 'kr' | 'us'; code: string; name: string; qty: number; price: number; amount: number; fee: number; tax: number; by: string; reason: string; realized?: number };
 type Say = { id: string; color?: number; role: string; persona: string; temper: string; name: string; text: string; stance?: string; picks: { side?: string; code?: string; reason?: string }[]; block: string[] };
 type Decision = { at: string; market: 'kr' | 'us'; why: string; view: string; orders: { side?: string; code?: string; amountKrw?: number; qty?: number | string; reason?: string }[]; results: string[]; error: string; debate?: Say[]; block?: string[]; debateAt?: string; manager?: string; limits?: string[]; limitsWhy?: string };
-type Member = { id: string; role: string; persona: string; temper: string; name: string; color: number };
+type Member = { id: string; ant?: string; role: string; persona: string; temper: string; name: string; color: number; face?: { acc: string; mood: string } };
 type Item = { name: string; desc: string };
 type Catalog = { roles: Record<string, Item>; personas: Record<string, Item>; tempers: Record<string, Item>; colors: string[] };
-type Acct = {
+export type Acct = {
   id: string;
   name: string;
   strategy: 'ai' | 'team';
@@ -36,58 +36,36 @@ type Acct = {
   agents: string[];
 };
 type Limits = { maxPosPct: number; maxTradePct: number; maxTradesDay: number; minCashPct: number; stopPct: number; maxOrdersPerDecision: number; decideEveryMin: number };
-type View = { accounts: Acct[]; ants: Ant[]; catalog: Catalog; limits: Limits; hard: Record<string, [number, number]>; haltPct: number; hq: Hq; sessions: { kr: { code: string; label: string }; us: { code: string; label: string } }; ai: boolean; running: string; lastError: string; fees: { kr: number; krTax: number; us: number } };
+export type View = { accounts: Acct[]; ants: Ant[]; catalog: Catalog; limits: Limits; hard: Record<string, [number, number]>; haltPct: number; hq: Hq; sessions: { kr: { code: string; label: string }; us: { code: string; label: string } }; ai: boolean; running: string; lastError: string; fees: { kr: number; krTax: number; us: number } };
 
 const MK: Record<string, string> = { kr: '국내', us: '미국' };
 const t16 = (iso: string) => `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
 
-export default function HarnessPage() {
+/** 개미 화면과 계좌 화면이 같이 쓰는 데이터 */
+export function useHarness() {
   const { live } = useServer();
   const [v, setV] = useState(0);
   const d = usePoll<View>(live ? `/api/harness?v=${v}` : null, 15_000, true);
-  if (!live)
-    return (
-      <div className="soon">
-        <h1>투자 하네스</h1>
-        <p>서버에 연결됐을 때 볼 수 있습니다.</p>
-      </div>
-    );
-  if (!d.data) return <div className="soon"><p>{d.error ? `불러오지 못했습니다: ${d.error}` : '불러오는 중…'}</p></div>;
-  const x = d.data;
-  return <Accounts x={x} reload={() => setV(v + 1)} />;
+  return { live, data: d.data, error: d.error, reload: () => setV((n) => n + 1) };
 }
 
-/** 계좌 고르기 + 비교 + 새 계좌 */
-function Accounts({ x, reload }: { x: View; reload: () => void }) {
+/** 계좌 고르기 + 비교 + 새 계좌 + 계좌 화면 (개미 화면의 계좌 탭) */
+export function AccountsTab({ x, reload }: { x: View; reload: () => void }) {
   const [sp, setSp] = useSearchParams();
+  const nav = useNavigate();
   const sel = x.accounts.find((a) => a.id === sp.get('a')) ?? x.accounts[0];
   const pick = (id: string) => {
     const n = new URLSearchParams(sp);
     n.set('a', id);
-    n.delete('m');
     setSp(n, { replace: true });
   };
-  // 개미 한 마리 보기 (?m=), 개미 도감 (?v=ants). 뒤로 가기로 돌아올 수 있게 기록을 남긴다
-  const ant = x.ants.find((g) => g.id === sp.get('m'));
-  const dex = sp.get('v') === 'ants';
-  const go = (k: 'm' | 'v', val: string) => {
-    const n = new URLSearchParams(sp);
-    if (val) n.set(k, val);
-    else n.delete(k);
-    if (k === 'v') n.delete('m');
-    setSp(n);
-    window.scrollTo(0, 0);
-  };
-  const pickAgent = (id: string) => go('m', id);
+  const pickAgent = (id: string) => nav(`/ants/${id}`);
   const [adding, setAdding] = useState(false);
   return (
-    <div className="assets harness">
+    <>
       <div className="m-acct hn-acct" role="group" aria-label="가상 계좌 고르기">
-        <button type="button" className="hn-dex-pill" aria-pressed={dex} onClick={() => go('v', dex ? '' : 'ants')}>
-          🐜 개미 도감
-        </button>
         {x.accounts.map((a) => (
-          <button key={a.id} type="button" aria-pressed={!dex && a.id === sel.id} onClick={() => { pick(a.id); if (dex) go('v', ''); }}>
+          <button key={a.id} type="button" aria-pressed={a.id === sel.id} onClick={() => pick(a.id)}>
             {a.name} <span className={tone(a.value.pnlPct)}>{a.value.pnlPct >= 0 ? '+' : ''}{a.value.pnlPct.toFixed(2)}%</span>
           </button>
         ))}
@@ -96,19 +74,11 @@ function Accounts({ x, reload }: { x: View; reload: () => void }) {
         </button>
       </div>
       {adding && <NewAccount x={x} done={(id) => { setAdding(false); reload(); if (id) pick(id); }} />}
-      {ant ? (
-        <AntView a={ant} catalog={x.catalog} ai={x.ai} back={() => window.history.back()} reload={reload} />
-      ) : dex ? (
-        <AntDex ants={x.ants} catalog={x.catalog} ai={x.ai} reload={reload} onPick={pickAgent} />
-      ) : (
-        <>
-          {x.accounts.length > 1 && <Compare x={x} />}
-          {sel && <AcctView key={sel.id} a={sel} x={x} reload={reload} onAgent={pickAgent} />}
-          <HqCard hq={x.hq} accounts={x.accounts.map((a) => ({ id: a.id, name: a.name, cash: a.value.cash }))} ai={x.ai} reload={reload} />
-          <Rules x={x} />
-        </>
-      )}
-    </div>
+      {x.accounts.length > 1 && <Compare x={x} />}
+      {sel && <AcctView key={sel.id} a={sel} x={x} reload={reload} onAgent={pickAgent} />}
+      <HqCard hq={x.hq} accounts={x.accounts.map((a) => ({ id: a.id, name: a.name, cash: a.value.cash }))} ai={x.ai} reload={reload} />
+      <Rules x={x} />
+    </>
   );
 }
 
@@ -120,39 +90,42 @@ function Compare({ x }: { x: View }) {
         <span className="sub">수익률은 맡은 돈 대비 (본부가 옮긴 돈 반영) · 한도는 계좌마다 AI 가 정함</span>
       </div>
       <div className="tbl-wrap">
-        <table className="tbl">
+        <table className="tbl hn-cmp">
           <thead>
             <tr>
               <th>계좌</th>
-              <th>방식</th>
-              <th className="num">맡은 돈</th>
+              <th className="hide-m">개미</th>
+              <th className="num hide-m">맡은 돈</th>
               <th className="num">총평가</th>
               <th className="num">수익률</th>
-              <th className="num">현금</th>
-              <th className="num">매매</th>
-              <th>시작</th>
+              <th className="num hide-m">현금</th>
+              <th className="num hide-m">매매</th>
+              <th className="hide-m">시작</th>
             </tr>
           </thead>
           <tbody>
             {[...x.accounts].sort((a, b) => b.value.pnlPct - a.value.pnlPct).map((a) => (
               <tr key={a.id}>
-                <td>{a.name}</td>
-                <td className="sub">
+                <td>
+                  {a.name}
+                  <span className="hn-faces show-m">{a.team.map((m) => <AntFace key={m.id} color={m.color} role={m.role} temper={m.temper} face={m.face} size={20} title={m.name} />)}</span>
+                </td>
+                <td className="sub hide-m">
                   <span className="hn-faces">
                     {a.team.map((m) => (
-                      <AntFace key={m.id} color={m.color} role={m.role} temper={m.temper} size={20} title={m.name} />
+                      <AntFace key={m.id} color={m.color} role={m.role} temper={m.temper} face={m.face} size={20} title={m.name} />
                     ))}
                   </span>
                   {a.halted ? ' 정지' : ''}
                 </td>
-                <td className="num">{fmt(a.start)}</td>
+                <td className="num hide-m">{fmt(a.start)}</td>
                 <td className="num">{fmt(a.value.total)}</td>
                 <td className="num">
                   <span className={tone(a.value.pnlPct)}>{changeText(a.value.pnlPct)}</span>
                 </td>
-                <td className="num">{((a.value.cash / (a.value.total || 1)) * 100).toFixed(0)}%</td>
-                <td className="num">{a.trades.length}</td>
-                <td className="sub">{a.createdAt.slice(5, 10).replace('-', '/')}</td>
+                <td className="num hide-m">{((a.value.cash / (a.value.total || 1)) * 100).toFixed(0)}%</td>
+                <td className="num hide-m">{a.trades.length}</td>
+                <td className="sub hide-m">{a.createdAt.slice(5, 10).replace('-', '/')}</td>
               </tr>
             ))}
           </tbody>

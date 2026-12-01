@@ -15,6 +15,17 @@ export type Ant = {
   motto: string;
   philosophy: string;
   color: number;
+  tagline: string;
+  job: string;
+  personality: string;
+  voice: string;
+  backstory: string;
+  likes: string[];
+  dislikes: string[];
+  risk: number;
+  riskSet: boolean;
+  face: { acc: string; mood: string };
+  last: { at: string; kind: string; text: string } | null;
   status: 'active' | 'rest';
   by: string;
   createdAt: string;
@@ -35,70 +46,6 @@ const KIND: Record<string, string> = { buy: '사자', sell: '팔자', block: '�
 const t16 = (iso: string) => `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
 const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
 const pct = (n?: number) => `${(n ?? 0) >= 0 ? '+' : ''}${(n ?? 0).toFixed(2)}%`;
-
-function Score({ st }: { st: Stats }) {
-  return st.n ? (
-    <span className="sub">
-      채점 {st.n}번 · 맞힘 {st.hit!.toFixed(0)}% · <span className={tone(st.avg ?? 0)}>{pct(st.avg)}</span>
-    </span>
-  ) : (
-    <span className="sub">아직 채점 전</span>
-  );
-}
-
-/** 개미 도감 */
-export function AntDex({ ants, catalog, reload, onPick, ai }: { ants: Ant[]; catalog: AntCatalog; reload: () => void; onPick: (id: string) => void; ai: boolean }) {
-  const [adding, setAdding] = useState(false);
-  const [showRest, setShowRest] = useState(false);
-  const list = ants.filter((a) => showRest || a.status === 'active');
-  const restN = ants.filter((a) => a.status === 'rest').length;
-  return (
-    <>
-      <section className="card" aria-labelledby="h-dex">
-        <div className="card-head">
-          <h2 id="h-dex">개미 도감 {ants.length - restN}마리</h2>
-          <span className="sub">개미를 만들어 계좌 팀에 넣습니다 · 성적과 교훈은 개미를 따라다님</span>
-          <span className="grow" />
-          {restN > 0 && (
-            <button type="button" className="btn sm" aria-pressed={showRest} onClick={() => setShowRest(!showRest)}>
-              휴직 {restN} {showRest ? '숨기기' : '보기'}
-            </button>
-          )}
-          <button type="button" className="btn sm pri" onClick={() => setAdding(!adding)} aria-expanded={adding}>
-            ＋ 새 개미
-          </button>
-        </div>
-        {adding && (
-          <AntForm
-            catalog={catalog}
-            ai={ai}
-            done={(id) => {
-              setAdding(false);
-              reload();
-              if (id) onPick(id);
-            }}
-          />
-        )}
-        <ul className="dex">
-          {list.map((a) => (
-            <li key={a.id}>
-              <button type="button" className={`dex-card ${a.status === 'rest' ? 'rest' : ''}`} onClick={() => onPick(a.id)}>
-                <AntFace color={a.color} role={a.role} temper={a.temper} size={56} rest={a.status === 'rest'} />
-                <b>{a.name}</b>
-                <small className="sub">
-                  {a.title} · {catalog.tempers[a.temper]?.name}
-                </small>
-                {a.motto && <small className="dex-motto">“{a.motto}”</small>}
-                <Score st={a.stats} />
-                <small className="sub">{a.status === 'rest' ? '휴직 중' : a.teams.length ? a.teams.map((t) => t.name).join(', ') : '소속 없음'}</small>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </section>
-    </>
-  );
-}
 
 type Draft = { name: string; role: string; persona: string; temper: string; motto: string; philosophy: string; color: number };
 
@@ -200,68 +147,12 @@ export function AntForm({ catalog, ai, ant, done }: { catalog: AntCatalog; ai: b
   );
 }
 
-/** 개미 한 마리 */
-export function AntView({ a, catalog, ai, back, reload }: { a: Ant; catalog: AntCatalog; ai: boolean; back: () => void; reload: () => void }) {
+/** 개미 한 마리의 성적 (방의 성적 탭): 요약, 교훈, 판단과 결과·발언·복기 */
+export function AntStats({ a }: { a: Ant }) {
   const [tab, setTab] = useState<'calls' | 'says' | 'log'>('calls');
-  const [edit, setEdit] = useState(false);
-  const [msg, setMsg] = useState('');
   const st = a.stats;
   return (
-    <section className="card ag-view" aria-labelledby="h-ant">
-      <div className="card-head">
-        <button type="button" className="btn sm" onClick={back}>
-          ← 뒤로
-        </button>
-        <span className="grow" />
-        <button type="button" className="btn sm" onClick={() => setEdit(!edit)} aria-expanded={edit}>
-          고치기
-        </button>
-        <button
-          type="button"
-          className="btn sm"
-          onClick={async () => {
-            setMsg('');
-            try {
-              await post(`/api/ants/${a.id}/status`, { status: a.status === 'rest' ? 'active' : 'rest' });
-              reload();
-            } catch (e) {
-              setMsg(err(e));
-            }
-          }}
-        >
-          {a.status === 'rest' ? '복귀' : '휴직'}
-        </button>
-      </div>
-      <div className="ant-hero">
-        <AntFace color={a.color} role={a.role} temper={a.temper} size={88} rest={a.status === 'rest'} />
-        <div>
-          <h2 id="h-ant">
-            {a.name} {a.status === 'rest' && <small className="sub">휴직 중</small>}
-          </h2>
-          <p className="sub">
-            {a.title} · {catalog.tempers[a.temper]?.name} · {a.by === '본부' ? '운용 본부가 뽑음' : a.by === '기본' ? '처음부터 있던 개미' : '내가 만듦'}
-          </p>
-          {a.motto && <p className="dex-motto">“{a.motto}”</p>}
-          <p className="sub">소속: {a.teams.length ? a.teams.map((t) => t.name).join(', ') : '없음'}</p>
-        </div>
-      </div>
-      {msg && <p className="o-warn">{msg}</p>}
-      {edit && (
-        <AntForm
-          catalog={catalog}
-          ai={ai}
-          ant={a}
-          done={() => {
-            setEdit(false);
-            reload();
-          }}
-        />
-      )}
-      {a.philosophy && (
-        <p className="ant-philo-view">
-          <b>투자 철학</b> {a.philosophy}
-        </p>
-      )}
+    <section className="card ag-view" aria-label={`${a.name} 성적`}>
       <div className="summary ag-sum">
         <div className="sum-item">
           <span className="sum-k">채점된 판단</span>

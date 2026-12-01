@@ -13,6 +13,7 @@ const PATHS: Record<string, string> = {
   shield: 'M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z',
   list: 'M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01',
   map: 'M3 3h8v10H3zM13 3h8v6h-8zM13 11h8v10h-8zM3 15h8v6H3z',
+  ant: 'M12 7.5a2.2 2.2 0 1 0 0-4.4 2.2 2.2 0 0 0 0 4.4zM12 12a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8zM12 21.5a3.4 4 0 1 0 0-8.8 3.4 4 0 0 0 0 8.8zM10.2 3.8L8 1.8M13.8 3.8L16 1.8M9.8 10L5.5 8.2M14.2 10l4.3-1.8M9 16l-4-1M15 16l4-1M10 20l-3 2M14 20l3 2',
 };
 
 export default function Icon({ name, size = 22, label }: { name: keyof typeof PATHS | string; size?: number; label?: string }) {

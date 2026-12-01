@@ -196,3 +196,23 @@
   .mbar-s, .mbar-i { border: 0; padding: 8px 12px; }
   .st-price .st-sess { align-self: flex-start; }
 }
+
+/* 개미 목록·개미 방 (2026-12-01): 휴대폰은 화면 끝까지, 목록은 면 하나에 줄로 */
+@media (max-width: 760px) {
+  .ants-page { padding: 4px 12px 20px; }
+  .al-list { border: 0; border-radius: 22px; }
+  .al-row { padding: 14px 16px; }
+  .al-new { border-radius: 18px; height: 52px; }
+  .ar { padding: 4px 12px 20px; }
+  .ar-back { width: 44px; height: 44px; border-radius: 14px; }
+  .pf-card, .fd-card { border: 0; border-radius: 18px; }
+  .fd-bubble { border: 0; }
+  .fd-bubble { max-width: 86%; }
+}
+
+/* 계좌 비교 표: 휴대폰은 계좌·개미·총평가·수익률만 */
+@media (max-width: 760px) {
+  .hn-cmp .hide-m { display: none; }
+  .hn-cmp .show-m { display: flex; margin-top: 3px; }
+  .hn-cmp th, .hn-cmp td { padding-left: 6px; padding-right: 6px; }
+}
