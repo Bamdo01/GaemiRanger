@@ -14,8 +14,9 @@ import asyncio
 import json
 import re
 import time
+from bisect import bisect_right
 
-from . import config, market, members, prices
+from . import config, market, members, prices, searchdata
 from .guard import is_etf
 from .kis import KISError, kis
 from .universe import NAMES, SECTORS, UNIVERSE
@@ -371,34 +372,212 @@ async def us_candles(sym: str, period: str) -> list[dict]:
 
 
 # ---------- 검색 (국내 + 미국) ----------
+_pool_memo: dict = {}  # {"key": 명단이 바뀌었는지 보는 값, "pool": [...]}
+
+
+def reset_search_cache() -> None:
+    _pool_memo.clear()
+
+
+_LATIN_LEAD = re.compile(r"^[A-Za-z0-9&]+\s*(?=[가-힣])")
+
+
+def _alias_codes() -> set[str]:
+    return set(searchdata.ALIASES.values())
+
+
+def _pool_key() -> tuple:
+    return (
+        members.load().get("at"),
+        len(members.get("kospi_all")) + len(members.get("kosdaq_all")) + len(members.get("us_all")),
+        sum(len(members.get(k)) for k in ("kospi200", "kosdaq150", *US_VIEWS)),
+        len(_us_names),
+        len((lists.get("value30") or {}).get("stocks", [])),
+    )
+
+
+def _build_pool() -> "_Pool":
+    """검색할 수 있는 모든 종목: (코드, 보여 줄 이름, 시장, 순서, 정리한 코드, 정리한 이름들, 줄임말들, 이름표를 뗀 이름들). 순서가 작을수록 앞 (큰 종목·자주 보는 종목)"""
+    from . import harness
+
+    norm = searchdata.norm
+    info: dict[str, dict] = {}
+
+    def put(code: str, name: str, mk: str, rank: float, alts: tuple | list = ()) -> None:
+        if not code or not name:
+            return
+        cur = info.get(code)
+        if cur is None:  # 먼저 넣은 쪽이 보여 줄 이름 (직접 고른 이름 → 마스터 순)
+            info[code] = {"name": name, "mk": mk, "rank": rank, "alts": [a for a in alts if a and a != name]}
+            return
+        cur["rank"] = min(cur["rank"], rank)
+        for a in (name, *alts):
+            if a and a != cur["name"] and a not in cur["alts"]:
+                cur["alts"].append(a)
+
+    # 1) 직접 고른 이름이 있는 종목 (큰 종목 → 앞)
+    for i, (c, n, _) in enumerate(UNIVERSE):
+        put(c, n, "코스피", i)
+    for i, s in enumerate(sorted(members.get("kospi200"), key=lambda x: -x.get("cap", 0))):
+        put(s["code"], NAMES.get(s["code"]) or s["name"], "코스피", 100 + i)
+    for i, s in enumerate((lists.get("value30") or {}).get("stocks", [])):
+        put(s["code"], NAMES.get(s["code"]) or s["name"], "국내", 200 + i)
+    for i, s in enumerate(sorted(members.get("kosdaq150"), key=lambda x: -x.get("cap", 0))):
+        put(s["code"], s["name"], "코스닥", 300 + i)
+    for code, n in harness.KR_ETF.items():
+        put(code, n, "ETF", 450)
+    # 미국: 마스터의 한글·영어 이름을 먼저 모아 둔다
+    ovs = {r[0]: r for r in members.get("us_all")}
+    big_us = {sym: i for i, sym in enumerate(searchdata.US_KO)}  # 큰 종목 순
+    fallback_ko = {} if ovs else searchdata.US_KO
+    for v in US_VIEWS:
+        for j, s in enumerate(members.get(v)):
+            sym = s["code"]
+            r = ovs.get(sym)
+            ko = _us_names.get(sym) or (r[1] if r and r[1] else "") or fallback_ko.get(sym) or s["name"]
+            put(sym, ko, "미국", 1000 + big_us.get(sym, 100 + j), [s["name"], r[2] if r else "", fallback_ko.get(sym, "")])
+    for i, (sym, n) in enumerate(searchdata.US_ETF_NAMES.items()):  # 이름표의 순서가 큰 ETF 순
+        r = ovs.get(sym)
+        put(sym, n, "미국 ETF", 3500 + i, [*(searchdata.US_ETF_ALTS.get(sym) or []), *([r[1], r[2]] if r else [])])
+    for sym, n in _us_names.items():
+        r = ovs.get(sym)
+        put(sym, n, "미국", 4000, [r[2]] if r else [])
+    for sym, n in fallback_ko.items():  # 명단을 아직 못 받았을 때도 주요 종목은 한글 이름으로 찾게
+        put(sym, n, "미국", 4500)
+    # 2) 마스터의 나머지 전 종목
+    for key, mk, base in (("kospi_all", "코스피", 5000), ("kosdaq_all", "코스닥", 6000)):
+        for s in members.get(key):
+            if config.is_kr_code(s["code"]):  # 화면에서 열 수 없는 코드(ETN 등)는 뺀다
+                put(s["code"], s["name"], "ETF" if s["name"].upper().startswith(tuple(b.upper() for b in searchdata.ETF_BRANDS)) else mk, base)
+    for sym, ko, en, kind in members.get("us_all"):
+        put(sym, ko or en, "미국 ETF" if kind == "3" else "미국", 7000, [en])
+    entries = []
+    for code, v in info.items():
+        raw = [v["name"], *v["alts"]]
+        names = tuple(dict.fromkeys(x for x in map(norm, raw) if x))
+        ali = tuple(a for a, c in searchdata.ALIASES.items() if c == code and a not in names) if code in _alias_codes() else ()
+        # 앞의 영문 이름표를 뗀 이름 (SK스퀘어 → 스퀘어, KODEX 코스닥150 → 코스닥150). 초성·앞부분·포함 검색에만 쓴다
+        weak: list[str] = []
+        for x in raw:
+            m = _LATIN_LEAD.match(x)
+            w = norm(x[m.end() :]) if m else ""
+            if len(w) >= 2 and w not in names and w not in ali and w not in weak:
+                weak.append(w)
+        weak = tuple(weak)
+        entries.append((code, v["name"], v["mk"], v["rank"], norm(code), names, ali, weak))
+    return _Pool(entries)
+
+
+class _Pool:
+    """검색 명단. 모든 이름·코드를 줄바꿈으로 이어 붙인 긴 글 하나에서 한 번에 찾고(빠름), 찾은 자리를 종목으로 되돌린다"""
+
+    __slots__ = ("entries", "big", "starts", "owner", "index")
+
+    def __init__(self, entries: list[tuple]) -> None:
+        self.entries = entries
+        self.index = {e[0]: i for i, e in enumerate(entries)}
+        segs: list[str] = []
+        self.starts: list[int] = []
+        self.owner: list[int] = []
+        pos = 0
+        for i, e in enumerate(entries):
+            for s in dict.fromkeys((e[4], *e[5], *e[6], *e[7])):
+                segs.append(s)
+                self.starts.append(pos)
+                self.owner.append(i)
+                pos += len(s) + 1
+        self.big = "\n".join(segs)
+
+    def candidates(self, nq: str, rx) -> set[int]:
+        """검색어가 들어 있는 이름·코드가 있는 종목 번호들 (초성이 있으면 정규식으로)"""
+        out: set[int] = set()
+        if rx is None:
+            i = self.big.find(nq)
+            while i >= 0:
+                out.add(self.owner[bisect_right(self.starts, i) - 1])
+                i = self.big.find(nq, i + 1)
+        else:
+            for m in rx.finditer(self.big):
+                out.add(self.owner[bisect_right(self.starts, m.start()) - 1])
+        return out
+
+
+def _pool() -> _Pool:
+    key = _pool_key()
+    if _pool_memo.get("key") != key:
+        _pool_memo["pool"] = _build_pool()
+        _pool_memo["key"] = key
+    return _pool_memo["pool"]
+
+
+def _score(pool: "_Pool", extra: list[tuple], held: dict, nq: str) -> dict[str, tuple[tuple, tuple]]:
+    """검색어 하나에 맞는 종목 → (정렬 열쇠, 종목). 열쇠가 작을수록 앞"""
+    rx = searchdata.jamo_pattern(nq)
+    out: dict[str, tuple[tuple, tuple]] = {}
+    for e in (*(pool.entries[i] for i in pool.candidates(nq, rx)), *extra):
+        code, name, mk, rank, nc, names, ali, weak = e
+        loose = ali + weak  # 줄임말, 이름표를 뗀 이름: 정확히 같음은 진짜 이름보다 뒤
+        if nc == nq or (nq in names and config.is_kr_code(code)):
+            tier = 0  # 코드가 같음. 국내는 이름이 같아도 여기 (KT·DB·SBS 는 같은 글자의 미국 티커보다 앞)
+        elif nq in names or nq in ali:
+            tier = 1
+        elif nc.startswith(nq) or any(n.startswith(nq) for n in names + loose):
+            tier = 2
+        elif any(nq in n for n in names + loose):
+            tier = 3
+        elif rx and any(rx.match(n) for n in names + loose):
+            tier = 2
+        elif rx and any(rx.search(n) for n in names + loose):
+            tier = 3
+        else:
+            continue
+        out[code] = ((tier, -1 if code in held else rank, len(name), code), e)
+    return out
+
+
+def _score_tokens(pool: "_Pool", tokens: list[str]) -> dict[str, tuple[tuple, tuple]]:
+    """띄어 쓴 검색어(나스닥 레버리지)의 토막이 한 종목의 이름에 모두 들어 있으면 맞는 것으로 (붙여 쓴 것보다는 뒤)"""
+    out: dict[str, tuple[tuple, tuple]] = {}
+    for i in pool.candidates(max(tokens, key=len), None):
+        code, name, mk, rank, nc, names, ali, weak = e = pool.entries[i]
+        allv = names + ali + weak
+        if all(any(t in n for n in allv) for t in tokens):
+            out[code] = ((3, rank, len(name), code), e)
+    return out
+
+
 def search(q: str) -> list[dict]:
+    """종목 검색 (2026-12-01 다시 씀). 공백·기호·대소문자를 가리지 않고, 줄임말(삼전·하닉·엔비)·초성(ㅅㅅㅈㅈ)·코덱스200 도 찾는다.
+    순서: 코드가 같음(국내는 이름이 같아도) → 이름이 같음(줄임말 포함) → 이름·코드가 이걸로 시작 → 이름에 들어 있음. 같은 단계에서는 큰 종목이 앞"""
     q = (q or "").strip()
-    if not q:
+    nq = searchdata.norm(q)
+    if not nq:
         return []
     qu = q.upper()
-    # 아직 한 번도 안 받은 순위는 뒤에서 받아 둔다 (다음 글자부터 한글 이름으로 찾힌다)
-    if not members.get("sp500"):
+    # 아직 한 번도 안 받은 명단은 뒤에서 받아 둔다 (다음 글자부터 이름으로 찾힌다)
+    if not members.get("sp500") or not members.get("kospi_all") or not members.get("us_all"):
         market._later("members", members.refresh())
-    pool: dict[str, dict] = {}
-    for c, n, _ in UNIVERSE:
-        pool[c] = {"code": c, "name": n, "market": "코스피"}
-    for s in members.get("kospi200") + members.get("kosdaq150") + (lists.get("value30") or {}).get("stocks", []):
-        pool.setdefault(s["code"], {"code": s["code"], "name": NAMES.get(s["code"]) or s["name"], "market": "국내"})
-    for v in US_VIEWS:
-        for s in members.get(v):
-            pool.setdefault(s["code"], {"code": s["code"], "name": _us_names.get(s["code"]) or s["name"], "market": "미국"})
-    for h in market.balance.get("holdings", []):
-        pool.setdefault(h["code"], {"code": h["code"], "name": h.get("name", h["code"]), "market": "국내"})
-    for sym, n in _us_names.items():
-        pool.setdefault(sym, {"code": sym, "name": n, "market": "미국"})
-    for o in market.balance.get("overseas", []):
-        pool.setdefault(o["symbol"], {"code": o["symbol"], "name": o.get("name") or o["symbol"], "market": "미국"})
-    hits = [p for p in pool.values() if q in p["name"] or qu in p["name"].upper() or p["code"].upper().startswith(qu)]
-    hits.sort(key=lambda p: (p["code"].upper() != qu, not p["name"].startswith(q), len(p["name"])))
-    out = hits[:10]
-    # 목록에 없어도 코드·티커를 그대로 열 수 있게
-    if config.is_kr_code(qu) and qu not in pool:
-        out.insert(0, {"code": qu, "name": qu, "market": "국내"})
-    elif is_us_symbol(qu) and qu not in pool and not config.is_kr_code(qu):
-        out.append({"code": qu, "name": f"{qu} (티커로 열기)", "market": "미국"})
+    held = {h["code"]: h.get("name") or h["code"] for h in market.balance.get("holdings", [])}
+    held.update({o["symbol"]: o.get("name") or o["symbol"] for o in market.balance.get("overseas", [])})
+    pool = _pool()
+    extra = [(c, n, "국내" if config.is_kr_code(c) else "미국", 0, searchdata.norm(c), (searchdata.norm(n),), (), ()) for c, n in held.items() if c not in pool.index]
+    best = _score(pool, extra, held, nq)
+    fx = searchdata.fix_query(nq)  # 코덱스200 → kodex200. 원래 말로 찾은 것(에이스침대)도 그대로 둔다
+    if fx != nq:
+        for c, v in _score(pool, extra, held, fx).items():
+            if c not in best or v[0] < best[c][0]:
+                best[c] = v
+    tokens = [t for t in map(searchdata.norm, q.split()) if t]
+    if len(tokens) >= 2:
+        for c, v in _score_tokens(pool, tokens).items():
+            if c not in best or v[0] < best[c][0]:
+                best[c] = v
+    scored = sorted(best.values(), key=lambda x: x[0])
+    out = [{"code": e[0], "name": e[1], "market": e[2]} for _, e in scored[:10]]
+    # 명단에 없어도 코드·티커를 그대로 열 수 있게 (새로 상장한 종목). 미국 티커는 아무것도 못 찾았을 때만
+    if not any(k[0] == 0 for k, _ in scored):
+        if config.is_kr_code(qu):
+            out.insert(0, {"code": qu, "name": qu, "market": "국내"})
+        elif is_us_symbol(qu) and not scored:
+            out.append({"code": qu, "name": f"{qu} (티커로 열기)", "market": "미국"})
     return out

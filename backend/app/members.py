@@ -22,6 +22,8 @@ from . import config
 FILE = config.DATA / "index_members.json"
 UA = {"User-Agent": "GaemiRanger/1.0 (personal portfolio app)"}
 MASTER = "https://new.real.download.dws.co.kr/common/master/{}.mst.zip"
+OVERSEAS = "https://new.real.download.dws.co.kr/common/master/{}mst.cod.zip"  # nas·nys·ams (나스닥·뉴욕·아멕스)
+ALLV = 2  # 검색용 전 종목 명단의 판 번호. 올리면 오늘 받았어도 한 번 더 받는다
 WIKI = "https://en.wikipedia.org/w/api.php"
 GICS = {
     "Information Technology": "정보기술",
@@ -88,6 +90,18 @@ def _kr_rows(lines: list[str], tail: int, pick, inds: dict[str, str] | None = No
     return out
 
 
+def _kr_all(lines: list[str], tail: int) -> list[dict]:
+    """마스터 파일의 모든 종목(주식·ETF·ETN)의 코드와 이름. 검색용 (2026-12-01)"""
+    out = []
+    for ln in lines:
+        if len(ln) < tail + 22:
+            continue
+        code, name = ln[:9].strip(), ln[21 : -tail - 1].strip()
+        if code and name:
+            out.append({"code": code, "name": name})
+    return out
+
+
 async def _korea(h: httpx.AsyncClient) -> dict:
     ks = await _master(h, "kospi_code")
     kq = await _master(h, "kosdaq_code")
@@ -96,7 +110,24 @@ async def _korea(h: httpx.AsyncClient) -> dict:
     k200 = _kr_rows(ks, 227, lambda t: t[19] not in "0 ", inds, "0")
     # 코스닥: 1글자 여부 칸들 중 코스닥150 (벤처부터 21번째)
     q150 = _kr_rows(kq, 221, lambda t: t[36] == "Y", inds, "1")
-    return {"kospi200": k200, "kosdaq150": q150}
+    return {"kospi200": k200, "kosdaq150": q150, "kospi_all": _kr_all(ks, 227), "kosdaq_all": _kr_all(kq, 221)}
+
+
+async def _overseas(h: httpx.AsyncClient) -> list[list[str]]:
+    """한투 해외 종목 마스터(공개 파일, 탭으로 나뉜 24칸, cp949). 검색용 [티커, 한글 이름, 영어 이름, 종류(2 주식·3 ETF)]"""
+    out: list[list[str]] = []
+    for ex in ("nas", "nys", "ams"):
+        r = await h.get(OVERSEAS.format(ex))
+        r.raise_for_status()
+        z = zipfile.ZipFile(io.BytesIO(r.content))
+        for ln in z.read(z.namelist()[0]).decode("cp949", "replace").split("\n"):
+            c = ln.rstrip("\r").split("\t")
+            if len(c) < 9 or c[8] not in ("2", "3") or not c[4].strip():
+                continue  # 지수(1)·워런트(4)는 뺀다
+            out.append([c[4].strip(), c[6].strip(), c[7].strip(), c[8]])
+    if len(out) < 5000:
+        raise ValueError(f"해외 명단이 {len(out)}줄뿐")
+    return out
 
 
 # ---------- 미국 ----------
@@ -159,7 +190,8 @@ async def refresh(force: bool = False) -> None:
     """하루 한 번. 하나가 실패해도 나머지는 새로, 실패한 것은 지난 값"""
     def fresh() -> bool:
         # 오늘 받았고, 실패한 것이 있으면 1시간 뒤 다시
-        return data.get("day") == date.today().isoformat() and not (data.get("errors") and time.time() - data.get("at", 0) > 3600)
+        # 검색용 전 종목 명단(allv)이 없는 옛 파일이면 오늘 받았어도 한 번 더 받는다
+        return data.get("day") == date.today().isoformat() and data.get("allv") == ALLV and not (data.get("errors") and time.time() - data.get("at", 0) > 3600)
 
     load()
     if not force and fresh():
@@ -187,6 +219,11 @@ async def refresh(force: bool = False) -> None:
                 new["ndx"] = await _ndx(h)
             except Exception as e:  # noqa: BLE001
                 errs.append(f"나스닥100 {e}")
+            try:
+                new["us_all"] = await _overseas(h)
+            except Exception as e:  # noqa: BLE001
+                errs.append(f"해외 명단 {e}")
+        new["allv"] = ALLV
         new["day"] = date.today().isoformat()
         new["errors"] = errs
         new["at"] = time.time()
