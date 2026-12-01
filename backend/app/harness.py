@@ -359,7 +359,8 @@ async def check_stops(a: dict) -> list[str]:
         except KISError:
             continue
         stop = lim(a)["stopPct"]
-        if price and p["avg"] and (price / p["avg"] - 1) * 100 <= stop:
+        # 소수점 오차로 손절선에 정확히 닿은 가격(평균 70,000 → 63,000 = -9.999999999999998%)을 놓치지 않게 6자리로 맞춰 비교
+        if price and p["avg"] and round((price / p["avg"] - 1) * 100, 6) <= stop:
             r = await execute(a, {"side": "sell", "market": p["asset"], "code": p["code"], "qty": "all", "reason": f"손절선 {stop}% 도달 (평균 {p['avg']:,.2f} → {price:,.2f})"}, "stop")
             out.append(r)
             if r.startswith("체결") and telegram.configured():
