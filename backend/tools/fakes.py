@@ -48,6 +48,9 @@ def make_ai(systems: list | None = None, hq: dict | None = None, extra: list | N
             if "주문" in said or "사 줘" in said:
                 return dumps({"reply": "나는 글만 써서 직접 주문은 못 해요. 주문 화면에서 직접 하셔야 해요.", "routine": None})
             return dumps({"reply": f"(가짜 개미) '{said[:30]}' 에 대한 생각이에요.", "routine": None})
+        if "[개미 루틴]" in system:
+            task = prompt.split("[시킬 일]", 1)[-1].strip().splitlines()[0]
+            return f"(가짜 개미) 루틴 글이에요. '{task[:30]}' 에 대해 간밤 시장은 조용했고, 내 보유 종목도 크게 흔들리지 않았어요."
         if "개미 캐릭터를 만든다" in system:
             return dumps(
                 {

@@ -2,10 +2,12 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, post, usePoll } from './api';
 import AntFace from './AntFace';
-import { useHarness } from './HarnessPage';
+import { ChatBar, DraftCard, type RoutineDraft } from './AntChat';
 import { AntProfile } from './AntEdit';
+import { AntRoutines } from './AntRoutines';
 import { AntStats, type Ant } from './AntsDex';
-import { markSeen, type FeedKind } from './antsUtil';
+import { fmtAt, markSeen, type FeedKind } from './antsUtil';
+import { useHarness } from './HarnessPage';
 import Icon from './Icon';
 
 // 개미 한 마리의 방 (2026-12-01): 위에 얼굴·이름, 탭 [소식 | 프로필 | 루틴 | 성적]
@@ -58,9 +60,9 @@ export default function AntRoom() {
         </p>
       </div>
     );
-  const status = a.status === 'rest' ? '휴직 중' : a.teams.length ? `근무 중 · ${a.teams.map((t) => t.name).join(', ')}` : '대기 중 · 소속 없음';
+  const status = a.status === 'rest' ? '휴직 중' : `${a.teams.length ? `근무 중 · ${a.teams.map((t) => t.name).join(', ')}` : '대기 중 · 소속 없음'}${a.nextRoutine ? ` · 다음 루틴 ${fmtAt(a.nextRoutine)}` : ''}`;
   return (
-    <div className="ar">
+    <div className={`ar ${tab === 'feed' ? 'ar-chat' : ''}`}>
       <header className="ar-head">
         <Link to="/ants" className="ar-back" aria-label="개미 목록으로">
           <Icon name="back" />
@@ -97,18 +99,13 @@ export default function AntRoom() {
       </div>
       {tab === 'feed' && <AntFeed a={a} />}
       {tab === 'profile' && <AntProfile a={a} x={x} reload={h.reload} />}
-      {tab === 'routines' && (
-        <section className="card" aria-label="루틴">
-          <h2>루틴</h2>
-          <p className="sub">정해진 시간에 이 개미가 알아서 글을 쓰는 기능입니다. 준비 중입니다.</p>
-        </section>
-      )}
+      {tab === 'routines' && <AntRoutines a={a} />}
       {tab === 'stats' && <AntStats a={a} />}
     </div>
   );
 }
 
-/* ---------- 소식 ---------- */
+/* ---------- 소식과 대화 ---------- */
 type FeedItem = {
   id: string;
   at: string;
@@ -126,31 +123,44 @@ type FeedItem = {
   hit?: number;
   n?: number;
   routineId?: string;
+  name?: string;
+  routine?: RoutineDraft;
+  routineDone?: string;
 };
 type Page = { items: FeedItem[]; next: string };
+const newer = (x: FeedItem, y: FeedItem) => (x.at === y.at ? (x.id < y.id ? 1 : -1) : x.at < y.at ? 1 : -1);
 
 function AntFeed({ a }: { a: Ant }) {
   const first = usePoll<Page>(`/api/ants/${a.id}/feed?limit=30`, 20_000);
   const [older, setOlder] = useState<{ id: string; items: FeedItem[]; next: string | null }>({ id: a.id, items: [], next: null });
+  const [extra, setExtra] = useState<{ id: string; items: FeedItem[] }>({ id: a.id, items: [] }); // 방금 보낸 말과 답 (목록이 새로 오기 전까지)
+  const [pending, setPending] = useState<string | null>(null);
+  const [left, setLeft] = useState(a.chatLeft);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const bottom = useRef<HTMLDivElement>(null);
   const scrolled = useRef('');
   const mine = older.id === a.id ? older : { id: a.id, items: [], next: null };
+  const sent = extra.id === a.id ? extra.items : [];
   const head = first.data?.items ?? [];
-  const merged = [...head, ...mine.items.filter((o) => !head.some((h) => h.id === o.id))]; // 새것부터
+  const seen = new Set<string>();
+  const merged = [...head, ...mine.items, ...sent].filter((x) => (seen.has(x.id) ? false : (seen.add(x.id), true))).sort(newer); // 새것부터
   const next = mine.next === null ? first.data?.next ?? '' : mine.next;
-  const newest = head[0]?.at;
+  const newest = merged[0]?.at;
+  useEffect(() => setLeft(a.chatLeft), [a.chatLeft, a.id]);
   useEffect(() => {
     if (newest) markSeen(a.id, newest);
   }, [a.id, newest]);
-  // 처음 열면 맨 아래(가장 새 소식)로
+  // 처음 열면 맨 아래(가장 새 소식)로, 새 말이 생기면 다시 맨 아래로
   useEffect(() => {
     if (first.data && scrolled.current !== a.id) {
       scrolled.current = a.id;
       bottom.current?.scrollIntoView({ block: 'end' });
     }
   }, [first.data, a.id]);
+  useEffect(() => {
+    if (pending !== null || sent.length) bottom.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  }, [pending, sent.length]);
   const more = async () => {
     setBusy(true);
     setMsg('');
@@ -163,6 +173,19 @@ function AntFeed({ a }: { a: Ant }) {
       setBusy(false);
     }
   };
+  const send = async (text: string): Promise<string | null> => {
+    setPending(text);
+    try {
+      const r = await post<{ user: FeedItem; reply: FeedItem; left: number }>(`/api/ants/${a.id}/chat`, { text });
+      setExtra({ id: a.id, items: [...sent, r.user, r.reply] });
+      setLeft(r.left);
+      setPending(null);
+      return null;
+    } catch (e) {
+      setPending(null);
+      return e instanceof Error ? e.message : String(e);
+    }
+  };
   if (!first.data) return <p className="sub">{first.error ? `불러오지 못했습니다: ${first.error}` : '소식을 불러오는 중…'}</p>;
   return (
     <section className="fd-wrap" aria-label={`${a.name} 소식`}>
@@ -172,15 +195,31 @@ function AntFeed({ a }: { a: Ant }) {
         </button>
       )}
       {msg && <p className="o-warn">{msg}</p>}
-      {merged.length === 0 ? (
-        <p className="sub fd-empty">아직 소식이 없습니다. 팀에 들어가 토론하거나 판단하면 여기에 쌓입니다.</p>
+      {merged.length === 0 && pending === null ? (
+        <p className="sub fd-empty">아직 소식이 없습니다. 말을 걸어 보거나, 팀에 들어가 토론·판단하면 여기에 쌓입니다.</p>
       ) : (
         <ul className="fd">
           {[...merged].reverse().map((it) => (
             <FeedRow key={it.id} it={it} a={a} />
           ))}
+          {pending !== null && (
+            <>
+              <li className="fd-row me">
+                <div className="fd-bubble">{pending}</div>
+              </li>
+              <li className="fd-row ant" aria-live="polite">
+                <AntFace color={a.color} role={a.role} temper={a.temper} face={a.face} size={32} />
+                <div className="fd-bubble fd-typing" aria-label={`${a.name}가 쓰는 중`}>
+                  <i />
+                  <i />
+                  <i />
+                </div>
+              </li>
+            </>
+          )}
         </ul>
       )}
+      <ChatBar a={a} left={left} busy={pending !== null} onSend={send} />
       <div ref={bottom} />
     </section>
   );
@@ -198,7 +237,11 @@ function FeedRow({ it, a }: { it: FeedItem; a: Ant }) {
     return (
       <li className="fd-row ant">
         <AntFace color={a.color} role={a.role} temper={a.temper} face={a.face} size={32} />
-        <div className="fd-bubble">{it.text}</div>
+        <div className="fd-col">
+          <div className="fd-bubble">{it.text}</div>
+          {it.routine && <DraftCard a={a} itemId={it.id} draft={it.routine} done={it.routineDone} />}
+          {!it.routine && it.routineDone && <div className="fd-draft done">루틴으로 등록했어요 (루틴 탭에서 고칠 수 있어요)</div>}
+        </div>
         <time className="fd-time">{t16(it.at)}</time>
       </li>
     );
@@ -208,7 +251,7 @@ function FeedRow({ it, a }: { it: FeedItem; a: Ant }) {
         {it.text} · {t16(it.at)}
       </li>
     );
-  const tag = it.kind === 'say' ? '토론 발언' : it.kind === 'decision' ? '최종 판단' : it.kind === 'review' ? '복기' : '루틴';
+  const tag = it.kind === 'say' ? '토론 발언' : it.kind === 'decision' ? '최종 판단' : it.kind === 'review' ? '복기' : `루틴${it.name ? ` · ${it.name}` : ''}`;
   return (
     <li className="fd-card">
       <div className="fd-card-head">

@@ -803,3 +803,51 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .pf-pencil { float: right; font-size: 11.5px; font-weight: 700; color: var(--accent); }
 .pf-card.editing { border-color: var(--accent); display: flex; flex-direction: column; gap: 10px; }
 .pf-tag.rm { border: 0; color: inherit; cursor: pointer; font: inherit; font-size: 13px; }
+
+/* ---------- 대화·루틴 (2026-12-01) ---------- */
+.fd-col { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 84%; }
+.fd-col .fd-bubble { max-width: 100%; }
+.fd-typing { display: inline-flex; gap: 5px; align-items: center; padding: 14px 16px; }
+.fd-typing i { width: 7px; height: 7px; border-radius: 50%; background: var(--sec); animation: fd-dot 1.2s infinite ease-in-out; }
+.fd-typing i:nth-child(2) { animation-delay: 0.2s; }
+.fd-typing i:nth-child(3) { animation-delay: 0.4s; }
+@keyframes fd-dot { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) { .fd-typing i { animation: none; opacity: 0.6; } }
+.fd-draft { padding: 12px 14px; border-radius: 16px; border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent) 7%, transparent); display: flex; flex-direction: column; gap: 6px; }
+.fd-draft p { margin: 0; font-size: 14px; line-height: 1.5; }
+.fd-draft-head { display: flex; align-items: center; gap: 8px; }
+.fd-draft.done { border-style: solid; border-color: var(--line); background: var(--seg); color: var(--sec); font-size: 13px; }
+
+.ar-chat .fd-wrap { flex: 1 1 auto; min-height: 0; }
+.cb { position: sticky; bottom: 0; z-index: 5; margin: 6px -16px -24px; padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.cb-row { display: flex; align-items: flex-end; gap: 8px; }
+.cb-in { flex: 1 1 auto; min-width: 0; min-height: 40px; max-height: 120px; padding: 9px 12px; border-radius: 14px; resize: none; line-height: 1.4; }
+.cb-send { flex: 0 0 auto; height: 40px; border-radius: 14px; }
+.cb-note { font-size: 11.5px; }
+
+.rt { display: flex; flex-direction: column; gap: 10px; }
+.rt-top { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+.rt-empty { padding: 20px 8px; text-align: center; }
+.rt-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.rt-card { padding: 14px 16px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
+.rt-card.off { opacity: 0.7; }
+.rt-head { display: flex; align-items: flex-start; gap: 12px; }
+.rt-title { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.rt-title b { font-size: 16px; font-weight: 800; }
+.rt-task { margin: 0; font-size: 14px; line-height: 1.5; word-break: break-word; }
+.rt-last { margin: 0; font-size: 12.5px; color: var(--sec); }
+.rt-last.bad { color: var(--dn); }
+.sw { flex: 0 0 auto; width: 46px; height: 28px; padding: 3px; border: 0; border-radius: 99px; background: var(--seg-on); cursor: pointer; position: relative; }
+.sw i { display: block; width: 22px; height: 22px; border-radius: 50%; background: var(--sec); transition: transform 0.15s; }
+.sw[aria-checked='true'] { background: var(--up); }
+.sw[aria-checked='true'] i { background: #fff; transform: translateX(18px); }
+.sw:disabled { opacity: 0.5; }
+.rt-runs { list-style: none; margin: 4px 0 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.rt-runs li { padding: 8px 10px; border-radius: 10px; background: var(--seg); }
+.rt-runs li.bad { background: color-mix(in srgb, var(--dn) 10%, var(--seg)); }
+.rt-runs p { margin: 4px 0 0; font-size: 13px; line-height: 1.5; word-break: break-word; }
+.rt-run-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; }
+.rt-form { display: flex; flex-direction: column; gap: 12px; }
+.rt-form .dd, .rt-form .in { width: 100%; }
+.rt-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; flex-wrap: wrap; }
+.ar-who .ar-status { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

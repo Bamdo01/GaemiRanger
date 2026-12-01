@@ -488,6 +488,8 @@ def view(ant: dict) -> dict:
         "backstory": ant.get("backstory", ""), "likes": ant.get("likes") or [], "dislikes": ant.get("dislikes") or [],
         "risk": risk_of(ant), "riskSet": isinstance(ant.get("risk"), int),
         "face": ant.get("face") or {"acc": "auto", "mood": "auto"},
+        "chatLeft": chat_left(ant), "routineN": len(ant.get("routines") or []),
+        "nextRoutine": min((r["nextRun"] for r in ant.get("routines") or [] if r.get("enabled", True) and r.get("nextRun")), default=None),
         "lessons": ant.get("lessons") or [], "log": (ant.get("log") or [])[-30:][::-1], "stats": ant.get("stats") or {},
         "teams": [{"id": a["id"], "name": a["name"]} for a in teams_of(ant["id"])], "title": harness.agent_title(ant),
     }

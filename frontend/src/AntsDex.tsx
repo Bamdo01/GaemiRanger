@@ -26,6 +26,9 @@ export type Ant = {
   riskSet: boolean;
   face: { acc: string; mood: string };
   last: { at: string; kind: string; text: string } | null;
+  chatLeft: number;
+  routineN: number;
+  nextRoutine: string | null;
   status: 'active' | 'rest';
   by: string;
   createdAt: string;

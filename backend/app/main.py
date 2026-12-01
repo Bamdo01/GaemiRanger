@@ -687,6 +687,18 @@ def _ant_or_404(ant_id: str) -> dict:
     return x
 
 
+@app.delete("/api/ants/{ant_id}/feed/{fid}/routine", dependencies=api)
+def drop_routine_draft(ant_id: str, fid: str):
+    """대화에서 나온 루틴 초안 카드를 그만둔다 (카드만 지움)"""
+    x = _ant_or_404(ant_id)
+    for it in x.get("feed") or []:
+        if it["id"] == fid and it.get("routine"):
+            it.pop("routine")
+            harness._save()
+            return {"ok": True}
+    raise HTTPException(404, "없는 초안입니다")
+
+
 @app.get("/api/ants/{ant_id}/routines", dependencies=api)
 def ant_routines(ant_id: str):
     x = _ant_or_404(ant_id)

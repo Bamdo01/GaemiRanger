@@ -187,3 +187,19 @@ def test_routine_describe():
     assert routines.describe({"type": "weekdays", "time": "07:30"}) == "평일 07:30"
     assert routines.describe({"type": "days", "days": [0, 2], "time": "20:00"}) == "매주 월·수 20:00"
     assert routines.describe({"type": "every", "hours": 6}) == "6시간마다"
+
+
+def test_draft_card_can_be_dropped_and_view_shows_chat_and_routine_info(client, monkeypatch, ant):
+    ai_with(monkeypatch)
+    monkeypatch.setattr(ai, "configured", lambda: True)
+    reply = client.post(f"/api/ants/{ant['id']}/chat", json={"text": "매일 아침 7시 반에 브리핑해 줘"}).json()["reply"]
+    assert reply["routine"]
+    assert client.delete(f"/api/ants/{ant['id']}/feed/{reply['id']}/routine").status_code == 200
+    assert "routine" not in ant["feed"][-1]
+    assert client.delete(f"/api/ants/{ant['id']}/feed/{reply['id']}/routine").status_code == 404
+    v = ants.view(ant)
+    assert v["chatLeft"] == ants.CHAT_PER_DAY - 1 and v["routineN"] == 0 and v["nextRoutine"] is None
+    r = routines.add(ant, {"when": {"type": "weekdays", "time": "07:30"}, "task": "x"})
+    assert ants.view(ant)["routineN"] == 1 and ants.view(ant)["nextRoutine"] == r["nextRun"]
+    r["enabled"] = False
+    assert ants.view(ant)["nextRoutine"] is None

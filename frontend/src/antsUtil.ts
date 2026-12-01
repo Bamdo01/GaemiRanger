@@ -43,3 +43,37 @@ export type FeedKind = 'chat_user' | 'chat_ant' | 'routine' | 'system' | 'say' |
 
 /** 개미 목록의 마지막 소식 앞에 붙는 말 */
 export const KIND_PREFIX: Record<FeedKind, string> = { chat_user: '나: ', chat_ant: '', routine: '루틴 · ', system: '', say: '토론 · ', decision: '판단 · ', review: '복기 · ' };
+
+export type When = { type: string; time?: string; days?: number[]; hours?: number };
+export const SOURCE_NAMES: Record<string, string> = { asset: '내 자산', market: '시장', news: '뉴스·공시', lessons: '성적과 교훈', accounts: '가상 계좌' };
+export const WHEN_TYPES: [string, string][] = [
+  ['daily', '매일'],
+  ['weekdays', '평일'],
+  ['mktdays_kr', '한국 장 여는 날'],
+  ['mktdays_us', '미국 장 여는 날'],
+  ['days', '요일 골라서'],
+  ['every', 'N시간마다'],
+];
+export const WD = '월화수목금토일';
+
+/** 사람이 읽는 말: 평일 07:30 · 매주 월·수 20:00 · 6시간마다 (서버 routines.describe 와 같게) */
+export function describeWhen(w: When): string {
+  if (w.type === 'every') return `${w.hours}시간마다`;
+  if (w.type === 'days') return `매주 ${(w.days ?? []).map((d) => WD[d]).join('·')} ${w.time}`;
+  const base = WHEN_TYPES.find(([k]) => k === w.type)?.[1] ?? w.type;
+  return `${base} ${w.time}`;
+}
+
+/** 12/02 07:30 */
+export const fmtAt = (iso: string | null | undefined) => (iso ? `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}` : '');
+
+/** 앞으로 14시간 뒤 · 25분 뒤 · 곧 */
+export function until(iso: string | null | undefined, now: number = Date.now()): string {
+  const t = iso ? Date.parse(iso) : NaN;
+  if (Number.isNaN(t)) return '';
+  const min = Math.round((t - now) / 60_000);
+  if (min <= 1) return '곧';
+  if (min < 60) return `${min}분 뒤`;
+  if (min < 60 * 48) return `${Math.floor(min / 60)}시간 뒤`;
+  return `${Math.floor(min / 1440)}일 뒤`;
+}
