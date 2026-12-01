@@ -46,6 +46,7 @@ LIMIT_ONE = 15.0  # 한 종목 최대 비중 %
 LIMIT_SECTOR = 30.0  # 한 업종 최대 비중 %
 NAG_NORMAL = 24 * 3600
 NAG_RISK = 4 * 3600
+NEXT_DELAY = 2  # 버튼으로 답한 뒤 다음 질문을 보내기까지 (초)
 
 _hist: deque[dict] = deque(maxlen=12)  # 텔레그램 대화 (최근 몇 개만)
 _busy = asyncio.Lock()
@@ -332,7 +333,7 @@ def on_button(data: str) -> str:
     _log(f"지킴이 기준 정함: {QUESTIONS[a]['title']} = {dict(QUESTIONS[a]['options'])[b]}", "텔레그램")
 
     async def nxt():
-        await asyncio.sleep(2)
+        await asyncio.sleep(NEXT_DELAY)
         if not await ask_next(force=True):
             await telegram.send("기준을 모두 정했습니다. 앞으로 이 기준으로 지킵니다. /기준 으로 언제든 바꿀 수 있습니다.")
 
