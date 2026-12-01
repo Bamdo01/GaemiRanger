@@ -229,3 +229,9 @@
 @media (max-width: 760px) {
   .app { min-height: 0; }
 }
+
+@media (max-width: 760px) {
+  .tb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tb-card { border: 0; }
+  .tb-empty { border-radius: 16px; }
+}

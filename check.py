@@ -48,6 +48,7 @@ def main() -> int:
             print("npm 이 없어 화면 빌드를 건너뜀")
             results.append(("화면 빌드", False))
         else:
+            results.append(("화면 규칙 시험", step("화면 규칙 시험", ["node", "--test", "tests/"], FRONT)))
             results.append(("화면 빌드", step("화면 빌드", [npm, "run", "build:server"], FRONT)))
     print("\n결과: " + ", ".join(f"{n} {'통과' if ok else '실패'}" for n, ok in results))
     return 0 if all(ok for _, ok in results) else 1

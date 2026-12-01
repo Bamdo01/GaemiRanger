@@ -1,6 +1,4 @@
-import { useEffect, useState } from 'react';
-import { put } from './api';
-import AntFace from './AntFace';
+import { useState } from 'react';
 import { edgeOf, type Call, type Lesson, type Stats } from './HarnessParts';
 import { tone } from './lib';
 
@@ -47,7 +45,6 @@ export type AntCatalog = { roles: Record<string, Item>; personas: Record<string,
 const MK: Record<string, string> = { kr: '국내', us: '미국' };
 const KIND: Record<string, string> = { buy: '사자', sell: '팔자', block: '매수 반대', stance: '비중' };
 const t16 = (iso: string) => `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
-const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
 const pct = (n?: number) => `${(n ?? 0) >= 0 ? '+' : ''}${(n ?? 0).toFixed(2)}%`;
 
 /** 개미 한 마리의 성적 (방의 성적 탭): 요약, 교훈, 판단과 결과·발언·복기 */
@@ -202,122 +199,5 @@ export function AntStats({ a }: { a: Ant }) {
           </ul>
         ))}
     </section>
-  );
-}
-
-/** 계좌 팀: 개미 얼굴 목록 + 편집 (개미 넣기·빼기) */
-export function TeamAnts({ aid, team, ants, catalog, onPick, reload, reviewing, onReview }: { aid: string; team: string[]; ants: Ant[]; catalog: AntCatalog; onPick: (id: string) => void; reload: () => void; reviewing: boolean; onReview: () => void }) {
-  const [edit, setEdit] = useState(false);
-  const [ids, setIds] = useState<string[]>(team);
-  const [msg, setMsg] = useState('');
-  useEffect(() => setIds(team), [aid, team.join()]); // eslint-disable-line react-hooks/exhaustive-deps
-  const byId = (id: string) => ants.find((a) => a.id === id);
-  const free = ants.filter((a) => a.status === 'active' && !ids.includes(a.id));
-  const managers = ids.filter((id) => byId(id)?.role === 'manager').length;
-  return (
-    <section className="card" aria-labelledby={`h-team-${aid}`}>
-      <div className="card-head">
-        <h2 id={`h-team-${aid}`}>팀 개미 {team.length}마리</h2>
-        <span className="sub">장마다 하루 한 번 모두 토론 · 그 뒤는 결정자만 · 누르면 그 개미</span>
-        <span className="grow" />
-        <button type="button" className="btn sm" disabled={reviewing} onClick={onReview}>
-          {reviewing ? '복기하는 중…' : '지금 복기'}
-        </button>
-        <button type="button" className="btn sm" onClick={() => setEdit(!edit)} aria-expanded={edit}>
-          {edit ? '닫기' : '팀 바꾸기'}
-        </button>
-      </div>
-      <ul className="ag-list">
-        {(edit ? ids : team).map((id) => {
-          const a = byId(id);
-          if (!a) return null;
-          return (
-            <li key={id} className="ag-li">
-              <button type="button" className="ag-row" onClick={() => onPick(id)}>
-                <AntFace color={a.color} role={a.role} temper={a.temper} size={40} />
-                <span className="ag-main">
-                  <b>{a.name}</b>
-                  <small className="sub">
-                    {a.title} · {catalog.tempers[a.temper]?.name} · 교훈 {a.lessons.length}개
-                  </small>
-                </span>
-                <span className={`ag-score ${tone(a.stats.avg ?? 0)}`}>{a.stats.n ? pct(a.stats.avg) : '–'}</span>
-              </button>
-              {edit && (
-                <button type="button" className="btn sm" onClick={() => setIds(ids.filter((x) => x !== id))} aria-label={`${a.name} 빼기`}>
-                  빼기
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      {edit && (
-        <>
-          <div className="em-form">
-            <select
-              className="dd"
-              aria-label="넣을 개미"
-              value=""
-              disabled={ids.length >= 6 || free.length === 0}
-              onChange={(e) => e.target.value && setIds([...ids, e.target.value])}
-            >
-              <option value="">{free.length ? '＋ 개미 넣기' : '넣을 개미 없음 (도감에서 만들기)'}</option>
-              {free.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {a.name} · {a.title}
-                </option>
-              ))}
-            </select>
-            <span className="grow" />
-            <button
-              type="button"
-              className="btn pri"
-              disabled={managers !== 1 || ids.join() === team.join()}
-              onClick={async () => {
-                setMsg('');
-                try {
-                  await put(`/api/harness/${aid}/team`, { team: ids });
-                  setMsg('저장했습니다. 다음 판단 때 새 팀이 토론합니다.');
-                  setEdit(false);
-                  reload();
-                } catch (e) {
-                  setMsg(err(e));
-                }
-              }}
-            >
-              팀 저장
-            </button>
-          </div>
-          {managers !== 1 && <p className="o-warn">최종 결정자 역할의 개미가 꼭 한 마리 있어야 합니다 (지금 {managers}마리).</p>}
-          <p className="sub">한 마리만 두면 토론 없이 그 개미 혼자 판단합니다. 최대 6마리.</p>
-        </>
-      )}
-      {msg && <p className={msg.startsWith('안 됨') ? 'o-warn' : 'o-ok'}>{msg}</p>}
-    </section>
-  );
-}
-
-/** 새 계좌에 넣을 개미 고르기 */
-export function PickAnts({ ants, value, onChange }: { ants: Ant[]; value: string[]; onChange: (v: string[]) => void }) {
-  return (
-    <ul className="pick-ants">
-      {ants
-        .filter((a) => a.status === 'active')
-        .map((a) => {
-          const on = value.includes(a.id);
-          return (
-            <li key={a.id}>
-              <button type="button" aria-pressed={on} onClick={() => onChange(on ? value.filter((x) => x !== a.id) : [...value, a.id])}>
-                <AntFace color={a.color} role={a.role} temper={a.temper} size={32} />
-                <span>
-                  {a.name}
-                  <small className="sub">{a.title}</small>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-    </ul>
   );
 }

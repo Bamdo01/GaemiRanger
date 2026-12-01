@@ -4,7 +4,9 @@ import { post, usePoll, useServer } from './api';
 import { arrow, changeText, fmt, fmt2, signed, tone } from './lib';
 import { HqCard, LimitsCard, type Hq, type LimitsT } from './HarnessParts';
 import AntFace from './AntFace';
-import { PickAnts, TeamAnts, type Ant } from './AntsDex';
+import type { Ant } from './AntsDex';
+import { TeamBuilder, TeamPanel } from './TeamBuilder';
+import { teamError } from './teamRules';
 
 // 투자 하네스 (2026-11-25): 계좌 하나를 맡아 굴리는 자동매매 틀. 지금은 가상 계좌(1천만 원)만.
 // AI 가 1시간마다 판단하고, 한도는 서버 코드가 강제한다. 진짜 계좌 주문은 하지 않는다.
@@ -139,12 +141,12 @@ function NewAccount({ x, done }: { x: View; done: (id?: string) => void }) {
   const [name, setName] = useState('');
   const [ids, setIds] = useState<string[]>([]);
   const [msg, setMsg] = useState('');
-  const managers = ids.filter((id) => x.ants.find((a) => a.id === id)?.role === 'manager').length;
+  const bad = teamError(ids, (id) => x.ants.find((a) => a.id === id));
   return (
     <section className="card" aria-labelledby="h-hn-new">
       <div className="card-head">
         <h2 id="h-hn-new">새 가상 계좌 (1천만 원)</h2>
-        <span className="sub">개미를 골라 팀을 짭니다 · 최종 결정자 한 마리 꼭</span>
+        <span className="sub">개미를 골라 팀을 짭니다 · 최종 결정자 한 마리 꼭, 최대 6마리</span>
       </div>
       <div className="dr-form">
         <label className="dr-field">
@@ -152,14 +154,14 @@ function NewAccount({ x, done }: { x: View; done: (id?: string) => void }) {
           <input className="in" value={name} maxLength={20} placeholder="비우면 자동" onChange={(e) => setName(e.target.value)} />
         </label>
       </div>
-      <PickAnts ants={x.ants} value={ids} onChange={setIds} />
-      {ids.length > 0 && managers !== 1 && <p className="o-warn">최종 결정자 역할의 개미를 한 마리 골라 주세요 (지금 {managers}마리).</p>}
+      <TeamBuilder ants={x.ants} roles={x.catalog.roles} value={ids} onChange={setIds} edit />
+      {ids.length > 0 && bad && <p className="o-warn">{bad}</p>}
       {msg && <p className="o-warn">{msg}</p>}
       <div className="em-form">
         <button
           type="button"
           className="btn pri"
-          disabled={managers !== 1 || ids.length > 6}
+          disabled={!!bad}
           onClick={async () => {
             try {
               const r = await post<{ id: string }>('/api/harness', { name, ants: ids });
@@ -312,7 +314,7 @@ function AcctView({ a, x, reload, onAgent }: { a: Acct; x: View; reload: () => v
         {x.lastError && <p className="sub">마지막 오류: {x.lastError}</p>}
       </section>
 
-      <TeamAnts aid={a.id} team={a.agents} ants={x.ants} catalog={x.catalog} onPick={onAgent} reload={reload} reviewing={reviewing} onReview={review} />
+      <TeamPanel aid={a.id} team={a.agents} ants={x.ants} roles={x.catalog.roles} onOpen={onAgent} reload={reload} reviewing={reviewing} onReview={review} />
       <LimitsCard aid={a.id} limits={a.limits} hard={x.hard} haltPct={x.haltPct} log={a.limitLog} reload={reload} />
 
       <section className="card" aria-labelledby={`h-pos-${a.id}`}>

@@ -851,3 +851,37 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .rt-form .dd, .rt-form .in { width: 100%; }
 .rt-check { display: flex; align-items: center; gap: 8px; font-size: 13.5px; flex-wrap: wrap; }
 .ar-who .ar-status { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* ---------- 팀 구성 (2026-12-01) ---------- */
+.tb { display: flex; flex-direction: column; gap: 10px; }
+.tb-label { font-size: 12.5px; font-weight: 800; color: var(--sec); display: flex; align-items: center; gap: 6px; }
+.tb-crown { font-size: 14px; }
+.tb-grid { list-style: none; margin: 0; padding: 7px 7px 0 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
+.tb-card { position: relative; border-radius: 14px; background: var(--seg); border: 1px solid var(--line); }
+.tb-open { width: 100%; display: flex; align-items: center; gap: 8px; padding: 10px; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: default; }
+button.tb-open { cursor: pointer; }
+button.tb-open:hover { background: rgba(255, 255, 255, 0.04); border-radius: 14px; }
+.tb-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tb-main b { font-size: 14.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-main small { font-size: 11.5px; color: var(--sec); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tb-x { position: absolute; top: -7px; right: -7px; width: 24px; height: 24px; box-shadow: 0 0 0 2px var(--panel); border: 0; border-radius: 50%; background: var(--seg-on); color: var(--ink); font-size: 16px; line-height: 1; cursor: pointer; }
+.tb-x:hover { background: var(--dn); color: #fff; }
+.tb-empty { width: 100%; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 1px dashed var(--line); border-radius: 14px; background: transparent; color: var(--accent); font-size: 20px; font-weight: 800; cursor: pointer; }
+.tb-empty small { font-size: 11.5px; font-weight: 600; color: var(--sec); }
+.tb-empty:hover { border-color: var(--accent); }
+.tb-empty-mgr { flex-direction: row; font-size: 15px; gap: 6px; }
+.tb-diff { list-style: none; margin: 0; padding: 8px 12px; border-radius: 10px; background: var(--seg); font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+.tp-back { position: fixed; inset: 0; z-index: 60; background: rgba(0, 0, 0, 0.5); display: flex; align-items: flex-end; justify-content: center; }
+.tp { width: min(560px, 100%); max-height: 78vh; display: flex; flex-direction: column; background: var(--panel); border-radius: 22px 22px 0 0; padding: 14px 14px calc(14px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0, 0, 0, 0.4); }
+.tp-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; font-size: 16px; }
+.tp-empty { padding: 20px 8px; text-align: center; }
+.tp-list { list-style: none; margin: 0; padding: 0; overflow: auto; display: flex; flex-direction: column; }
+.tp-list li + li { border-top: 1px solid var(--line); }
+.tp-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 10px 4px; border: 0; background: none; color: inherit; text-align: left; font: inherit; cursor: pointer; }
+.tp-row:hover { background: rgba(255, 255, 255, 0.04); }
+.tp-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.tp-main b { font-size: 15px; }
+.tp-main small { font-size: 12px; color: var(--sec); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-score { flex: 0 0 auto; font-size: 12px; color: var(--sec); }
+@media (min-width: 761px) { .tp-back { align-items: center; } .tp { border-radius: 22px; } }
+.tb > .tb-card { margin-right: 7px; margin-top: 7px; }
