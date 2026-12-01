@@ -235,3 +235,13 @@
   .tb-card { border: 0; }
   .tb-empty { border-radius: 16px; }
 }
+
+/* 휴대폰: 얼굴 꾸미기의 색·칩, 팀원 빼기 단추를 손가락으로 누르기 쉽게 */
+@media (max-width: 760px) {
+  .ant-colors { gap: 8px; }
+  .ant-colors button { width: 36px; height: 36px; }
+  .ed-chips button { height: 36px; padding: 0 13px; }
+  .tb-x { width: 30px; height: 30px; top: -9px; right: -9px; font-size: 18px; }
+  .tb-empty { min-height: 72px; }
+  .pf-tag.rm { min-height: 34px; }
+}
