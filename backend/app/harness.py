@@ -19,9 +19,9 @@ import json
 import math
 import re
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
-from . import ai, config, market, members, prices, settings, telegram, views
+from . import ai, config, holidays, market, members, prices, settings, telegram, views
 from .kis import KISError
 
 FILE = config.DATA / "harness.json"
@@ -693,6 +693,13 @@ async def report(a: dict, title: str) -> str:
     return "\n".join(lines)
 
 
+def _report_day(tag: str, n: datetime) -> bool:
+    """마감 보고·복기를 하는 날인가 (휴장일에는 하지 않는다). 국내는 그 날짜가 장 연 날, 미국은 06:15(한국)에 방금 끝난 장이 뉴욕의 어제 날짜"""
+    if tag == "kr":
+        return holidays.kr_trading_day(n.date())
+    return holidays.us_trading_day(n.date() - timedelta(days=1))
+
+
 async def run_forever() -> None:
     load()
     while True:
@@ -720,7 +727,7 @@ async def run_forever() -> None:
                     n = _now()
                     for tag, hh, mm, title in (("kr", 15, 45, "국내 장 마감 보고"), ("us", 6, 15, "미국 장 마감 보고")):
                         key = f"{tag}:{n:%Y-%m-%d}"
-                        if (n.weekday() < 5) if tag == "kr" else (1 <= n.weekday() <= 5):
+                        if _report_day(tag, n):
                             if (n.hour, n.minute) >= (hh, mm) and (n.hour, n.minute) < (hh + 1, mm) and a["reported"].get(tag) != key:
                                 a["reported"][tag] = key
                                 _save()

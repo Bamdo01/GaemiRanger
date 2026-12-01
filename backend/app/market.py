@@ -9,7 +9,7 @@ import contextvars
 import time
 from datetime import date, datetime, timedelta, timezone
 
-from . import config, ledger
+from . import config, holidays, ledger
 from .kis import URGENT, KISError, kis
 from .universe import NAMES, SECTORS, UNIVERSE
 
@@ -42,21 +42,22 @@ def _f(v) -> float:
 
 
 def market_open(now: datetime | None = None) -> bool:
-    """국내 정규장 (9:00~15:30). 규칙 발동·주문 정정은 이때만"""
+    """국내 정규장 (9:00~15:30). 규칙 발동·주문 정정은 이때만. 주말·공휴일(holidays.py)은 닫힘"""
     n = now or datetime.now(KST)
-    if n.weekday() >= 5:
+    if not holidays.kr_trading_day(n.date()):
         return False
     m = n.hour * 60 + n.minute
     return 9 * 60 <= m < 15 * 60 + 30
 
 
-# ---------- 시장별 거래 시간 (토스처럼 프리·정규·애프터, 미국은 주간거래까지). 공휴일은 아직 반영 안 함 ----------
+# ---------- 시장별 거래 시간 (토스처럼 프리·정규·애프터, 미국은 주간거래까지). 휴장일·조기 폐장은 holidays.py ----------
 def kr_session(now: datetime | None = None) -> dict:
-    """국내: 넥스트레이드 프리마켓 08:00~08:50, 정규장 09:00~15:30, 애프터마켓 15:40~20:00"""
+    """국내: 넥스트레이드 프리마켓 08:00~08:50, 정규장 09:00~15:30, 애프터마켓 15:40~20:00. 주말·공휴일은 휴장"""
     n = (now or datetime.now(KST)).astimezone(KST)
     m = n.hour * 60 + n.minute
-    if n.weekday() >= 5:
-        return {"code": "closed", "label": "휴장"}
+    if not holidays.kr_trading_day(n.date()):
+        why = holidays.kr_holiday(n.date())
+        return {"code": "closed", "label": "휴장", **({"why": why} if why else {})}
     for a, b, code, label in ((480, 530, "pre", "프리마켓"), (540, 930, "regular", "정규장"), (940, 1200, "after", "애프터마켓")):
         if a <= m < b:
             return {"code": code, "label": label}
@@ -76,17 +77,28 @@ def us_time(now: datetime | None = None) -> datetime:
     return u + timedelta(hours=-4 if start <= u < end else -5)
 
 
-def us_session(now: datetime | None = None) -> dict:
-    """미국 (뉴욕 시간): 주간거래 20:00~04:00, 프리마켓 04:00~09:30, 정규장 09:30~16:00, 애프터마켓 16:00~20:00"""
+def us_trade_date(now: datetime | None = None) -> date:
+    """이 시각이 속한 미국 거래일 (뉴욕 날짜. 저녁 8시부터는 다음 거래일의 주간거래라 다음 날)"""
     e = us_time(now)
-    wd, t = e.weekday(), e.hour * 60 + e.minute
-    if wd < 5 and 240 <= t < 1200:
-        for a, b, code, label in ((240, 570, "pre", "프리마켓"), (570, 960, "regular", "정규장"), (960, 1200, "after", "애프터마켓")):
-            if a <= t < b:
-                return {"code": code, "label": label}
-    if (t >= 1200 and wd in (6, 0, 1, 2, 3)) or (t < 240 and wd < 5):
+    return e.date() + timedelta(days=1) if e.hour >= 20 else e.date()
+
+
+def us_session(now: datetime | None = None) -> dict:
+    """미국 (뉴욕 시간): 주간거래 20:00~04:00, 프리마켓 04:00~09:30, 정규장 09:30~16:00, 애프터마켓 16:00~20:00.
+    공휴일은 휴장, 조기 폐장일(holidays.us_early_close)은 정규장 13:00 까지, 애프터마켓 17:00 까지"""
+    e = us_time(now)
+    d, t = e.date(), e.hour * 60 + e.minute
+    td = us_trade_date(now)
+    if not holidays.us_trading_day(td):  # 그 시각이 속한 거래일이 쉬는 날
+        why = holidays.us_holiday(d) or holidays.us_holiday(td)
+        return {"code": "closed", "label": "휴장" if (d.weekday() >= 5 or holidays.us_holiday(d)) else "장 마감", **({"why": why} if why else {})}
+    if t >= 1200 or t < 240:
         return {"code": "day", "label": "주간거래"}
-    return {"code": "closed", "label": "휴장" if wd >= 5 else "장 마감"}
+    close, after_end = (780, 1020) if holidays.us_early_close(d) else (960, 1200)
+    for a, b, code, label in ((240, 570, "pre", "프리마켓"), (570, close, "regular", "정규장"), (close, after_end, "after", "애프터마켓")):
+        if a <= t < b:
+            return {"code": code, "label": label}
+    return {"code": "closed", "label": "장 마감"}  # 조기 폐장일 17시 뒤 ~ 20시
 
 
 def sessions(now: datetime | None = None) -> dict:

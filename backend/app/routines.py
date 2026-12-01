@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 
-from . import ai, alerts, ants, harness, market, settings, telegram
+from . import ai, alerts, ants, harness, holidays, market, settings, telegram
 
 NAME_MAX = 30
 TASK_MAX = 300
@@ -96,9 +96,13 @@ def _iso(d: datetime | None = None) -> str:
     return (d or _now()).isoformat(timespec="seconds")
 
 
-def trading_day(kind: str, d) -> bool:
-    """장 여는 날인가. 지금은 평일만 본다 (휴장일 목록이 생기면 여기서 거른다)"""
-    return d.weekday() < 5
+def trading_day(kind: str, when: datetime) -> bool:
+    """그 시각(한국 시간)에 속한 장이 열리는 날인가 (주말·공휴일 제외, holidays.py).
+    한국: 그 날짜. 미국: 뉴욕 날짜로 따진다 (저녁 8시 뉴욕 시간부터는 다음 날의 주간거래).
+    그래서 '미국 장 여는 날 07:30' 은 화~토 아침(미국 월~금 장이 방금 끝난 뒤)에, '미국 장 여는 날 23:30' 은 월~금 밤에 돈다"""
+    if kind == "kr":
+        return holidays.kr_trading_day(when.astimezone(market.KST).date())
+    return holidays.us_trading_day(market.us_trade_date(when))
 
 
 def _day_ok(w: dict, d: datetime) -> bool:
@@ -109,7 +113,7 @@ def _day_ok(w: dict, d: datetime) -> bool:
         return d.weekday() < 5
     if t == "days":
         return d.weekday() in w["days"]
-    return trading_day("kr" if t == "mktdays_kr" else "us", d.date())
+    return trading_day("kr" if t == "mktdays_kr" else "us", d)
 
 
 def next_run(r: dict, now: datetime, last: datetime | None = None) -> datetime:
