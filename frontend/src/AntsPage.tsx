@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import AntFace from './AntFace';
 import { AccountsTab, useHarness, type View } from './HarnessPage';
-import { AntForm, type Ant } from './AntsDex';
+import { AntCreate } from './AntEdit';
+import type { Ant } from './AntsDex';
 import { ago, KIND_PREFIX, seenAt, type FeedKind } from './antsUtil';
 
 // 개미 (2026-12-01): 그록봇처럼 개미 목록 → 개미마다 방. 위쪽 탭 [개미 | 계좌]. 계좌 탭은 가상 계좌 하네스 화면 그대로
@@ -68,9 +69,8 @@ function AntList({ x, reload }: { x: View; reload: () => void }) {
       </button>
       {adding && (
         <section className="card" aria-label="새 개미 만들기">
-          <AntForm
-            catalog={x.catalog}
-            ai={x.ai}
+          <AntCreate
+            x={x}
             done={(id) => {
               setAdding(false);
               reload();

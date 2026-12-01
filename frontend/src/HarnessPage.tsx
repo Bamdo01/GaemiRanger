@@ -14,7 +14,7 @@ type Say = { id: string; color?: number; role: string; persona: string; temper: 
 type Decision = { at: string; market: 'kr' | 'us'; why: string; view: string; orders: { side?: string; code?: string; amountKrw?: number; qty?: number | string; reason?: string }[]; results: string[]; error: string; debate?: Say[]; block?: string[]; debateAt?: string; manager?: string; limits?: string[]; limitsWhy?: string };
 type Member = { id: string; ant?: string; role: string; persona: string; temper: string; name: string; color: number; face?: { acc: string; mood: string } };
 type Item = { name: string; desc: string };
-type Catalog = { roles: Record<string, Item>; personas: Record<string, Item>; tempers: Record<string, Item>; colors: string[] };
+type Catalog = { roles: Record<string, Item>; personas: Record<string, Item>; tempers: Record<string, Item>; colors: string[]; fields: { limits: Record<string, number>; tagMax: number; tagLen: number; faceAcc: string[]; faceMood: string[] } };
 export type Acct = {
   id: string;
   name: string;

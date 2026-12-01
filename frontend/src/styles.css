@@ -782,3 +782,24 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .hn-cmp .hn-faces { flex-wrap: nowrap; }
 .hn-cmp .hn-faces svg + svg { margin-left: -6px; }
 .show-m { display: none; }
+
+/* ---------- 프로필 고치기 (2026-12-01) ---------- */
+.ed { display: flex; flex-direction: column; gap: 6px; }
+.ed-top { display: flex; align-items: center; gap: 8px; min-height: 28px; }
+.ed-top b { font-size: 13px; }
+.ed-count { font-size: 11.5px; color: var(--sec); }
+.ed .in { width: 100%; height: auto; min-height: 36px; padding: 8px 10px; line-height: 1.5; resize: vertical; }
+.ed input.in { height: 38px; }
+.ed-range { width: 100%; accent-color: var(--accent); height: 28px; }
+.ed-face { align-items: stretch; }
+.ed-face-top { display: flex; align-items: center; gap: 14px; }
+.ed-chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ed-chip-k { font-size: 12px; font-weight: 700; color: var(--sec); width: 64px; }
+.ed-chips button { height: 30px; padding: 0 11px; border: 0; border-radius: 99px; background: var(--seg); color: var(--sec); font-size: 13px; font-weight: 600; cursor: pointer; }
+.ed-chips button[aria-pressed='true'] { background: var(--ink); color: var(--bg); font-weight: 800; }
+.ant-create { display: flex; flex-direction: column; gap: 14px; }
+.pf-edit { width: 100%; text-align: left; color: inherit; font: inherit; cursor: pointer; display: block; }
+.pf-edit:hover { border-color: var(--sec); }
+.pf-pencil { float: right; font-size: 11.5px; font-weight: 700; color: var(--accent); }
+.pf-card.editing { border-color: var(--accent); display: flex; flex-direction: column; gap: 10px; }
+.pf-tag.rm { border: 0; color: inherit; cursor: pointer; font: inherit; font-size: 13px; }

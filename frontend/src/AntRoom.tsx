@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { api, post, usePoll } from './api';
 import AntFace from './AntFace';
-import { useHarness, type View } from './HarnessPage';
-import { AntForm, AntStats, type Ant } from './AntsDex';
+import { useHarness } from './HarnessPage';
+import { AntProfile } from './AntEdit';
+import { AntStats, type Ant } from './AntsDex';
 import { markSeen, type FeedKind } from './antsUtil';
 import Icon from './Icon';
 
@@ -261,90 +262,5 @@ function FeedRow({ it, a }: { it: FeedItem; a: Ant }) {
         </p>
       ))}
     </li>
-  );
-}
-
-/* ---------- 프로필 ---------- */
-function Field({ k, v }: { k: string; v?: string }) {
-  return (
-    <div className="pf-card">
-      <div className="pf-k">{k}</div>
-      {v ? <p className="pf-v">{v}</p> : <p className="pf-v pf-empty">비어 있음</p>}
-    </div>
-  );
-}
-
-function Tags({ k, v }: { k: string; v: string[] }) {
-  return (
-    <div className="pf-card">
-      <div className="pf-k">{k}</div>
-      {v.length ? (
-        <div className="pf-tags">
-          {v.map((t) => (
-            <span key={t} className="pf-tag">
-              {t}
-            </span>
-          ))}
-        </div>
-      ) : (
-        <p className="pf-v pf-empty">비어 있음</p>
-      )}
-    </div>
-  );
-}
-
-function AntProfile({ a, x, reload }: { a: Ant; x: View; reload: () => void }) {
-  const [edit, setEdit] = useState(false);
-  const temper = x.catalog.tempers[a.temper]?.name ?? '';
-  return (
-    <section className="pf" aria-label={`${a.name} 프로필`}>
-      <div className="pf-top">
-        <span className="sub">
-          {a.title} · {a.by === '본부' ? '운용 본부가 뽑음' : a.by === '기본' ? '처음부터 있던 개미' : '내가 만듦'} · {a.createdAt.slice(0, 10)}
-        </span>
-        <span className="grow" />
-        <button type="button" className="btn sm" onClick={() => setEdit(!edit)} aria-expanded={edit}>
-          고치기
-        </button>
-      </div>
-      {edit && (
-        <section className="card" aria-label="개미 고치기">
-          <AntForm
-            catalog={x.catalog}
-            ai={x.ai}
-            ant={a}
-            done={() => {
-              setEdit(false);
-              reload();
-            }}
-          />
-        </section>
-      )}
-      <Field k="한 줄 소개" v={a.tagline} />
-      <Field k="맡은 일" v={a.job} />
-      <Field k="성격" v={a.personality} />
-      <Field k="말투" v={a.voice} />
-      <Field k="말버릇" v={a.motto ? `“${a.motto}”` : ''} />
-      <Field k="배경 이야기" v={a.backstory} />
-      <Tags k="좋아하는 것" v={a.likes} />
-      <Tags k="싫어하는 것" v={a.dislikes} />
-      <div className="pf-card">
-        <div className="pf-k">
-          위험 성향 · {temper} ({a.risk}/100)
-        </div>
-        <div className="pf-risk" role="img" aria-label={`위험 성향 ${a.risk}`}>
-          <i style={{ left: `${a.risk}%` }} />
-        </div>
-        <div className="pf-risk-ends">
-          <span>보수</span>
-          <span>공격</span>
-        </div>
-      </div>
-      <Field k="투자 철학" v={a.philosophy} />
-      <div className="pf-card">
-        <div className="pf-k">소속 팀</div>
-        <p className="pf-v">{a.teams.length ? a.teams.map((t) => t.name).join(', ') : '없음'}</p>
-      </div>
-    </section>
   );
 }

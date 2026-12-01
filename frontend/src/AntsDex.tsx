@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { post, put } from './api';
-import AntFace, { ANT_COLORS } from './AntFace';
+import { put } from './api';
+import AntFace from './AntFace';
 import { edgeOf, type Call, type Lesson, type Stats } from './HarnessParts';
 import { tone } from './lib';
 
@@ -46,106 +46,6 @@ const KIND: Record<string, string> = { buy: '사자', sell: '팔자', block: '�
 const t16 = (iso: string) => `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
 const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
 const pct = (n?: number) => `${(n ?? 0) >= 0 ? '+' : ''}${(n ?? 0).toFixed(2)}%`;
-
-type Draft = { name: string; role: string; persona: string; temper: string; motto: string; philosophy: string; color: number };
-
-/** 개미 만들기·고치기. AI 로 채우기는 저장하지 않고 칸만 채운다 */
-export function AntForm({ catalog, ai, ant, done }: { catalog: AntCatalog; ai: boolean; ant?: Ant; done: (id?: string) => void }) {
-  const [f, setF] = useState<Draft>(ant ? { name: ant.name, role: ant.role, persona: ant.persona, temper: ant.temper, motto: ant.motto, philosophy: ant.philosophy, color: ant.color } : { name: '', role: 'analyst', persona: 'buffett', temper: 'mid', motto: '', philosophy: '', color: 0 });
-  const [hint, setHint] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
-  const set = <K extends keyof Draft>(k: K, v: Draft[K]) => setF({ ...f, [k]: v });
-  const sel = (k: 'role' | 'persona' | 'temper', list: Record<string, Item>, label: string) => (
-    <label className="dr-field">
-      <span>{label}</span>
-      <select className="dd" value={f[k]} onChange={(e) => set(k, e.target.value)}>
-        {Object.entries(list).map(([v, it]) => (
-          <option key={v} value={v}>
-            {it.name}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-  return (
-    <div className="ant-form">
-      <div className="ant-form-top">
-        <AntFace color={f.color} role={f.role} temper={f.temper} size={72} />
-        <div className="ant-colors" role="radiogroup" aria-label="몸 색">
-          {ANT_COLORS.map((c, i) => (
-            <button key={c} type="button" role="radio" aria-checked={f.color === i} aria-label={`색 ${i + 1}`} style={{ background: c }} onClick={() => set('color', i)} />
-          ))}
-        </div>
-      </div>
-      {ai && (
-        <div className="em-form ant-gen">
-          <input className="in" value={hint} maxLength={300} placeholder="어떤 개미? 예: 배당주만 모으는 느긋한 개미" onChange={(e) => setHint(e.target.value)} aria-label="AI 에게 줄 개미 설명" />
-          <button
-            type="button"
-            className="btn sm"
-            disabled={busy}
-            onClick={async () => {
-              setBusy(true);
-              setMsg('');
-              try {
-                const d = await post<Draft>('/api/ants/generate', { hint });
-                setF({ ...f, ...d });
-                setMsg('AI 가 칸을 채웠습니다. 고친 뒤 저장하세요.');
-              } catch (e) {
-                setMsg(err(e));
-              } finally {
-                setBusy(false);
-              }
-            }}
-          >
-            {busy ? '만드는 중…' : 'AI 로 채우기'}
-          </button>
-        </div>
-      )}
-      <div className="dr-form">
-        <label className="dr-field">
-          <span>이름</span>
-          <input className="in" value={f.name} maxLength={12} placeholder="비우면 자동 (예: 버핏 개미)" onChange={(e) => set('name', e.target.value)} />
-        </label>
-        {sel('role', catalog.roles, '역할')}
-        {sel('persona', catalog.personas, '투자관')}
-        {sel('temper', catalog.tempers, '성향')}
-        <label className="dr-field">
-          <span>말버릇</span>
-          <input className="in" value={f.motto} maxLength={60} placeholder="예: 싸게 사서 오래 간다" onChange={(e) => set('motto', e.target.value)} />
-        </label>
-      </div>
-      <label className="dr-field ant-philo">
-        <span>투자 철학 (선택, 300자) · 판단할 때 그대로 따릅니다</span>
-        <textarea className="in" rows={3} maxLength={300} value={f.philosophy} placeholder="예: 배당을 10년 넘게 늘린 회사만 산다. 한 번 사면 1년은 판다고 하지 않는다." onChange={(e) => set('philosophy', e.target.value)} />
-      </label>
-      <p className="sub">
-        {catalog.roles[f.role]?.desc} {catalog.personas[f.persona]?.desc}
-      </p>
-      {msg && <p className={msg.startsWith('안 됨') ? 'o-warn' : 'o-ok'}>{msg}</p>}
-      <div className="em-form">
-        <button
-          type="button"
-          className="btn pri"
-          onClick={async () => {
-            try {
-              const r = ant ? await put<Ant>(`/api/ants/${ant.id}`, f) : await post<Ant>('/api/ants', f);
-              done(r.id);
-            } catch (e) {
-              setMsg(err(e));
-            }
-          }}
-        >
-          {ant ? '저장' : '만들기'}
-        </button>
-        <button type="button" className="btn" onClick={() => done()}>
-          취소
-        </button>
-      </div>
-    </div>
-  );
-}
 
 /** 개미 한 마리의 성적 (방의 성적 탭): 요약, 교훈, 판단과 결과·발언·복기 */
 export function AntStats({ a }: { a: Ant }) {
