@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Heatmap, { Legend, type Tile } from './Heatmap';
 import { useMarket } from './hooks';
@@ -40,6 +40,17 @@ const GROUP: Opt = [['sector', '업종'], ['none', '묶지 않음']];
 
 type Props = { palette: Palette };
 
+/** 시세를 처음 받는 동안 보이는 자리표 (글자 대신 칸 모양, 화면이 갑자기 늘어나지 않게) */
+function HeatSkeleton() {
+  return (
+    <div className="heat heat-skel" role="status" aria-busy="true" aria-label="시세를 받는 중">
+      {Array.from({ length: 16 }).map((_, i) => (
+        <i key={i} />
+      ))}
+    </div>
+  );
+}
+
 export default function MarketPage({ palette }: Props) {
   const [sp, setSp] = useSearchParams();
   const pick = (k: string, o: Opt) => {
@@ -60,7 +71,10 @@ export default function MarketPage({ palette }: Props) {
   const mk = useMarket();
   const { status, indices, live } = mk;
   // 코스피 50 말고 다른 보기는 서버가 한투 순위로 만든다 (2026-11-24)
-  const other = usePoll<{ stocks: (Stock & { cur?: string })[]; total?: number; at: number | null }>(live && view !== 'kospi50' ? `/api/market/view?v=${view}` : null, 10_000, true);
+  // 서버가 아직 받는 중이면(partial) 받은 만큼 먼저 보여 주고, 2.5초마다 다시 받아 채운다
+  const [filling, setFilling] = useState(false);
+  const other = usePoll<{ stocks: (Stock & { cur?: string })[]; total?: number; at: number | null; partial?: boolean }>(live && view !== 'kospi50' ? `/api/market/view?v=${view}` : null, filling ? 2_500 : 10_000, true);
+  useEffect(() => setFilling(!!other.data?.partial), [other.data]);
   const stocks: (Stock & { cur?: string })[] = view === 'kospi50' ? mk.stocks : other.data?.stocks ?? [];
   const at = view === 'kospi50' ? mk.at : other.data?.at ? new Date(other.data.at * 1000) : mk.at;
   const error = view === 'kospi50' ? mk.error : other.error;
@@ -121,7 +135,7 @@ export default function MarketPage({ palette }: Props) {
         <span className="grow" />
         <span className="stamp">
           {status.moving ? `${stampOf(status, at)} · 10초마다 갱신` : status.label}
-          <em>{live ? `한투 · ${VIEWS.find(([v]) => v === view)![1]} ${stocks.length}${other.data?.total && view !== 'kospi50' && other.data.total > stocks.length ? `/${other.data.total}` : ''}종목${isUs ? ' · 달러' : ''}${error ? ` · 갱신 실패: ${error}` : ''}` : '예시 데이터'}</em>
+          <em>{live ? `한투 · ${VIEWS.find(([v]) => v === view)![1]} ${stocks.length}${other.data?.total && view !== 'kospi50' && other.data.total > stocks.length ? `/${other.data.total}` : ''}종목${filling ? ' · 받는 중' : ''}${isUs ? ' · 달러' : ''}${error ? ` · 갱신 실패: ${error}` : ''}` : '예시 데이터'}</em>
         </span>
       </section>
 
@@ -151,7 +165,11 @@ export default function MarketPage({ palette }: Props) {
 
       <div className="stage">
         {live && stocks.length === 0 ? (
-          <div className="empty">{view === 'kospi50' ? '한투에서 시세를 받는 중입니다. 서버를 켠 직후에는 50종목이 다 채워지는 데 1분쯤 걸립니다.' : error ? `불러오지 못했습니다: ${error} (10초 뒤 다시)` : '구성종목과 시세를 받는 중입니다… (처음에는 10~20초쯤 걸립니다)'}</div>
+          error && view !== 'kospi50' ? (
+            <div className="empty">불러오지 못했습니다: {error}</div>
+          ) : (
+            <HeatSkeleton />
+          )
         ) : (
           <Heatmap tiles={tiles} palette={palette} label="시장 히트맵" onPick={(code) => navigate(`/stock/${code}`)} />
         )}

@@ -48,7 +48,7 @@
 
   /* ---------- 내 자산 ---------- */
   .assets.m-assets { padding: 4px 12px 20px; gap: 12px; }
-  .m-acct { display: flex; gap: 6px; overflow-x: auto; margin: 0 -12px; padding: 0 12px 2px; scrollbar-width: none; flex-shrink: 0; }
+  .m-acct { display: flex; flex-wrap: wrap; gap: 6px; flex-shrink: 0; }
   .m-acct::-webkit-scrollbar { display: none; }
   .m-pill { flex: 0 0 auto; height: 36px; padding: 0 14px; border: 0; border-radius: 99px; background: var(--seg); color: var(--sec); font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
   .m-pill[aria-pressed='true'] { background: var(--ink); color: var(--bg); }
@@ -113,9 +113,6 @@
   .al-more { padding: 0 2px 12px; }
   .checks { gap: 10px; }
   .checks li { grid-template-columns: 24px 96px minmax(0, 1fr); font-size: 14px; }
-  .wlist li { font-size: 13.5px; }
-  .wbar { height: 14px; border-radius: 8px; }
-  .review { font-size: 14.5px; }
   .ask input { height: 44px; border-radius: 12px; border: 0; background: var(--bg); }
   .ask .btn { height: 44px; }
   .mv-total { font-size: 26px; }
@@ -208,7 +205,8 @@
   .al-list { border: 0; border-radius: 22px; }
   .al-row { padding: 14px 16px; }
   .al-new { border-radius: 18px; height: 52px; }
-  .ar { padding: 4px 12px 20px; }
+  .ar { padding: 4px 12px 0; }
+  .ar-body { margin: 0 -12px; padding: 2px 12px 20px; }
   .ar-back { width: 44px; height: 44px; border-radius: 14px; }
   .pf-card, .fd-card { border: 0; border-radius: 18px; }
   .fd-bubble { border: 0; }

@@ -6,12 +6,17 @@
   인증은 사용자의 Claude 구독: `claude setup-token` 으로 만든 토큰을 .env 의 CLAUDE_CODE_OAUTH_TOKEN 에
 - Claude Code 가 없고 ANTHROPIC_API_KEY 가 있으면 API 로 (예전 방식)
 - 비용 보호: 하루 AI_DAILY_LIMIT 번 (기본 100)
+- 2026-12-03: claude -p 가 답마다 내보내는 rate_limit_event 에서 이 구독의 5시간·주간 사용률을 읽어 둔다 (아래 '사용 한도').
+  그 한도는 이 앱만 쓰는 게 아니라 내가 쓰는 Claude Code·claude.ai 와 같이 쓰는 구독 전체의 한도다
 """
 
 import asyncio
+import contextlib
+import contextvars
 import json
 import os
 import shutil
+import time
 from collections.abc import AsyncIterator
 from datetime import datetime
 
@@ -46,6 +51,24 @@ REVIEW = "지금 포트폴리오를 위 관점에서 리뷰해 줘. 꼭 세 줄�
 
 _client: anthropic.AsyncAnthropic | None = None
 _count = {"day": "", "n": 0}
+
+# ---------- 사용 한도 (5시간 창, 7일 창) ----------
+LIMITS_FILE = config.DATA / "ai_limits.json"
+STATS_FILE = config.DATA / "ai_stats.json"
+WINDOWS = {"five_hour": ("5시간", 5 * 3600), "seven_day": ("주간", 7 * 86400)}
+WARN_PCT = 80.0
+BOT = "봇"  # 이 이름표를 단 호출만 한도가 거의 찼을 때도 계속 나간다 (실계좌 봇의 판단)
+# 지금 이 호출이 무슨 일인지 (회의·봇·루틴·…). 부르는 쪽이 `tag()` 로 달고, 호출 수를 기능별로 센다
+feature: contextvars.ContextVar[str] = contextvars.ContextVar("ai_feature", default="기타")
+# 한도 경고를 텔레그램으로 잇는 함수 async (단계, 글). ai.py 는 알림을 모른다. main.py 가 끼운다
+on_limit = None
+_lim: dict = {"loaded": False, "windows": {}, "alerted": {}, "at": 0.0}
+_stats: dict = {"loaded": False, "hours": {}}
+_tasks: set = set()
+
+
+def _time() -> float:
+    return time.time()
 
 
 class Turn(BaseModel):
@@ -147,9 +170,280 @@ def _count_one() -> None:
     day = datetime.now(market.KST).strftime("%Y-%m-%d")
     if _count["day"] != day:
         _count.update(day=day, n=0)
+    f = feature.get()
+    if f != BOT and pressure() >= 2:
+        raise HTTPException(429, limit_block_text())
     if _count["n"] >= config.AI_DAILY_LIMIT:
         raise HTTPException(429, f"오늘 AI 사용 {config.AI_DAILY_LIMIT}번을 다 썼습니다 (backend/.env 의 AI_DAILY_LIMIT)")
     _count["n"] += 1
+    _stat_add(f)
+
+
+@contextlib.contextmanager
+def tag(name: str):
+    """이 안에서 나가는 AI 호출에 기능 이름을 단다 (한도 분석용: 회의·봇·루틴·…)"""
+    tok = feature.set(name)
+    try:
+        yield
+    finally:
+        feature.reset(tok)
+
+
+def _hour_key(t: float) -> str:
+    return datetime.fromtimestamp(t, market.KST).strftime("%Y-%m-%dT%H")
+
+
+def _load_stats() -> None:
+    if _stats["loaded"]:
+        return
+    _stats["loaded"] = True
+    try:
+        h = json.loads(STATS_FILE.read_text("utf-8")).get("hours")
+        _stats["hours"] = h if isinstance(h, dict) else {}
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+def _stat_add(name: str, t: float | None = None) -> None:
+    """호출 한 번을 '시 단위 칸'에 센다. 8일이 지난 칸은 버린다"""
+    _load_stats()
+    t = t or _time()
+    h = _stats["hours"].setdefault(_hour_key(t), {})
+    h[name] = h.get(name, 0) + 1
+    cut = _hour_key(t - 8 * 86400)
+    for k in [k for k in _stats["hours"] if k < cut]:
+        del _stats["hours"][k]
+    try:
+        tmp = STATS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"hours": _stats["hours"]}, ensure_ascii=False), "utf-8")
+        os.replace(tmp, STATS_FILE)
+    except OSError:
+        pass
+
+
+def calls_since(t0: float) -> dict:
+    """t0 가 속한 시각부터 지금까지 이 앱이 한 AI 호출 {n, by:{기능: 횟수}}. 시 단위 칸이라 앞쪽은 최대 한 시간 어긋난다"""
+    _load_stats()
+    cut = _hour_key(t0)
+    by: dict[str, int] = {}
+    for k, v in _stats["hours"].items():
+        if k >= cut:
+            for name, n in v.items():
+                by[name] = by.get(name, 0) + n
+    return {"n": sum(by.values()), "by": dict(sorted(by.items(), key=lambda x: -x[1]))}
+
+
+def _load_limits() -> None:
+    if _lim["loaded"]:
+        return
+    _lim["loaded"] = True
+    try:
+        d = json.loads(LIMITS_FILE.read_text("utf-8"))
+        _lim["windows"] = d.get("windows") or {}
+        _lim["alerted"] = d.get("alerted") or {}
+        _lim["at"] = float(d.get("at") or 0)
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+
+
+def _save_limits() -> None:
+    try:
+        tmp = LIMITS_FILE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"at": _lim["at"], "windows": _lim["windows"], "alerted": _lim["alerted"]}, ensure_ascii=False), "utf-8")
+        os.replace(tmp, LIMITS_FILE)
+    except OSError:
+        pass
+
+
+def _pct(u) -> float | None:
+    """사용률. claude 는 0.54 처럼 비율로 주는데, 54 처럼 퍼센트로 와도 읽는다"""
+    try:
+        v = float(u)
+    except (TypeError, ValueError):
+        return None
+    if v < 0:
+        return None
+    return round(v * 100 if v <= 1.0 else v, 1)
+
+
+def _level(w: dict, now: float) -> int:
+    """0 여유 · 1 주의(80% 이상) · 2 위험(AI_PAUSE_PCT 이상) · 3 막힘. 초기화 시각이 지난 창은 값을 모르니 0"""
+    if w.get("resets") and w["resets"] < now:
+        return 0
+    if w.get("status") == "rejected":
+        return 3
+    u = w.get("util")
+    if u is not None and u >= config.AI_PAUSE_PCT:
+        return 2
+    if (u is not None and u >= WARN_PCT) or w.get("status") == "allowed_warning":
+        return 1
+    return 0
+
+
+def pressure(now: float | None = None) -> int:
+    """마지막으로 읽은 값으로 본 한도 압박. 2 이상이면 실계좌 봇 말고는 AI 를 쉰다"""
+    _load_limits()
+    now = now or _time()
+    return max((_level(w, now) for w in _lim["windows"].values()), default=0)
+
+
+def _dur(sec: float) -> str:
+    sec = max(0, int(sec))
+    d, r = divmod(sec, 86400)
+    h, r = divmod(r, 3600)
+    m = r // 60
+    if d:
+        return f"{d}일 {h}시간" if h else f"{d}일"
+    if h:
+        return f"{h}시간 {m}분" if m else f"{h}시간"
+    return f"{m}분"
+
+
+def note_limit(info: dict, now: float | None = None) -> list[tuple[int, str]]:
+    """rate_limit_event 의 rate_limit_info 를 읽어 둔다. 새로 80%·95%·막힘을 넘은 창이 있으면 [(단계, 알림 글)] 을 돌려준다 (창마다 단계마다 한 번)"""
+    if not isinstance(info, dict):
+        return []
+    _load_limits()
+    now = now or _time()
+    uw = info.get("unifiedWindows")
+    wins = dict(uw) if isinstance(uw, dict) else {}
+    t = info.get("rateLimitType")
+    if t in WINDOWS and t not in wins:
+        wins[t] = {k: info.get(k) for k in ("utilization", "resetsAt", "status")}
+    changed = []
+    for key, w in wins.items():
+        if key not in WINDOWS or not isinstance(w, dict):
+            continue
+        try:
+            resets = int(float(w.get("resetsAt") or 0))
+        except (TypeError, ValueError):
+            resets = 0
+        old = _lim["windows"].get(key) or {}
+        rec = {"util": _pct(w.get("utilization")), "resets": resets or old.get("resets", 0), "status": str(w.get("status") or "allowed"), "seen": now}
+        if rec["util"] is None and abs(rec["resets"] - old.get("resets", 0)) <= 1800:
+            rec["util"] = old.get("util")  # 이번 이벤트에 사용률이 없으면 같은 창의 이전 값을 지킨다
+        _lim["windows"][key] = rec
+        changed.append(key)
+    out: list[tuple[int, str]] = []
+    for key in changed:  # 두 창을 다 갱신한 뒤에 글을 만들어야 글에 두 창이 같이 나온다
+        rec = _lim["windows"][key]
+        lv = _level(rec, now)
+        al = _lim["alerted"].get(key) or {}
+        if abs(al.get("resets", 0) - rec["resets"]) > 1800:
+            al = {"resets": rec["resets"], "level": 0}  # 새 창
+        if lv > al.get("level", 0):
+            out.append((lv, _alert_text(key, rec, now)))
+            al["level"] = lv
+        _lim["alerted"][key] = al
+    _lim["at"] = now
+    _save_limits()
+    return out
+
+
+def limits_view(now: float | None = None) -> dict:
+    """화면·텔레그램용: 창마다 사용률, 초기화까지, 지금 속도로 가면 얼마까지 가는지, 이번 창에 이 앱이 한 호출"""
+    _load_limits()
+    now = now or _time()
+    rows = []
+    for key, (name, secs) in WINDOWS.items():
+        w = _lim["windows"].get(key)
+        if not w:
+            continue
+        resets = int(w.get("resets") or 0)
+        live = bool(resets) and resets >= now
+        util = w.get("util") if live or not resets else None
+        left = (resets - now) if live else None
+        pace = None
+        if util and left is not None:
+            frac = (secs - left) / secs
+            if frac >= 0.1:
+                pace = round(util / frac)
+        rows.append(
+            {
+                "key": key, "name": name, "pct": util, "status": w.get("status", ""), "level": _level(w, now),
+                "resetsAt": datetime.fromtimestamp(resets, market.KST).isoformat(timespec="minutes") if live else "",
+                "leftSec": int(left) if left is not None else None, "pace": pace,
+                "calls": calls_since(resets - secs) if live else None,
+            }
+        )
+    return {"at": _lim["at"], "windows": rows, "pausePct": config.AI_PAUSE_PCT, "paused": pressure(now) >= 2}
+
+
+def _calls_text(rows: list[dict]) -> str:
+    out = []
+    for r in rows:
+        c = r.get("calls")
+        if c is None:
+            continue
+        by = " · ".join(f"{k} {v}" for k, v in list(c["by"].items())[:4])
+        out.append(f"이번 {r['name']} 창에 이 앱이 {c['n']}번" + (f" ({by})" if by else ""))
+    return " / ".join(out)
+
+
+def limit_line(now: float | None = None) -> str:
+    """한 줄 요약 (봇 하루 요약 끝에 붙인다). 읽은 값이 없으면 빈 글"""
+    rows = [r for r in limits_view(now)["windows"] if r["pct"] is not None]
+    if not rows:
+        return ""
+    return "AI 한도 " + " · ".join(f"{r['name']} {r['pct']:g}%" + (" ⚠" if r["level"] >= 1 else "") for r in rows)
+
+
+def limit_text(now: float | None = None) -> str:
+    """여러 줄 분석: 사용률과 초기화, 지금 속도 예상, 이 앱의 호출 내역"""
+    v = limits_view(now)
+    rows = [r for r in v["windows"] if r["pct"] is not None or r["status"] == "rejected"]
+    if not rows:
+        return ""
+    lines = ["AI 한도 (이 구독을 쓰는 모든 작업의 합)"]
+    for r in rows:
+        left = f" · {_dur(r['leftSec'])} 뒤 초기화" if r["leftSec"] is not None else ""
+        pct = f"{r['pct']:g}%" if r["pct"] is not None else "막힘"
+        lines.append(f"{r['name']} {pct}{left}")
+        if r["pace"] is not None and r["pace"] >= 100 and r["status"] != "rejected":
+            lines.append(f"  지금 속도면 초기화 전에 약 {r['pace']}% 까지 갈 수 있음")
+    ct = _calls_text(rows)
+    if ct:
+        lines.append(ct)
+    if v["paused"]:
+        lines.append(f"{v['pausePct']:g}% 를 넘어 실계좌 봇의 판단만 남기고 개미 회의·대화·루틴은 쉽니다")
+    return "\n".join(lines)
+
+
+def _alert_text(key: str, rec: dict, now: float) -> str:
+    name = WINDOWS[key][0]
+    lv = _level(rec, now)
+    if lv >= 3:
+        head = f"[AI 한도] {name} 한도가 막혔습니다"
+    elif rec["util"] is not None:
+        head = f"[AI 한도] {name} 한도 {rec['util']:g}% 를 넘었습니다"
+    else:
+        head = f"[AI 한도] {name} 한도 경고"
+    body = limit_text(now)
+    return head + ("\n" + body if body else "")
+
+
+def limit_block_text() -> str:
+    rows = [r for r in limits_view()["windows"] if r["level"] >= 2]
+    r = rows[0] if rows else None
+    why = f"{r['name']} 한도 {r['pct']:g}%" if r and r["pct"] is not None else "사용 한도"
+    left = f" ({_dur(r['leftSec'])} 뒤 초기화)" if r and r["leftSec"] is not None else ""
+    return f"Claude {why}{left} 라서 실계좌 봇 말고는 AI 를 쉽니다"
+
+
+def _on_limit_event(info: dict) -> None:
+    try:
+        alerts = note_limit(info)
+    except Exception:  # noqa: BLE001 - 한도를 읽다 실패해도 답은 그대로 간다
+        return
+    if on_limit is None:
+        return
+    for lv, text in alerts:
+        try:
+            t = asyncio.get_running_loop().create_task(on_limit(lv, text))
+        except RuntimeError:
+            continue
+        _tasks.add(t)
+        t.add_done_callback(_tasks.discard)
 
 
 HARNESS_RESERVE = 30  # 하네스 판단 몫으로 남겨 두는 호출 수. 대화·루틴은 하루 한도가 이만큼 남으면 쉰다 (자산 보호가 먼저)
@@ -266,6 +560,8 @@ async def _claude_code(system: str, msgs: list[dict]) -> AsyncIterator[str]:
             if t == "stream_event" and ev.get("type") == "content_block_delta" and (ev.get("delta") or {}).get("type") == "text_delta":
                 got = True
                 yield ev["delta"]["text"]
+            elif t == "rate_limit_event":
+                _on_limit_event(d.get("rate_limit_info") or {})
             elif t == "result":
                 if d.get("is_error") or d.get("subtype") != "success":
                     msg = str(d.get("result") or d.get("subtype") or "")

@@ -43,7 +43,7 @@ export function AlertsCard({ max = 4 }: { max?: number }) {
         </Link>
       </div>
       {items.length === 0 ? (
-        <p className="sub">{v.error ? `불러오지 못했습니다: ${v.error}` : '아직 알림이 없습니다. 보유 종목이 크게 움직이거나 새 뉴스·공시가 나오면 여기에 쌓입니다. 텔레그램에는 큰 변동처럼 정말 중요한 것만 갑니다.'}</p>
+        <p className="sub">{v.error ? `불러오지 못했습니다: ${v.error}` : '아직 알림이 없습니다'}</p>
       ) : (
         <ul className="al-list" aria-live="polite">
           {items.map((a) => (
@@ -74,7 +74,7 @@ export function AlertsCard({ max = 4 }: { max?: number }) {
                         ))}
                     </div>
                   ) : (
-                    a.kind !== 'test' && <p className="sub">AI 요약 없음 (시간당 상한을 넘었거나 텔레그램으로만 보낸 알림)</p>
+                    a.kind !== 'test' && <p className="sub">AI 요약 없음</p>
                   )}
                   {a.code && /^[0-9][0-9A-Z]{5}$/.test(a.code) && (
                     <Link to={`/stock/${a.code}`} className="link">
@@ -128,7 +128,6 @@ export function AlertSettings() {
     <section className="card" id="alerts" aria-labelledby="h-alset">
       <div className="card-head">
         <h2 id="h-alset">알림 기준</h2>
-        <span className="sub">앱 알림함에 쌓는 기준 · 서버가 1분마다 확인</span>
       </div>
       <form
         className="dr-form"

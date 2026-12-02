@@ -45,6 +45,12 @@ export function Modal({ title, children, onClose, busy = false }: { title: strin
   );
 }
 
+/** 가장 가까운 스크롤 칸([data-scroll])만 맨 아래로. scrollIntoView 는 바깥 화면까지 움직여서 고정된 머리·탭이 밀려날 수 있다 */
+export function scrollToEnd(el: HTMLElement | null, smooth = false) {
+  const box = el?.closest<HTMLElement>('[data-scroll]');
+  if (box) box.scrollTo({ top: box.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+}
+
 /** 불러오는 중: 글 한 줄 대신 자리를 잡아 주는 회색 줄 (화면이 갑자기 늘어나지 않게) */
 export function Loading({ rows = 3, label = '불러오는 중…' }: { rows?: number; label?: string }) {
   return (

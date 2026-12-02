@@ -3,11 +3,11 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { post, useMode, usePoll, useServer } from './api';
 import Chart from './Chart';
 import { HOLDINGS, STOCKS, groupCandles, priceLimits, sampleBook, sampleDaily, sampleTrade, tickOf, type Candle, type Stock } from './data';
-import { useMarket } from './hooks';
+import { useIsMobile, useMarket } from './hooks';
 import { arrow, changeText, fmt, krSession, kstTime, shares, signed, tone, won } from './lib';
 import { usePortfolio } from './portfolio';
 import SearchBox from './Search';
-import UsStockPage from './UsStockPage';
+import TossStock from './TossStock';
 
 // 종목 페이지 (2026-11-18): UI 시안 A안 "프로 터미널" 배치. 관심종목 | 차트 | 호가 | 주문, 아래 종목 정보·내 보유.
 const LAST_KEY = 'gaemiranger.lastStock';
@@ -41,7 +41,11 @@ const SIDE_EVENT = 'gr-order-side';
 /** 국내 종목(6자리 코드)과 미국 종목(티커)은 다른 화면 */
 export default function StockPage() {
   const { code = '' } = useParams();
-  return /^[0-9][0-9A-Z]{5}$/.test(code) ? <KrStockPage /> : <UsStockPage sym={code.toUpperCase()} />;
+  const mobile = useIsMobile();
+  const kr = /^[0-9][0-9A-Z]{5}$/.test(code);
+  // 2026-12-03: 폰의 국내 종목과 모든 미국 종목은 토스 모양 (TossStock). PC 의 국내 종목은 기존 '프로 터미널' 배치 그대로
+  if (kr && !mobile) return <KrStockPage />;
+  return <TossStock market={kr ? 'kr' : 'us'} code={kr ? code : code.toUpperCase()} />;
 }
 
 function KrStockPage() {

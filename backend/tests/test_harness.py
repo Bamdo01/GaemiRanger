@@ -190,3 +190,25 @@ def test_views_are_json():
     assert v["catalog"]["fields"]["limits"]["personality"] == 500  # 화면이 칸 길이를 서버에서 받는다
     assert all("personality" not in m for a in v["accounts"] for m in a["team"]), "긴 글 칸은 계좌 팀 목록에 넣지 않는다"
     json.dumps(run(harness.summary()), ensure_ascii=False)
+
+
+# ---------- 장이 닫혀 있어도 회의는 열 수 있다 (2026-12-03 사용자: 야간에도 돌려 보고 싶음) ----------
+def test_a_manual_meeting_opens_when_the_market_is_closed_but_no_order_goes_through(client, monkeypatch):
+    from app import config
+
+    monkeypatch.setattr(config, "kis_configured", lambda: True)
+    monkeypatch.setattr(ai, "configured", lambda: True)
+    fake_ai(monkeypatch)
+    monkeypatch.setattr(harness, "session_open", lambda asset: False)
+    a = harness.load()["accounts"][1]
+    cash = a["cash"]
+    r = client.post(f"/api/harness/{a['id']}/decide", json={"market": "us"})
+    assert r.status_code == 200, r.text
+    rec = r.json()
+    assert not rec["error"] and "장 닫힘" in rec["why"]
+    assert rec["results"] and all(x == "거절: 정규장 시간이 아님" for x in rec["results"]), "회의는 열려도 주문은 코드가 거절한다"
+    assert a["cash"] == cash and not a["positions"] and a["trades"] == []
+    assert client.post(f"/api/harness/{a['id']}/decide", json={"market": "eu"}).status_code == 400
+    monkeypatch.setattr(harness, "session_open", lambda asset: True)
+    ok = client.post(f"/api/harness/{a['id']}/decide", json={"market": "us"}).json()
+    assert "장 닫힘" not in ok["why"] and ok["why"] == "직접 요청"

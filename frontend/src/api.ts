@@ -9,7 +9,7 @@ export type ServerStatus = {
   telegram?: boolean;
   /** 남은 복구 코드가 있음 */
   recovery?: boolean;
-  kis: { configured: boolean; mode: string; lastOk: number | null; lastError: string | null; limits?: { orderLimit: number; allowMarket: boolean; emergency: boolean }; ai?: boolean; bot?: { mode: 'off' | 'watch' | 'live'; halted: boolean; why: string; kind: string } } | null;
+  kis: { configured: boolean; mode: string; lastOk: number | null; lastError: string | null; limits?: { orderLimit: number; allowMarket: boolean; emergency: boolean }; ai?: boolean; bot?: { mode: 'off' | 'watch' | 'live'; halted: boolean; why: string; kind: string }; usBot?: { mode: 'off' | 'watch' | 'live'; halted: boolean; why: string; kind: string } } | null;
   marketOpen: boolean;
 };
 const OFFLINE: ServerStatus = { server: false, loggedIn: false, loginReady: false, kis: null, marketOpen: false };
@@ -86,7 +86,9 @@ export function usePoll<T>(path: string | null, ms: number, onLive = false): { d
   const pathRef = useRef(path);
   pathRef.current = path;
   useEffect(() => {
-    setState({ data: null, error: '', at: 0 });
+    setState({ data: null, error: '', at: 0 }); // 주소가 바뀔 때만 비운다 (주기만 바뀔 때는 보던 값을 그대로)
+  }, [path]);
+  useEffect(() => {
     if (!path) return;
     let alive = true;
     const load = async () => {

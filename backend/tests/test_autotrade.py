@@ -745,7 +745,7 @@ def test_ai_side_modules_cannot_reach_the_order_path():
     from app import ai as ai_mod
     from app import ants, evolve, guard, routines
 
-    banned = {"autotrade", "broker", "orders", "rules"}
+    banned = {"autotrade", "autotrade_us", "broker", "broker_us", "orders", "usorders", "rules"}
     for mod in (harness, ants, ai_mod, routines, evolve, guard):
         got = {n.split(".")[-1] for n in _imports(mod)}
         assert not (banned & got), f"{mod.__name__} 이 주문 쪽을 가져온다: {banned & got}"
@@ -767,7 +767,7 @@ def test_only_the_broker_file_calls_the_order_functions():
         src = p.read_text("utf-8")
         if "orders.place(" in src or "orders.cancel(" in src:
             callers.append(p.name)
-    assert sorted(callers) == ["broker.py", "main.py", "rules.py"], callers  # autotrade.py 는 broker 를 거친다
+    assert sorted(callers) == ["broker.py", "broker_us.py", "main.py", "rules.py"], callers  # autotrade.py 는 broker 를 거친다 (broker_us.py 는 usorders.place 가 "orders.place(" 를 품고 있어서 걸린다)
 
 
 def test_autotrade_goes_through_the_broker_not_the_order_module():
@@ -884,6 +884,25 @@ def test_the_daily_report_is_sent_once_after_the_close(bot):
     bot.clock.at(15, 41, day=4)
     run(autotrade._daily_report(bot.clock.now))
     assert len([s for s in bot.sent if "오늘 요약" in s]) == 1, "꺼져 있으면 안 보낸다"
+
+
+def test_the_daily_report_carries_the_ai_limit_line_when_known(bot):
+    import time as _t
+
+    from app import ai
+
+    tick(bot)
+    bot.clock.at(15, 40)
+    run(autotrade._daily_report(bot.clock.now))
+    first = next(s for s in bot.sent if "오늘 요약" in s)
+    assert "AI 한도" not in first, "읽은 값이 없으면 줄을 붙이지 않는다"
+    now = _t.time()
+    ai.note_limit({"unifiedWindows": {"five_hour": {"utilization": 0.46, "resetsAt": now + 3 * 3600, "status": "allowed"}, "seven_day": {"utilization": 0.86, "resetsAt": now + 4 * 86400, "status": "allowed"}}}, now)
+    bot.st["report"] = {}
+    bot.clock.at(15, 41)
+    run(autotrade._daily_report(bot.clock.now))
+    second = [s for s in bot.sent if "오늘 요약" in s][-1]
+    assert second.endswith("AI 한도 5시간 46% · 주간 86% ⚠")
 
 
 # ---------- 덧붙임: 사다리 · 알림 단추 · 켜기 점검의 남의 보유 · 지금 판단 ----------

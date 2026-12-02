@@ -264,7 +264,8 @@ async def run_one(ant: dict, r: dict, why: str = "정기") -> dict:
             e["error"] = "AI 가 연결돼 있지 않아 쉬었습니다"
         else:
             async with _lock:  # 한 번에 하나
-                text = (await ai.ask_optional(system(ant), _prompt(ant, r), 900)).strip()[:1500]
+                with ai.tag("루틴"):
+                    text = (await ai.ask_optional(system(ant), _prompt(ant, r), 900)).strip()[:1500]
             if not text:
                 e["error"] = "AI 가 빈 답을 줬습니다"
             else:

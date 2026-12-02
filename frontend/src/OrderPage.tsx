@@ -201,7 +201,7 @@ export default function OrderPage() {
             </table>
           </div>
         )}
-        <p className="sub">새 주문은 종목 화면에서 냅니다. 정정·취소는 확인창을 거쳐야 나가고, 서버가 한 번 더 검사합니다 ({mode.name}).</p>
+        <p className="sub">{mode.name}</p>
       </section>
 
       {pending && (

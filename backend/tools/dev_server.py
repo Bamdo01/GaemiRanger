@@ -110,8 +110,13 @@ def fake_market() -> None:
     for code, qty in held:
         q = market.quotes[code]
         holdings.append({"code": code, "name": q["name"], "sector": q["sector"], "qty": qty, "sellable": qty, "avg": round(q["price"] * 0.93, -2), "price": q["price"], "prev": q["prev"]})
+    from app import prices
+
+    prices.fx.update(usd=1400.0, prev=1390.0, at=now)
+    # 해외 보유 하나 (나스닥100 ETF): 내 자산에서 눌러 종목 화면으로 가는 길을 시험 서버에서 볼 수 있게
+    overseas = [{"symbol": "QQQM", "name": "나스닥 100", "qty": 3.0, "avg": 205.0, "price": 214.5, "excd": "NAS", "sellable": 3.0}]
     market.balance.clear()
-    market.balance.update({"holdings": holdings, "cash": 3_000_000, "overseas": [], "usdCash": 0.0, "at": now})
+    market.balance.update({"holdings": holdings, "cash": 3_000_000, "overseas": overseas, "usdCash": 0.0, "at": now})
 
 
 async def fake_market_poll() -> None:
@@ -122,13 +127,13 @@ async def fake_market_poll() -> None:
 
 def apply_idle(live: bool, setter=setattr) -> None:
     """백그라운드 반복 작업을 멈춘다 (실시간 소켓, 감시, 알림, 지킴이, 하네스, 텔레그램). 가짜 모드는 시세 수집도 멈춘다"""
-    from app import alerts, autotrade, company, guard, harness, market, prices, realtime, routines, rules, telegram
+    from app import alerts, autotrade, autotrade_us, company, guard, harness, market, prices, realtime, routines, rules, telegram, views
 
     async def idle(*a, **k):
         while True:
             await asyncio.sleep(3600)
 
-    for mod, name in ((realtime, "kis_forever"), (realtime, "upbit_forever"), (rules, "run_forever"), (alerts, "run_forever"), (guard, "run_forever"), (harness, "run_forever"), (routines, "run_forever"), (autotrade, "run_forever"), (company, "run_forever"), (telegram, "poll_forever")):
+    for mod, name in ((realtime, "kis_forever"), (realtime, "upbit_forever"), (rules, "run_forever"), (alerts, "run_forever"), (guard, "run_forever"), (harness, "run_forever"), (routines, "run_forever"), (autotrade, "run_forever"), (autotrade_us, "run_forever"), (company, "run_forever"), (views, "warm_forever"), (telegram, "poll_forever")):
         setter(mod, name, idle)
     if not live:
         setter(market, "poll_forever", fake_market_poll)  # 시세·잔고를 5초마다 새로 찍는다 (낡은 값 방지)
@@ -152,6 +157,107 @@ def apply_fakes(live: bool, setter=setattr) -> None:
         setter(harness, "_fx", lambda: 1400.0)
         setter(harness, "_context", fakes.context)
         setter(evolve, "_real_ctx", lambda: "[실제 계좌] 시험 데이터: 삼성전자 48%, 현금 3%")
+        apply_stock_fakes(setter)
+
+
+def apply_stock_fakes(setter=setattr) -> None:
+    """종목 화면(토스 모양)용 가짜 자료: 일·주·월봉, 분봉, 호가, 체결, 투자자, 뉴스, 미국 종목. 값은 종목 코드로 정해져 같은 모양이 늘 나온다 (실제 값이 아님)"""
+    import random
+    import time
+    from datetime import date, timedelta
+
+    from app import market, orders, stockdata, usorders, views
+
+    US = {"AAPL": ("애플", 200.0, "NAS"), "MSFT": ("마이크로소프트", 410.0, "NAS"), "QQQ": ("인베스코 QQQ", 505.0, "NAS"), "SOXL": ("디렉시온 반도체 3배", 42.0, "NYS"), "NVDA": ("엔비디아", 138.0, "NAS"), "META": ("메타 플랫폼스", 640.0, "NAS")}
+
+    def walk(seed: str, n: int, start: float, step: float) -> list[float]:
+        r = random.Random(seed)
+        out, v = [], start
+        for _ in range(n):
+            v = max(1.0, v * (1 + r.uniform(-step, step)))
+            out.append(v)
+        return out
+
+    def candles(seed: str, last: float, period: str) -> list[dict]:
+        n = {"D": 200, "W": 100, "M": 100}[period]
+        step = {"D": 0.018, "W": 0.04, "M": 0.08}[period]
+        raw = walk(seed + period, n, last * 0.85, step)
+        scale = last / raw[-1]
+        days = {"D": 1, "W": 7, "M": 30}[period]
+        d0 = date.today() - timedelta(days=days * (n - 1))
+        rows = []
+        for i, c in enumerate(raw):
+            c *= scale
+            rows.append({"t": (d0 + timedelta(days=days * i)).isoformat(), "o": round(c * 0.995, 2), "h": round(c * 1.01, 2), "l": round(c * 0.99, 2), "c": round(c, 2), "v": 100000 + i * 100})
+        return rows
+
+    def minutes(seed: str, last: float, start: str, count: int) -> list[dict]:
+        raw = walk(seed + "m", count, last * 0.99, 0.0015)
+        scale = last / raw[-1]
+        h, m = int(start[:2]), int(start[3:])
+        rows = []
+        for i, c in enumerate(raw):
+            c *= scale
+            t = h * 60 + m + i
+            rows.append({"t": f"{t // 60:02d}:{t % 60:02d}", "o": round(c, 2), "h": round(c * 1.001, 2), "l": round(c * 0.999, 2), "c": round(c, 2), "v": 1000 + i})
+        return rows
+
+    async def kr_candles(code, period):
+        q = market.quotes.get(code) or {"price": 70000}
+        return candles(code, q["price"], period)
+
+    async def kr_book(code):
+        q = market.quotes.get(code) or {"price": 70000, "prev": 69000}
+        p, tk = int(q["price"]), 100
+        return {"asks": [{"p": p + tk * i, "q": 1000 + 137 * i} for i in range(10, 0, -1)], "bids": [{"p": p - tk * i, "q": 900 + 211 * i} for i in range(0, 10)], "at": time.time()}
+
+    async def kr_ccnl(code):
+        q = market.quotes.get(code) or {"price": 70000, "prev": 69000}
+        return [{"t": f"10:{59 - i // 2:02d}:{(59 - i * 7) % 60:02d}", "p": int(q["price"]) + (i % 3 - 1) * 100, "v": 3 + i, "d": int(q["price"] - q["prev"])} for i in range(12)]
+
+    async def kr_minute(code):
+        q = market.quotes.get(code) or {"price": 70000}
+        return minutes(code, q["price"], "09:01", 330)
+
+    async def kr_investor(code):
+        r = random.Random(code)
+        return [{"date": (date.today() - timedelta(days=i)).isoformat(), "person": r.randint(-90000, 90000), "foreign": r.randint(-90000, 90000), "inst": r.randint(-90000, 90000)} for i in range(5)]
+
+    async def kr_news(code):
+        return [{"at": "12/03 09:30", "title": "시험 뉴스: 이 종목의 새 소식 (가짜 자료)", "src": "시험"}, {"at": "12/02 18:10", "title": "시험 뉴스: 외국인 순매수 이어져 (가짜 자료)", "src": "시험"}]
+
+    async def us_detail(sym):
+        name, px, ex = US.get(sym, (sym, 100.0, "NAS"))
+        return {"code": sym, "name": name, "excd": ex, "exName": {"NAS": "나스닥", "NYS": "뉴욕"}[ex], "sector": "시험", "price": px, "prev": round(px * 0.99, 2), "open": px, "high": round(px * 1.01, 2), "low": round(px * 0.985, 2), "w52h": round(px * 1.3, 2),
+                "w52l": round(px * 0.6, 2), "per": 27.5, "pbr": 8.1, "eps": round(px / 27.5, 2), "capUsd": 3.1e12, "fx": 1400.0, "priceKrw": round(px * 1400), "tradable": True, "cur": "USD", "at": time.time()}
+
+    async def us_candles(sym, period):
+        return candles(sym, US.get(sym, ("", 100.0, ""))[1], period)
+
+    async def us_book(sym):
+        px = US.get(sym, ("", 100.0, ""))[1]
+        return {"asks": [{"p": round(px * 1.0005, 2), "q": 300}], "bids": [{"p": round(px * 0.9995, 2), "q": 500}], "at": time.time()}
+
+    async def us_minute(sym):
+        return minutes(sym, US.get(sym, ("", 100.0, ""))[1], "09:30", 390)
+
+    async def us_news(sym):
+        return [{"at": "12/03 08:30", "title": f"시험 뉴스: {sym} 관련 소식 (가짜 자료)", "src": "시험"}]
+
+    async def buyable(sym, excd, price):
+        return {"usd": 412.5, "qty": int(412.5 // price)}
+
+    async def no_orders(*a, **k):
+        return []  # 시험 서버에는 낸 주문이 없다 (주문 화면이 한투를 부르다 500 을 내지 않게)
+
+    for mod, name, fn in (
+        (market, "fetch_candles", kr_candles), (market, "fetch_book", kr_book),
+        (stockdata, "kr_ccnl", kr_ccnl), (stockdata, "kr_minute", kr_minute), (stockdata, "kr_investor", kr_investor), (stockdata, "kr_news", kr_news),
+        (views, "us_detail", us_detail), (views, "us_candles", us_candles),
+        (stockdata, "us_book", us_book), (stockdata, "us_minute", us_minute), (stockdata, "us_news", us_news), (usorders, "buyable", buyable),
+        (orders, "fetch_orders", no_orders),
+    ):
+        setter(mod, name, fn)
 
 
 def apply_autotrade_fakes(setter=setattr) -> None:

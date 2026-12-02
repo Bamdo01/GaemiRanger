@@ -176,7 +176,7 @@ def _last_meeting(a: dict) -> dict | None:
 
 
 async def overview() -> dict:
-    """조직도: 실전 부서(봇의 팀) · 모의 부서(가상 계좌 팀들) · 대기·휴직 사원"""
+    """조직도: 실전 부서(봇의 팀) · 모의 부서(가상 계좌 팀들)"""
     d = harness.load()
     st = autotrade.load()
     live_id = _live_team_id()
@@ -191,8 +191,6 @@ async def overview() -> dict:
             "m": {k: m[k] for k in ("days", "ret", "mdd", "worst", "winRate", "sells", "trades", "vs", "total", "start", "pnl", "pnlPct")},
             "check": summary(cl), "last": _last_meeting(a), "readyAt": a.get("readyAt", ""),
         })
-    in_team = {m["ant"] for a in d["accounts"] for m in a.get("team") or []} | {m["ant"] for m in st["team"]}
-    people = ants.all_()
     live = None
     if st["team"]:
         src = next((t for t in teams if t["id"] == live_id), None)
@@ -208,9 +206,7 @@ async def overview() -> dict:
         "live": live,
         "botMode": st["mode"], "botModeName": autotrade.MODES[st["mode"]],
         "teams": teams,
-        "bench": [x["id"] for x in people if x["status"] == "active" and x["id"] not in in_team],
-        "resting": [x["id"] for x in people if x["status"] == "rest"],
-        "ants": len(people),
+        "ants": sum(1 for x in ants.all_() if x["status"] == "active"),  # 쉬는 개미는 빼고. 같은 개미가 여러 팀에 있을 수 있어 '대기 사원' 목록은 두지 않는다
         "hq": evolve.hq_view(),
         "ai": ai.configured(),
     }

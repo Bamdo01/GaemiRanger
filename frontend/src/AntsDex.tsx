@@ -72,7 +72,7 @@ export function AntStats({ a }: { a: Ant }) {
       </div>
       <h3 className="ag-h">지금 지키는 교훈 {a.lessons.length}개</h3>
       {a.lessons.length === 0 ? (
-        <p className="sub">아직 없습니다. 채점된 판단이 5번 쌓이면 장 마감 뒤 복기에서 스스로 씁니다.</p>
+        <p className="sub">아직 없습니다</p>
       ) : (
         <ol className="ag-lessons">
           {a.lessons.map((l) => (

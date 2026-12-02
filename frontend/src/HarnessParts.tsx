@@ -41,7 +41,6 @@ export function LimitsCard({ aid, limits, hard, haltPct, log, reload }: { aid: s
     <section className="card" aria-labelledby={`h-lim-${aid}`}>
       <div className="card-head">
         <h2 id={`h-lim-${aid}`}>한도</h2>
-        <span className="sub">AI 가 성적을 보고 스스로 바꿈 · 코드는 계좌 {haltPct}% 정지와 빚 금지만 강제</span>
         <span className="grow" />
         {edit ? (
           <>
@@ -147,7 +146,6 @@ export function HqCard({ hq, accounts, ai, reload }: { hq: Hq; accounts: { id: s
           {busy ? '보는 중…' : '지금 실행'}
         </button>
       </div>
-      <p className="sub">잘하는 팀에 돈을 더 맡기고, 성적 나쁜 팀원은 바꾸고, 2주 넘은 꼴찌 계좌는 해체한 뒤 새 팀을 만듭니다. 실제 계좌는 조언만 합니다.</p>
       {msg && <p className={msg.startsWith('안 됨') || msg.startsWith('실패') ? 'o-warn' : 'o-ok'}>{msg}</p>}
       {!last ? (
         <p className="sub">아직 실행한 적이 없습니다.</p>

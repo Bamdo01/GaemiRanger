@@ -6,7 +6,6 @@ import type { RuleRow, RuleSection, Rulebook as RB } from './company';
 // 전체 규칙 (2026-12-03 사용자: 정한 규칙들을 한눈에). 서버가 지금 실제로 쓰는 값을 그대로 모아 준다 (company.rulebook).
 // 값마다 누가 정하는지를 붙인다: 내가 정함(비밀번호로 바꿈) / 개미가 정함(범위 안) / 코드가 지킴(바꿀 수 없음)
 const WHO: Record<string, string> = { user: '내가 정함', ant: '개미가 정함', code: '코드가 지킴' };
-const WHO_HINT: Record<string, string> = { user: '설정에서 내가 바꿉니다 (돈이 걸린 것은 비밀번호)', ant: '정해진 범위 안에서 팀이 스스로 바꿉니다', code: '서버 코드가 강제합니다. 설정으로 못 바꿉니다' };
 
 export default function Rulebook() {
   const { live } = useServer();
@@ -54,21 +53,11 @@ export default function Rulebook() {
         ))}
       </nav>
 
-      <ul className="rb-legend" aria-label="누가 정하는지">
-        {Object.entries(WHO).map(([k, label]) => (
-          <li key={k}>
-            <span className={`rb-who ${k}`}>{label}</span>
-            <small>{WHO_HINT[k]}</small>
-          </li>
-        ))}
-      </ul>
-
       <div className="rb-grid">
         {rb.sections.map((s) => (
           <Section key={s.id} s={s} />
         ))}
       </div>
-      <p className="sub rb-at">서버 기준 {rb.at.slice(5, 16).replace('T', ' ').replace('-', '/')} · 값을 바꾸면 이 화면도 바로 따라옵니다</p>
     </div>
   );
 }
@@ -84,7 +73,6 @@ function Section({ s }: { s: RuleSection }) {
           </Link>
         )}
       </div>
-      <p className="sub rb-sub">{s.sub}</p>
       {s.rows && <Rows rows={s.rows} />}
       {s.groups?.map((g) => (
         <div key={g.name} className="rb-group">

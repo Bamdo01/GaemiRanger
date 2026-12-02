@@ -119,7 +119,6 @@ export default function LogPage() {
             </div>
           ))
         )}
-        <p className="sub">주문 시도(거절 포함), 정정·취소, 규칙 발동, 수기 기록 변경, 설정 변경, 로그인이 남습니다. 최근 1,000건까지 보여 줍니다.</p>
       </section>
     </div>
   );

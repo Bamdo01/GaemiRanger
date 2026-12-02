@@ -146,14 +146,13 @@ def test_missing_data_means_wait_not_fail():
 
 
 # ---------- 조직도 ----------
-def test_overview_puts_teams_in_departments_and_ants_on_the_bench():
+def test_overview_puts_teams_in_departments():
     d = harness.load()
     o = run(company.overview())
     assert [t["stage"] for t in o["teams"]] == ["paper", "paper"] and o["live"] is None and o["botMode"] == "off"
     team2 = next(t for t in o["teams"] if t["id"] == d["accounts"][1]["id"])
     assert len(team2["members"]) == 5 and team2["check"]["total"] == 7 and team2["check"]["passed"] <= 7
-    in_team = {m["ant"] for a in d["accounts"] for m in a["team"]}
-    assert set(o["bench"]) == {x["id"] for x in ants.all_() if x["id"] not in in_team and x["status"] == "active"}
+    assert "bench" not in o and "resting" not in o, "'대기 사원'은 없다: 같은 개미가 여러 팀에 들어갈 수 있다"
 
 
 def test_a_team_sent_to_the_live_department_moves_there_and_drift_is_flagged():
@@ -168,14 +167,13 @@ def test_a_team_sent_to_the_live_department_moves_there_and_drift_is_flagged():
     assert run(company.overview())["live"]["drift"] is True, "모의 팀 구성이 바뀌면 실전에는 이전 구성이 적용 중이라고 알린다"
 
 
-def test_resting_ants_are_listed_apart():
+def test_ant_count_leaves_out_resting_ants_and_counts_a_team_member_once():
     harness.load()
+    before = run(company.overview())["ants"]
     free = ants.create({"role": "analyst", "persona": "bogle", "temper": "cons", "name": "쉬는 개미"})
-    o = run(company.overview())
-    assert free["id"] in o["bench"]
+    assert run(company.overview())["ants"] == before + 1
     ants.set_status(free, "rest")
-    o = run(company.overview())
-    assert free["id"] in o["resting"] and free["id"] not in o["bench"]
+    assert run(company.overview())["ants"] == before
 
 
 # ---------- 검증 화면과 실전 부서로 보내기 ----------
@@ -392,7 +390,7 @@ def test_company_api_needs_a_login_and_returns_the_pieces(client):
         assert anon.get(path).status_code == 401, path
     assert anon.post("/api/teams/paper1/promote", json={}).status_code == 401
     o = client.get("/api/company").json()
-    assert {"live", "teams", "bench", "resting", "hq", "botMode"} <= set(o)
+    assert {"live", "teams", "ants", "hq", "botMode"} <= set(o) and not {"bench", "resting"} & set(o)
     tid = o["teams"][0]["id"]
     assert client.get(f"/api/teams/{tid}/verify").json()["id"] == tid
     assert client.get(f"/api/teams/{tid}/meetings?limit=5").json()["items"] == []

@@ -6,7 +6,7 @@ from datetime import datetime, timedelta
 import pytest
 from fastapi import HTTPException
 
-from app import ai, ants, config, harness, market, routines, settings, telegram
+from app import ai, ants, config, harness, market, notify, routines, settings, telegram
 from tools.fakes import make_ai
 
 KST = market.KST
@@ -205,6 +205,7 @@ def test_five_per_ant_and_edit_recomputes(monkeypatch, world):
 def test_telegram_delivery(monkeypatch, world):
     ant = world["ant"]
     sent: list[tuple[str, bool]] = []
+    monkeypatch.setattr(notify, "_now", lambda: at(2026, 12, 2, 12, 0))  # 밤 무음(23~07시)이 시험을 시각에 따라 흔들지 않게
 
     async def send(text, buttons=None, silent=False):
         sent.append((text, silent))

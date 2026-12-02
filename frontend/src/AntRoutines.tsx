@@ -28,7 +28,6 @@ export function AntRoutines({ a }: { a: Ant }) {
         <b>
           루틴 {routines.length}/{max}
         </b>
-        <span className="sub">정해진 시간에 이 개미가 글을 써서 소식에 남깁니다</span>
         <span className="grow" />
         <button type="button" className="btn sm pri" disabled={routines.length >= max || editing === 'new'} onClick={() => setEditing('new')}>
           ＋ 루틴 만들기
@@ -48,7 +47,7 @@ export function AntRoutines({ a }: { a: Ant }) {
           />
         </section>
       )}
-      {routines.length === 0 && editing !== 'new' && <p className="sub rt-empty">아직 루틴이 없어요. “매일 아침 8시에 미국장 브리핑해 줘”라고 소식 탭에서 말하거나, 위의 만들기를 눌러 보세요.</p>}
+      {routines.length === 0 && editing !== 'new' && <p className="sub rt-empty">아직 루틴이 없어요</p>}
       <ul className="rt-list">
         {routines.map((r) => (
           <li key={r.id}>
@@ -228,7 +227,7 @@ function RoutineForm({ init, onSave, onCancel }: { init: Form; onSave: (f: Form)
         ))}
       </div>
       <label className="rt-check">
-        <input type="checkbox" checked={f.telegram} onChange={(e) => setF({ ...f, telegram: e.target.checked })} /> 텔레그램으로도 보내기 <span className="sub">(밤 23~07시는 소리 없이, 하루 20개까지)</span>
+        <input type="checkbox" checked={f.telegram} onChange={(e) => setF({ ...f, telegram: e.target.checked })} /> 텔레그램으로도 보내기
       </label>
       {msg && <p className="o-warn">{msg}</p>}
       <div className="em-form">

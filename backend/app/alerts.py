@@ -256,7 +256,8 @@ async def _summarize(evs: list[dict], mid: int, sent: list[dict] | None = None) 
     from . import ai
 
     try:
-        text = await ai.brief([f"[{KIND.get(e['kind'], '')}] {e['title']}" + (f" - {e['detail']}" if e.get("detail") else "") for e in evs], await _ctx())
+        with ai.tag("알림 요약"):
+            text = await ai.brief([f"[{KIND.get(e['kind'], '')}] {e['title']}" + (f" - {e['detail']}" if e.get("detail") else "") for e in evs], await _ctx())
     except Exception as ex:  # noqa: BLE001 - 요약이 실패해도 알림은 이미 갔다
         state["lastError"] = f"{telegram.now_text()} AI 요약 실패: {ex}"
         return

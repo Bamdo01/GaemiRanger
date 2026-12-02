@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { post, put, refreshAll, usePoll, useServer } from './api';
 import { fmt } from './lib';
+import AiLimitCard from './AiLimitCard';
 import { AlertSettings } from './Alerts';
 import { GuardSettings } from './Guard';
 import NotifyCard from './NotifyCard';
@@ -76,6 +77,7 @@ export default function SettingsPage() {
             <Row k="화면 색" v="밤하늘 (고정)" />
           </dl>
         </section>
+        <AiLimitCard />
         <NotifyCard />
         <GuardSettings />
         <AlertSettings />
@@ -126,9 +128,7 @@ function Emergency({ s, onDone }: { s: S; onDone: (m: string) => void }) {
       <div>
         <h2 id="h-em">비상 정지</h2>
         <p className="sub">
-          {s.emergency
-            ? '켜져 있습니다. 새 주문과 정정이 모두 막히고 규칙도 멈춰 있습니다. 취소는 됩니다.'
-            : '누르면 바로 새 주문·정정을 모두 막고 규칙을 멈춥니다. 이미 낸 미체결은 주문 화면에서 취소하세요.'}
+          {s.emergency ? '켜짐 · 새 주문과 정정이 막혀 있고 규칙이 멈춰 있습니다' : '꺼짐'}
         </p>
       </div>
       {s.emergency ? (
@@ -180,7 +180,6 @@ function Limits({ s, onDone }: { s: S; onDone: (m: string) => void }) {
     <section className="card">
       <div className="card-head">
         <h2>주문 한도</h2>
-        <span className="sub">서버가 모든 주문(규칙 포함)에 강제</span>
       </div>
       <form
         className="dr-form"
@@ -228,7 +227,6 @@ function Login({ s, logins, onDone }: { s: S; logins: { at: string; text: string
     <section className="card">
       <div className="card-head">
         <h2>로그인</h2>
-        <span className="sub">한 번 로그인하면 {s.sessionHours}시간 유지</span>
       </div>
       <ul className="login-list">
         {logins.length === 0 ? (

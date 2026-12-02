@@ -298,13 +298,15 @@ async def generate(hint: str, field: str | None = None, draft: dict | None = Non
         if field not in FIELD_NAMES:
             raise ValueError("다시 만들 수 없는 칸입니다")
         cur = {k: v for k, v in (draft or {}).items() if k in FIELD_NAMES + ("role", "persona", "temper")}
-        text = await ai.ask_system(FIELD_GEN, f"[다시 만들 칸] {field}\n[사용자 설명] {hint or '지금 초안과 어울리게'}\n[지금 초안] {str(cur)[:1800]}\n[이미 있는 이름] {taken or '없음'}", 500)
+        with ai.tag("개미 만들기"):
+            text = await ai.ask_system(FIELD_GEN, f"[다시 만들 칸] {field}\n[사용자 설명] {hint or '지금 초안과 어울리게'}\n[지금 초안] {str(cur)[:1800]}\n[이미 있는 이름] {taken or '없음'}", 500)
         d = harness._parse(text, need_orders=False)
         if field not in d:
             raise ValueError(f"AI 가 {field} 칸을 주지 않았습니다")
         c = check({field: d[field]}, partial=True)
         return {k: v for k, v in c.items() if k == field or (field == "risk" and k in ("risk", "temper"))}
-    text = await ai.ask_system(GEN, f"[사용자 설명] {hint or '아무거나 재미있게'}\n[이미 있는 이름] {taken or '없음'}", 1500)
+    with ai.tag("개미 만들기"):
+        text = await ai.ask_system(GEN, f"[사용자 설명] {hint or '아무거나 재미있게'}\n[이미 있는 이름] {taken or '없음'}", 1500)
     d = harness._parse(text, need_orders=False)
     d.setdefault("role", "analyst")
     d.setdefault("persona", "neutral")
@@ -459,7 +461,8 @@ async def chat(ant: dict, text: str, ctx: str) -> dict:
         raise ValueError("휴직 중인 개미는 대화하지 않습니다. 먼저 복귀시키세요")
     if chat_left(ant) <= 0:
         raise ValueError(f"오늘은 이 개미와 {CHAT_PER_DAY}번 말했습니다. 내일 다시 말을 걸어 주세요")
-    raw = await ai.ask_optional(chat_system(ant), _chat_prompt(ant, text, ctx), 900)  # 하루 한도에서 하네스 몫은 남긴다
+    with ai.tag("개미 대화"):
+        raw = await ai.ask_optional(chat_system(ant), _chat_prompt(ant, text, ctx), 900)  # 하루 한도에서 하네스 몫은 남긴다
     try:
         d = harness._parse(raw, need_orders=False)
     except (ValueError, KeyError):

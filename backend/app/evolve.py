@@ -121,7 +121,7 @@ async def review(a: dict, tag: str = "") -> list[str]:
         ant = ants.get(m["id"])
         st = stats(m["id"])
         ant["stats"] = st
-        if st["n"] < MIN_SCORED or st["n"] == ant.get("reviewedN") or not ai.configured() or settings.get("emergency"):
+        if st["n"] < MIN_SCORED or st["n"] == ant.get("reviewedN") or not ai.configured() or settings.get("emergency") or ai.pressure() >= 2:
             continue
         cs = sorted([{**c, "acct": x["name"]} for x in harness.load()["accounts"] for c in x.get("calls") or [] if c["who"] == m["id"] and c.get("ret") is not None], key=lambda c: c["at"])[-20:]
         prompt = "\n".join(
@@ -138,7 +138,9 @@ async def review(a: dict, tag: str = "") -> list[str]:
             ]
         )
         try:
-            d = harness._parse(await ai.ask_system(REVIEW, prompt, 800), need_orders=False)
+            with ai.tag("복기"):
+                text = await ai.ask_system(REVIEW, prompt, 800)
+            d = harness._parse(text, need_orders=False)
         except Exception as e:  # noqa: BLE001 - 한 마리가 실패해도 계속
             ant.setdefault("log", []).append({"at": harness._iso(), "added": [], "removed": [], "note": f"복기 실패: {e.__class__.__name__}"})
             continue
@@ -274,7 +276,9 @@ async def hq_run(why: str = "정기") -> dict:
             for x in ants.all_():
                 x["stats"] = stats(x["id"])
             prompt = "\n".join(["[가상 계좌들]", *await _summary_lines(), "", "[사용자 실제 계좌 (조언만)]", _real_ctx(), "", "이번 주 운용 결정을 JSON 으로."])
-            d = harness._parse(await ai.ask_system(HQ, prompt, 2000), need_orders=False)
+            with ai.tag("본부"):
+                text = await ai.ask_system(HQ, prompt, 2000)
+            d = harness._parse(text, need_orders=False)
             rec["view"] = str(d.get("view") or "")[:600]
             rec["real"] = [str(x)[:300] for x in d.get("real") or []][:5]
             accts = {a["id"]: a for a in harness.load()["accounts"]}
@@ -393,7 +397,7 @@ async def hq_tick() -> None:
     n = datetime.now(market.KST)
     week = n.strftime("%G-W%V")
     hq = _hq()
-    if n.weekday() == 5 and n.hour >= 10 and hq.get("week") != week and ai.configured() and not settings.get("emergency"):
+    if n.weekday() == 5 and n.hour >= 10 and hq.get("week") != week and ai.configured() and not settings.get("emergency") and ai.pressure() < 2:
         hq["week"] = week
         harness._save()
         await hq_run()

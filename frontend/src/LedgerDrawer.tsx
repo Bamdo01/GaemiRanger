@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { del, post, put, refreshAll, usePoll } from './api';
+import { api, del, post, put, refreshAll, usePoll } from './api';
 import { fmt } from './lib';
 
 // 기록 서랍: 내 자산 위쪽 [＋ 기록] 또는 표의 [＋]로 오른쪽에서 연다. 뒤의 히트맵·합계는 그대로 보이고 저장하면 바로 바뀐다.
@@ -273,7 +273,6 @@ function RecordForm({
       }}
     >
       <Seg label="기록 종류" list={editing ? KINDS : FORM_KINDS} cur={form.kind} onPick={(k) => set('kind', k)} />
-      {hold && <p className="sub">이미 가진 종목을 수량과 평단가로 넣습니다. 날짜는 필요 없습니다.</p>}
       <div className="dr-chips" role="group" aria-label="계좌">
         {v.accounts.map((a) => (
           <button key={a.id} type="button" className="chip" aria-pressed={form.account === a.id} onClick={() => set('account', a.id)}>
@@ -293,8 +292,14 @@ function RecordForm({
             ))}
           </select>
         </Field>
-      ) : trade && form.asset === 'kr' ? (
-        <StockSearch candidates={candidates} symbol={form.symbol} name={form.name} onPick={(c, n) => setForm((f) => ({ ...f, symbol: c, name: n }))} />
+      ) : trade && (form.asset === 'kr' || form.asset === 'us') ? (
+        <StockSearch
+          candidates={candidates}
+          asset={form.asset}
+          symbol={form.symbol}
+          name={form.name}
+          onPick={(a, c, n) => setForm((f) => ({ ...f, asset: a, currency: a === 'us' ? 'USD' : 'KRW', symbol: c, name: n }))}
+        />
       ) : trade ? (
         <div className="dr-grid">
           <Field label="티커">
@@ -370,61 +375,91 @@ function RecordForm({
           </button>
         )}
       </div>
-      {!editing && <p className="sub">저장해도 서랍은 열려 있어 다음 것을 바로 넣을 수 있습니다. 해외주식·코인 시세와 환율은 자동으로 받습니다.</p>}
     </form>
   );
 }
 
-/** 국내 종목: 이름이나 코드로 찾기. 목록에 없으면 6자리 코드를 그대로 쓴다 */
-function StockSearch({ candidates, symbol, name, onPick }: { candidates: Candidate[]; symbol: string; name: string; onPick: (code: string, name: string) => void }) {
-  const [q, setQ] = useState(symbol ? `${name || symbol}` : '');
+type Hit = { code: string; name: string; market: string };
+const KR_CODE = /^[0-9][0-9A-Z]{5}$/;
+const US_TICKER = /^[A-Z][A-Z0-9.\-]{0,9}$/;
+
+/** 주식 찾기: 이름·줄임말·코드·티커로 국내와 미국을 한꺼번에 서버에서 찾는다 (2026-12-03: 목록에 없는 종목, 예: 메타가 안 잡히던 문제). 고르면 국내/해외와 통화가 따라 바뀐다 */
+function StockSearch({ candidates, asset, symbol, name, onPick }: { candidates: Candidate[]; asset: string; symbol: string; name: string; onPick: (asset: 'kr' | 'us', code: string, name: string) => void }) {
+  const [q, setQ] = useState(symbol ? name || symbol : '');
   const [openList, setOpenList] = useState(false);
+  const [srv, setSrv] = useState<{ q: string; hits: Hit[] } | null>(null);
   useEffect(() => setQ(symbol ? name || symbol : ''), [symbol, name]);
-  const hits = useMemo(() => {
-    const t = q.trim().toLowerCase();
-    if (!t) return [];
-    return candidates.filter((c) => c.name.toLowerCase().includes(t) || c.code.startsWith(t)).slice(0, 8);
-  }, [q, candidates]);
-  const code6 = /^[0-9][0-9A-Z]{5}$/.test(q.trim().toUpperCase()) ? q.trim().toUpperCase() : '';
+  const t = q.trim();
+  useEffect(() => {
+    if (!t || (symbol && t === (name || symbol))) return;
+    let off = false;
+    const id = setTimeout(async () => {
+      try {
+        const r = await api<{ hits: Hit[] }>(`/api/search?q=${encodeURIComponent(t)}`);
+        if (!off) setSrv({ q: t, hits: r.hits });
+      } catch {
+        if (!off) setSrv({ q: t, hits: [] }); // 서버를 못 부르면 아래 내 목록으로
+      }
+    }, 150);
+    return () => {
+      off = true;
+      clearTimeout(id);
+    };
+  }, [t, symbol, name]);
+  const local = useMemo<Hit[]>(() => {
+    const k = t.toLowerCase();
+    return k ? candidates.filter((c) => c.name.toLowerCase().includes(k) || c.code.startsWith(k)).slice(0, 8).map((c) => ({ code: c.code, name: c.name, market: '국내' })) : [];
+  }, [t, candidates]);
+  const hits = srv && srv.q === t && srv.hits.length ? srv.hits : local;
+  const typed = (v: string) => {
+    setQ(v);
+    setOpenList(true);
+    const u = v.trim().toUpperCase();
+    // 목록에서 안 고르고 코드·티커를 그대로 써도 된다
+    if (KR_CODE.test(u)) onPick('kr', u, '');
+    else if (asset === 'us' && US_TICKER.test(u)) onPick('us', u, '');
+    else onPick(asset === 'us' ? 'us' : 'kr', '', '');
+  };
   return (
     <div className="dr-search">
-      <Field label="종목 (이름 또는 6자리 코드)" wide>
+      <Field label="종목" wide>
         <input
           className="in big"
           value={q}
           role="combobox"
           aria-expanded={openList && hits.length > 0}
           aria-autocomplete="list"
-          onChange={(e) => {
-            setQ(e.target.value);
-            setOpenList(true);
-            const t = e.target.value.trim().toUpperCase();
-            onPick(/^[0-9][0-9A-Z]{5}$/.test(t) ? t : '', '');
-          }}
+          onChange={(e) => typed(e.target.value)}
           onFocus={() => setOpenList(true)}
           onBlur={() => setTimeout(() => setOpenList(false), 150)}
-          placeholder="삼성전자 또는 005930"
+          placeholder="삼성전자 · 005930 · 메타 · AAPL"
         />
       </Field>
       {openList && hits.length > 0 && (
         <ul className="dr-hits" role="listbox">
           {hits.map((c) => (
-            <li key={c.code} role="option" aria-selected={c.code === symbol}>
+            <li key={`${c.market}:${c.code}`} role="option" aria-selected={c.code === symbol}>
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => {
-                  onPick(c.code, c.name);
+                  onPick(c.market === '미국' ? 'us' : 'kr', c.code, c.name);
                   setOpenList(false);
                 }}
               >
-                {c.name} <small>{c.code}</small>
+                {c.name} <small>{c.market} · {c.code}</small>
               </button>
             </li>
           ))}
         </ul>
       )}
-      {symbol ? <p className="sub">고른 종목: {name || '이름은 저장할 때 자동'} ({symbol})</p> : code6 ? null : q && <p className="sub">목록에 없으면 6자리 종목코드를 넣어 주세요.</p>}
+      {symbol ? (
+        <p className="sub">
+          {asset === 'us' ? '해외' : '국내'} · {name || symbol} ({symbol})
+        </p>
+      ) : (
+        t && srv?.q === t && hits.length === 0 && <p className="sub">찾는 종목이 없습니다</p>
+      )}
     </div>
   );
 }

@@ -65,7 +65,7 @@ export function MovesCard({ port }: { port: Portfolio }) {
         {arrow(total)} {signed(total)}원
       </p>
       {items.length === 0 ? (
-        <p className="sub">이 사이 움직인 종목이 없습니다. 장이 닫혀 있으면 코인만 움직입니다.</p>
+        <p className="sub">움직인 종목이 없습니다</p>
       ) : (
         <>
           <ul className="mv-list">

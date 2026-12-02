@@ -35,6 +35,7 @@ CATS: list[dict] = [
     {"key": "news", "group": "시장 소식", "label": "보유 종목 뉴스", "default": False, "locked": False, "desc": "보유 종목의 새 뉴스 제목. 앱 알림함에는 계속 쌓입니다", "sample": "삼성전자: ○○ 발표"},
     {"key": "disclosure", "group": "시장 소식", "label": "보유 종목 공시", "default": False, "locked": False, "desc": "보유 국내 종목의 새 공시 (DART)", "sample": "삼성전자 공시: 주요사항보고서"},
     {"key": "team_ready", "group": "개미와 팀", "label": "모의 팀이 검증 기준을 다 채움", "default": True, "locked": False, "desc": "실전 투입을 생각해 볼 만한 팀이 생겼을 때 한 번", "sample": "[팀] 균형 5인이 검증 기준을 모두 채웠습니다"},
+    {"key": "ai_limit", "group": "개미와 팀", "label": "Claude 사용 한도 경고", "default": True, "locked": False, "desc": "5시간·주간 한도가 80%, 95% 를 넘거나 막혔을 때 (한도 창마다 단계마다 한 번)", "sample": "[AI 한도] 5시간 한도 82% 를 넘었습니다 · 2시간 10분 뒤 초기화"},
     {"key": "ant_routine", "group": "개미와 팀", "label": "개미 루틴 결과", "default": True, "locked": False, "desc": "루틴마다 '텔레그램으로도'를 켠 것만 옵니다 (이 스위치는 그 전체 허용)", "sample": "[버핏 개미 · 아침 점검] ..."},
     {"key": "paper", "group": "개미와 팀", "label": "가상 계좌 마감 보고·손절·정지", "default": False, "locked": False, "desc": "진짜 돈이 아닌 가상 계좌의 하루 보고와 손절", "sample": "[가상 하네스] 국내 장 마감 보고"},
     {"key": "hq", "group": "개미와 팀", "label": "운용 본부 보고", "default": False, "locked": False, "desc": "매주 토요일 본부가 가상 계좌를 조정한 결과", "sample": "[운용 본부] 성적이 좋은 팀에 200만원을 더 맡겼습니다"},

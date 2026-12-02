@@ -8,7 +8,7 @@ import { TeamPanel } from './TeamBuilder';
 import { dayLabel, MARKET_NAME, pctText, ROLE_NAME, stamp, toneOf, useCompany, type Criterion, type CurvePt, type Meeting, type MeetingPage, type TeamCard, type Talk, type Verify } from './company';
 import { fmt } from './lib';
 import Icon from './Icon';
-import { Empty, ErrorBox, Loading, Modal, Progress, usePageTitle } from './ui';
+import { Empty, ErrorBox, Loading, Modal, Progress, scrollToEnd, usePageTitle } from './ui';
 
 // 팀 방 (2026-12-03): 팀 하나의 회의(개미들의 대화) · 검증(성적과 점검표, 실전 부서로 보내기) · 구성 · 계좌
 type Tab = 'meetings' | 'verify' | 'members' | 'account';
@@ -82,56 +82,61 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
   const live = co.data?.live;
   return (
     <div className={`co-page co-room ${tab === 'meetings' ? 'co-room-chat' : ''}`}>
-      <header className="co-room-head">
-        <Link to="/ants" className="ar-back" aria-label="조직도로">
-          <Icon name="back" />
-        </Link>
-        <Faces members={members} size={36} />
-        <div className="co-room-who">
-          {renaming ? (
-            <form
-              className="co-rename"
-              onSubmit={(e) => {
-                e.preventDefault();
-                void saveName();
-              }}
-            >
-              <input className="in" value={name} maxLength={20} aria-label="팀 이름" autoFocus onChange={(e) => setName(e.target.value)} />
-              <button type="submit" className="btn sm pri" disabled={!name.trim()}>
-                저장
-              </button>
-              <button type="button" className="btn sm" onClick={() => { setRenaming(false); setName(a.name); }}>
-                취소
-              </button>
-            </form>
-          ) : (
-            <b>
-              {a.name}{' '}
-              <button type="button" className="co-pencil" onClick={() => setRenaming(true)} aria-label="팀 이름 고치기">
-                고치기
-              </button>
-            </b>
-          )}
-          <span className="co-room-sub">
-            <span className={`co-chip ${isLive ? (live?.mode === 'live' ? 'bad' : 'warn') : ''}`}>{isLive ? `실전 부서 · ${live?.modeName ?? ''}` : '모의 부서'}</span>
-            {card && <span className={toneOf(card.m.ret)}>{card.m.ret === null ? '수익률 집계 전' : pctText(card.m.ret)}</span>}
-            <span>{members.length}마리</span>
-            <span>모의 평가 {fmt(a.value.total)}원</span>
-          </span>
+      <div className="co-room-top">
+        <header className="co-room-head">
+          <Link to="/ants" className="ar-back" aria-label="조직도로">
+            <Icon name="back" />
+          </Link>
+          <Faces members={members} size={36} />
+          <div className="co-room-who">
+            {renaming ? (
+              <form
+                className="co-rename"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void saveName();
+                }}
+              >
+                <input className="in" value={name} maxLength={20} aria-label="팀 이름" autoFocus onChange={(e) => setName(e.target.value)} />
+                <button type="submit" className="btn sm pri" disabled={!name.trim()}>
+                  저장
+                </button>
+                <button type="button" className="btn sm" onClick={() => { setRenaming(false); setName(a.name); }}>
+                  취소
+                </button>
+              </form>
+            ) : (
+              <b>
+                {a.name}{' '}
+                <button type="button" className="co-pencil" onClick={() => setRenaming(true)} aria-label="팀 이름 고치기">
+                  고치기
+                </button>
+              </b>
+            )}
+            <span className="co-room-sub">
+              <span className={`co-chip ${isLive ? (live?.mode === 'live' ? 'bad' : 'warn') : ''}`}>{isLive ? `실전 부서 · ${live?.modeName ?? ''}` : '모의 부서'}</span>
+              {card && <span className={toneOf(card.m.ret)}>{card.m.ret === null ? '수익률 집계 전' : pctText(card.m.ret)}</span>}
+              <span>{members.length}마리</span>
+              <span>모의 평가 {fmt(a.value.total)}원</span>
+            </span>
+          </div>
+        </header>
+        {msg && <p className="o-warn">{msg}</p>}
+        <div className="seg co-tabs" role="group" aria-label="팀 방 탭">
+          {TABS.map(([k, label]) => (
+            <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
         </div>
-      </header>
-      {msg && <p className="o-warn">{msg}</p>}
-      <div className="seg co-tabs" role="group" aria-label="팀 방 탭">
-        {TABS.map(([k, label]) => (
-          <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
-            {label}
-          </button>
-        ))}
       </div>
-      {tab === 'meetings' && (co.data || co.error ? <MeetingsTab a={a} x={x} isLive={!!isLive} reload={reload} /> : <Loading rows={4} label="회의 기록을 불러오는 중" />)}
-      {tab === 'verify' && <VerifyTab a={a} card={card} onDone={() => { co.reload(); reload(); }} />}
-      {tab === 'members' && <MembersTab a={a} x={x} reload={() => { reload(); co.reload(); }} />}
-      {tab === 'account' && <AccountPanels a={a} x={x} reload={reload} />}
+      {/* 머리와 탭은 고정, 이 안만 스크롤된다 */}
+      <div className="co-room-body" data-scroll>
+        {tab === 'meetings' && (co.data || co.error ? <MeetingsTab a={a} x={x} isLive={!!isLive} reload={reload} /> : <Loading rows={4} label="회의 기록을 불러오는 중" />)}
+        {tab === 'verify' && <VerifyTab a={a} card={card} onDone={() => { co.reload(); reload(); }} />}
+        {tab === 'members' && <MembersTab a={a} x={x} reload={() => { reload(); co.reload(); }} />}
+        {tab === 'account' && <AccountPanels a={a} x={x} reload={reload} />}
+      </div>
     </div>
   );
 }
@@ -156,7 +161,7 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
   useEffect(() => {
     if (first.data && scrolled.current !== key) {
       scrolled.current = key;
-      bottom.current?.scrollIntoView({ block: 'end' });
+      scrollToEnd(bottom.current);
     }
   }, [first.data, key]);
   const more = async () => {
@@ -173,7 +178,7 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
   };
   const run = async (m: 'kr' | 'us') => {
     setBusy(m);
-    setMsg('개미들이 회의 중입니다… (30초~1분)');
+    setMsg('회의 중… (30초~1분)');
     try {
       const r = await post<{ error: string; results: string[] }>(`/api/harness/${a.id}/decide`, { market: m });
       setMsg(r.error ? `회의는 열렸지만 판단에 실패했습니다: ${r.error}` : '회의가 끝났습니다');
@@ -185,7 +190,7 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
       setBusy('');
     }
   };
-  const canRun = (m: 'kr' | 'us') => !busy && !x.running && x.ai && x.sessions[m].code === 'regular';
+  const canRun = () => !busy && !x.running && x.ai; // 장이 닫혀 있어도 열 수 있다 (주문만 거절됨)
   let lastDay = '';
   return (
     <section className="co-meet" aria-label={`${a.name} 회의 기록`}>
@@ -199,13 +204,10 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
           </button>
         </div>
       )}
-      {src === 'live' && <p className="sub co-src-note">실전 부서의 회의는 봇이 15분마다 엽니다. 개미는 글만 쓰고, 주문은 서버가 내 한도로 걸러서 냅니다.</p>}
       {!first.data ? (
         first.error ? <ErrorBox msg={first.error} /> : <Loading rows={5} label="회의 기록을 불러오는 중" />
       ) : list.length === 0 ? (
-        <Empty title="아직 회의가 없습니다">
-          {src === 'live' ? '봇을 켜고 정규장이 열리면 첫 회의를 합니다. 지켜보기 상태에서도 회의는 열립니다.' : '정규장이 열리고 30분 뒤에 첫 회의를 합니다. 아래 단추로 지금 열 수도 있습니다.'}
-        </Empty>
+        <Empty title="아직 회의가 없습니다" />
       ) : (
         <>
           {next && (
@@ -232,10 +234,11 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
       <div ref={bottom} />
       {src === 'paper' && (
         <div className="co-meet-bar">
-          <span className="sub">{x.ai ? '지금 회의 열기 (정규장일 때만)' : 'AI 가 연결돼 있지 않아 회의를 못 엽니다'}</span>
+          {!x.ai && <span className="sub">AI 가 연결돼 있지 않아 회의를 못 엽니다</span>}
           {(['kr', 'us'] as const).map((m) => (
-            <button key={m} type="button" className="btn" disabled={!canRun(m)} title={x.sessions[m].code !== 'regular' ? `${MARKET_NAME[m]} ${x.sessions[m].label}: 정규장에만` : undefined} onClick={() => run(m)}>
+            <button key={m} type="button" className="btn" disabled={!canRun()} onClick={() => run(m)}>
               {busy === m ? '회의 중…' : `${MARKET_NAME[m]} 회의`}
+              {x.sessions[m].code !== 'regular' && busy !== m && <small className="co-meet-closed"> · {x.sessions[m].label}</small>}
             </button>
           ))}
         </div>
@@ -302,7 +305,7 @@ function MeetingView({ m }: { m: Meeting }) {
           </div>
           {d.error ? <p className="o-warn">판단에 실패했습니다: {d.error}</p> : <p>{d.view || '(판단 글이 없습니다)'}</p>}
           {d.limits.length > 0 && <p className="sub">한도 바꿈: {d.limits.join(', ')}{d.limitsWhy ? ` · ${d.limitsWhy}` : ''}</p>}
-          {d.limitsIgnored && <p className="sub">개미가 한도를 바꾸려 했지만 실전 한도는 내 것이라 읽지 않았습니다.</p>}
+          {d.limitsIgnored && <p className="sub">한도 변경 시도는 무시됨</p>}
           {d.orders.length > 0 ? (
             <ul className="co-orders">
               {d.orders.map((o, i) => (
@@ -315,7 +318,7 @@ function MeetingView({ m }: { m: Meeting }) {
               ))}
             </ul>
           ) : (
-            !d.error && <p className="sub">주문 없이 지켜봅니다</p>
+            !d.error && <p className="sub">주문 없음</p>
           )}
         </div>
       </div>
@@ -334,15 +337,14 @@ function VerifyTab({ a, card, onDone }: { a: Acct; card?: TeamCard; onDone: () =
   return (
     <section className="co-verify" aria-label={`${a.name} 검증`}>
       <div className="co-tiles">
-        <Tile k="수익률" v={pctText(m.ret)} tone={toneOf(m.ret)} s={m.ret === null ? '기록이 쌓이는 중' : '첫 기록일부터 · 옮긴 돈 뺌'} />
-        <Tile k="시장 대비" v={m.vs === null ? '–' : `${m.vs > 0 ? '+' : m.vs < 0 ? '-' : ''}${Math.abs(m.vs).toFixed(2)}%p`} tone={toneOf(m.vs)} s={m.vs === null ? '지수 기록을 모으는 중' : `지수 평균 ${pctText(m.bench)}`} />
-        <Tile k="최대 낙폭" v={m.mdd === null ? '–' : `${m.mdd.toFixed(2)}%`} tone={m.mdd !== null && m.mdd < -5 ? 'dn' : 'flat'} s="고점에서 가장 크게 빠진 폭" />
+        <Tile k="수익률" v={pctText(m.ret)} tone={toneOf(m.ret)} s={m.ret === null ? '기록 모으는 중' : ''} />
+        <Tile k="시장 대비" v={m.vs === null ? '–' : `${m.vs > 0 ? '+' : m.vs < 0 ? '-' : ''}${Math.abs(m.vs).toFixed(2)}%p`} tone={toneOf(m.vs)} s={m.vs === null ? '기록 모으는 중' : `지수 평균 ${pctText(m.bench)}`} />
+        <Tile k="최대 낙폭" v={m.mdd === null ? '–' : `${m.mdd.toFixed(2)}%`} tone={m.mdd !== null && m.mdd < -5 ? 'dn' : 'flat'} s="" />
         <Tile k="청산 승률" v={m.winRate === null ? '–' : `${m.winRate.toFixed(0)}%`} tone="flat" s={`청산 ${m.sells}건 · 수수료·세금 ${fmt(m.fees)}원`} />
       </div>
       <section className="card co-card">
         <div className="card-head">
           <h2>성적 곡선</h2>
-          <span className="sub">첫 기록일 = 100 · 하루 단위</span>
         </div>
         <Chart pts={d.curve} />
       </section>
@@ -359,7 +361,6 @@ function VerifyTab({ a, card, onDone }: { a: Acct; card?: TeamCard; onDone: () =
             <CheckRow key={c.key} c={c} />
           ))}
         </ul>
-        <p className="sub co-foot">참고용입니다. 실전에 넣을지는 내가 정합니다. 기준 숫자는 [규칙]의 전체 규칙에서 볼 수 있습니다.</p>
       </section>
       <section className="card co-card co-promote" aria-labelledby="h-co-pro">
         <div className="card-head">
@@ -368,7 +369,8 @@ function VerifyTab({ a, card, onDone }: { a: Acct; card?: TeamCard; onDone: () =
         {pro.live ? (
           <>
             <p>
-              이 팀은 지금 <b>실전 부서</b>에 있습니다 ({pro.since ? `${stamp(pro.since)}부터 · ` : ''}봇 {pro.modeName}).
+              <b>실전 부서</b> · 봇 {pro.modeName}
+              {pro.since ? ` · ${stamp(pro.since)}부터` : ''}
             </p>
             <Link to="/ants?bot=1" className="btn">
               실계좌 봇 설정 열기
@@ -376,8 +378,7 @@ function VerifyTab({ a, card, onDone }: { a: Acct; card?: TeamCard; onDone: () =
           </>
         ) : (
           <>
-            <p>{pro.liveTeam ? `지금 실전 부서에는 '${pro.liveTeam}' 팀이 있습니다. 이 팀으로 바꿀 수 있습니다.` : '실전 부서가 비어 있습니다.'} 보낸다고 봇이 켜지지는 않습니다.</p>
-            <p className="sub">{pro.style}</p>
+            <p>{pro.liveTeam ? `실전 부서: ${pro.liveTeam}` : '실전 부서 비어 있음'}</p>
             <button type="button" className="btn pri" onClick={() => setAsk(true)}>
               {pro.liveTeam ? '이 팀으로 바꾸기' : '실전 부서로 보내기'}
             </button>
@@ -394,7 +395,7 @@ function Tile({ k, v, s, tone }: { k: string; v: string; s: string; tone: string
     <div className="co-tile">
       <span>{k}</span>
       <b className={tone}>{v}</b>
-      <small>{s}</small>
+      {s && <small>{s}</small>}
     </div>
   );
 }
@@ -421,7 +422,7 @@ function CheckRow({ c }: { c: Criterion }) {
 
 /** 성적 곡선: 팀(노랑)과, 있으면 코스피·S&P500 평균(회색 점선). 시작을 같은 높이에서 */
 function Chart({ pts }: { pts: CurvePt[] }) {
-  if (pts.length < 2) return <p className="sub co-chart-none">하루 기록이 2개 이상 쌓이면 곡선이 그려집니다.</p>;
+  if (pts.length < 2) return <p className="sub co-chart-none">기록 모으는 중</p>;
   const W = 640;
   const H = 190;
   const P = { l: 44, r: 10, t: 12, b: 24 };
@@ -505,11 +506,7 @@ function PromoteDialog({ d, name, card, onClose, onDone }: { d: Verify; name: st
         ) : (
           <p className="o-ok">점검표를 모두 채웠습니다.</p>
         )}
-        <ul className="co-dlg-steps">
-          <li>이 팀의 구성이 실계좌 봇의 결정 팀이 됩니다.</li>
-          <li>봇은 지금 상태({d.promote.modeName}) 그대로입니다. 켜는 것은 따로, 직접 합니다: 지켜보기 → 자동.</li>
-          <li>자동으로 켤 때는 비밀번호와 시작 전 점검이 필요하고, 한도는 내가 정한 값 그대로입니다.</li>
-        </ul>
+        <p>실계좌 봇의 결정 팀이 바뀝니다. 봇은 지금 상태({d.promote.modeName}) 그대로입니다.</p>
         <p className="sub">{d.promote.style}</p>
         {d.promote.needPassword && (
           <label className="dr-field">
@@ -553,7 +550,6 @@ function MembersTab({ a, x, reload }: { a: Acct; x: View; reload: () => void }) 
     <div className="co-members">
       <TeamPanel aid={a.id} team={a.agents} ants={x.ants} roles={x.catalog.roles} onOpen={(id) => nav(`/ants/${id}`)} reload={reload} reviewing={reviewing} onReview={review} />
       {msg && <p className={msg.startsWith('안 됨') ? 'o-warn' : 'o-ok'}>{msg}</p>}
-      <p className="sub">팀 구성을 바꾸면 모의 팀의 다음 회의부터 새 구성이 토론합니다. 실전 부서에는 [실전 부서로 보내기]를 다시 눌러야 반영됩니다.</p>
     </div>
   );
 }

@@ -17,13 +17,19 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import activity, ai, alerts, ants, auth, autotrade, company, evolve, guard, config, harness, ledger, market, notify, orders, prices, realtime, routines, rules, settings, telegram, views
+from . import activity, ai, alerts, ants, auth, autotrade, autotrade_us, company, evolve, guard, config, harness, ledger, market, notify, orders, prices, realtime, routines, rules, settings, stockdata, telegram, usorders, views
 from .kis import URGENT, KISError, kis
 from .universe import UNIVERSE
 
 
+async def _limit_alert(level: int, text: str) -> None:
+    """Claude 한도 경고를 텔레그램으로 (종류 ai_limit). 80% 는 소리 없이, 95% 이상이나 막힘은 소리 나게"""
+    await notify.tell("ai_limit", text, silent=level < 2)
+
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    ai.on_limit = _limit_alert
     tasks = [
         asyncio.create_task(market.poll_forever()), asyncio.create_task(telegram.poll_forever()), asyncio.create_task(prices.poll_forever()),
         asyncio.create_task(realtime.kis_forever()),
@@ -34,7 +40,9 @@ async def lifespan(_: FastAPI):
         asyncio.create_task(harness.run_forever()),
         asyncio.create_task(routines.run_forever()),
         asyncio.create_task(autotrade.run_forever()),
+        asyncio.create_task(autotrade_us.run_forever()),
         asyncio.create_task(company.run_forever()),
+        asyncio.create_task(views.warm_forever()),
     ]
     yield
     for t in tasks:
@@ -129,6 +137,7 @@ def status(req: Request):
             "limits": {k: settings.get(k) for k in ("orderLimit", "allowMarket", "emergency")},
             "ai": ai.configured(),
             "bot": autotrade.brief(),
+            "usBot": autotrade_us.brief(),
         }
         if auth.logged_in(req)
         else None,
@@ -183,12 +192,67 @@ async def get_search(q: str = ""):  # async: 뒤에서 순위를 받으려면 �
     return {"hits": views.search(q[:30])}
 
 
+# ---------- 해외(미국) 주문 ----------
+@app.post("/api/us/orders", dependencies=api + [Depends(need_kis)])
+async def post_us_order(o: usorders.USOrderIn):
+    return await usorders.place(o)
+
+
+@app.get("/api/us/orders/open", dependencies=api + [Depends(need_kis)])
+@kis_errors
+async def get_us_open_orders():
+    return {"orders": await usorders.list_open(), "real": config.REAL}
+
+
+@app.post("/api/us/orders/{no}/cancel", dependencies=api + [Depends(need_kis)])
+@kis_errors
+async def post_us_cancel(no: str):
+    return await usorders.cancel(no)
+
+
+@app.get("/api/us/{sym}/buyable", dependencies=api + [Depends(need_kis)])
+@kis_errors
+async def get_us_buyable(sym: str, price: float = 0):
+    """이 가격에 살 수 있는 달러 금액·최대 수량 (주문 창에서 보여 준다)"""
+    sym = sym.upper()
+    if not views.is_us_symbol(sym) or price <= 0:
+        raise HTTPException(400, "잘못된 요청입니다")
+    d = await views.us_detail(sym)
+    b = await usorders.buyable(sym, d["excd"], price)
+    return {**b, "fx": d.get("fx") or prices.fx.get("usd") or 0}
+
+
 @app.get("/api/us/{sym}", dependencies=api + [Depends(need_kis)])
 @kis_errors
 async def get_us(sym: str):
     if not views.is_us_symbol(sym.upper()):
         raise HTTPException(400, "티커는 영문입니다 (예: AAPL)")
     return await views.us_detail(sym)
+
+
+def _us(sym: str) -> str:
+    sym = sym.upper()
+    if not views.is_us_symbol(sym):
+        raise HTTPException(400, "티커는 영문입니다 (예: AAPL)")
+    return sym
+
+
+@app.get("/api/us/{sym}/book", dependencies=api + [Depends(need_kis)])
+@kis_errors
+async def get_us_book(sym: str):
+    return await stockdata.us_book(_us(sym))
+
+
+@app.get("/api/us/{sym}/minute", dependencies=api + [Depends(need_kis)])
+@kis_errors
+async def get_us_minute(sym: str):
+    return {"candles": await stockdata.us_minute(_us(sym))}
+
+
+@app.get("/api/us/{sym}/news", dependencies=api + [Depends(need_kis)])
+@kis_errors
+async def get_us_news(sym: str):
+    return {"news": await stockdata.us_news(_us(sym))}
 
 
 @app.get("/api/us/{sym}/candles", dependencies=api + [Depends(need_kis)])
@@ -358,6 +422,36 @@ async def get_candles(code: str, period: str = "D"):
     return {"candles": await market.fetch_candles(code, period)}
 
 
+def _kr(code: str) -> str:
+    if not config.is_kr_code(code):
+        raise HTTPException(400, "종목코드는 6자리 숫자입니다")
+    return code
+
+
+@app.get("/api/stock/{code}/ccnl", dependencies=api + [Depends(need_kis)])
+@kis_errors
+async def get_ccnl(code: str):
+    return {"rows": await stockdata.kr_ccnl(_kr(code))}
+
+
+@app.get("/api/stock/{code}/minute", dependencies=api + [Depends(need_kis)])
+@kis_errors
+async def get_minute(code: str):
+    return {"candles": await stockdata.kr_minute(_kr(code))}
+
+
+@app.get("/api/stock/{code}/investor", dependencies=api + [Depends(need_kis)])
+@kis_errors
+async def get_investor(code: str):
+    return {"rows": await stockdata.kr_investor(_kr(code))}
+
+
+@app.get("/api/stock/{code}/news", dependencies=api + [Depends(need_kis)])
+@kis_errors
+async def get_news(code: str):
+    return {"news": await stockdata.kr_news(_kr(code))}
+
+
 @app.get("/api/stock/{code}/book", dependencies=api + [Depends(need_kis)])
 @kis_errors
 async def get_book(code: str):
@@ -489,7 +583,8 @@ async def ai_chat(b: ai.ChatIn):
     except HTTPException:
         port = None
     rules_text = [r["text"] for r in rules.view()["rules"] if r["state"] == "watching"]
-    gen = await ai.answer(b, ai.context(port, rules_text))
+    with ai.tag("질문"):
+        gen = await ai.answer(b, ai.context(port, rules_text))
     q = "세 줄 리뷰" if b.review else b.messages[-1].content[:60]
     activity.log("ai", f"AI {ai.INVESTORS[b.investor].split(' (')[0]} 관점: {q}")
     return StreamingResponse(gen, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
@@ -498,6 +593,12 @@ async def ai_chat(b: ai.ChatIn):
 @app.get("/api/ai/usage", dependencies=api)
 def ai_usage():
     return ai.usage()
+
+
+@app.get("/api/ai/limits", dependencies=api)
+def ai_limits():
+    """Claude 5시간·주간 사용 한도 (claude -p 가 답마다 알려 주는 값을 마지막으로 읽은 것) + 이 앱의 호출 내역"""
+    return ai.limits_view()
 
 
 # ---------- 투자 하네스 (가상 계좌) ----------
@@ -595,14 +696,16 @@ async def run_harness(aid: str, b: HarnessRun):
     a = harness.account(aid)
     if not a:
         raise HTTPException(404, "없는 하네스 계좌입니다")
-    if b.market not in ("kr", "us") or not harness.session_open(b.market):
-        raise HTTPException(400, "그 시장의 정규장 시간에만 지금 판단할 수 있습니다")
+    if b.market not in ("kr", "us"):
+        raise HTTPException(400, "시장은 kr 또는 us 입니다")
     if not ai.configured():
         raise HTTPException(400, "AI 가 연결돼 있지 않습니다")
     if harness.state["running"]:
         raise HTTPException(409, "이미 판단하는 중입니다")
-    activity.log("harness", f"{a['name']} 지금 판단 ({b.market})")
-    return await harness.decide(a, b.market, "직접 요청")
+    # 장이 닫혀 있어도 회의는 열 수 있다 (2026-12-03 사용자: 야간에도 돌려 보고 싶음). 주문은 execute 가 '정규장 시간이 아님'으로 거절한다.
+    open_now = harness.session_open(b.market)
+    activity.log("harness", f"{a['name']} 지금 판단 ({b.market}{'' if open_now else ', 장 닫힘'})")
+    return await harness.decide(a, b.market, "직접 요청" if open_now else "직접 요청 (장 닫힘, 주문은 거절됨)")
 
 
 class HarnessLimits(BaseModel):
@@ -1056,6 +1159,52 @@ async def post_autotrade_flatten():
 @app.post("/api/autotrade/decide", dependencies=api + [Depends(need_kis)])
 async def post_autotrade_decide():
     return await autotrade.decide_now()
+
+
+# ---------- 실계좌 미국 봇 (autotrade_us.py): 국내 봇과 같은 모양, 상태·한도·장부는 따로. 꺼짐이 기본 ----------
+@app.get("/api/autotrade-us", dependencies=api)
+async def get_autotrade_us():
+    return await autotrade_us.view()
+
+
+@app.get("/api/autotrade-us/preflight", dependencies=api)
+async def get_autotrade_us_preflight():
+    return await autotrade_us.preflight()
+
+
+@app.post("/api/autotrade-us/mode", dependencies=api + [Depends(need_kis)])
+async def post_autotrade_us_mode(b: AutoModeIn):
+    return await autotrade_us.set_mode(b.mode, b.password, b.force)
+
+
+@app.put("/api/autotrade-us/limits", dependencies=api)
+def put_autotrade_us_limits(b: AutoLimitsIn):
+    return {"changed": autotrade_us.set_limits(b.password, b.limits)}
+
+
+@app.put("/api/autotrade-us/team", dependencies=api)
+def put_autotrade_us_team(b: AutoTeamIn):
+    return {"team": autotrade_us.set_team(b.source, b.password)}
+
+
+@app.post("/api/autotrade-us/halt", dependencies=api)
+def post_autotrade_us_halt():
+    return {"msg": autotrade_us.halt_now()}
+
+
+@app.post("/api/autotrade-us/resume", dependencies=api)
+async def post_autotrade_us_resume(b: AutoResumeIn):
+    return await autotrade_us.resume(b.password)
+
+
+@app.post("/api/autotrade-us/flatten", dependencies=api + [Depends(need_kis)])
+async def post_autotrade_us_flatten():
+    return {"events": await autotrade_us.flatten()}
+
+
+@app.post("/api/autotrade-us/decide", dependencies=api + [Depends(need_kis)])
+async def post_autotrade_us_decide():
+    return await autotrade_us.decide_now()
 
 
 @app.get("/api/stream", dependencies=api)

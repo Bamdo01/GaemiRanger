@@ -9,6 +9,7 @@ import { AntStats, type Ant } from './AntsDex';
 import { fmtAt, markSeen, type FeedKind } from './antsUtil';
 import { useHarness, type View } from './HarnessPage';
 import Icon from './Icon';
+import { scrollToEnd } from './ui';
 
 // 개미 한 마리의 방 (2026-12-01): 위에 얼굴·이름, 탭 [소식 | 프로필 | 루틴 | 성적]
 type Tab = 'feed' | 'profile' | 'routines' | 'stats';
@@ -68,46 +69,51 @@ export function AntRoomView({ x, a, reload, embedded = false }: { x: View; a: An
   const status = a.status === 'rest' ? '휴직 중' : `${a.teams.length ? `근무 중 · ${a.teams.map((t) => t.name).join(', ')}` : '대기 중 · 소속 없음'}${a.nextRoutine ? ` · 다음 루틴 ${fmtAt(a.nextRoutine)}` : ''}`;
   return (
     <div className={`ar ${tab === 'feed' ? 'ar-chat' : ''} ${embedded ? 'ar-embedded' : ''}`}>
-      <header className="ar-head">
-        {!embedded && (
-          <Link to="/ants" className="ar-back" aria-label="개미 목록으로">
-            <Icon name="back" />
-          </Link>
-        )}
-        <AntFace color={a.color} role={a.role} temper={a.temper} face={a.face} size={48} rest={a.status === 'rest'} />
-        <div className="ar-who">
-          <b>{a.name}</b>
-          <span>{a.tagline || a.title}</span>
-          <span className="ar-status">{status}</span>
-        </div>
-        <button
-          type="button"
-          className="btn sm"
-          onClick={async () => {
-            setMsg('');
-            try {
-              await post(`/api/ants/${a.id}/status`, { status: a.status === 'rest' ? 'active' : 'rest' });
-              reload();
-            } catch (e) {
-              setMsg(err(e));
-            }
-          }}
-        >
-          {a.status === 'rest' ? '복귀' : '휴직'}
-        </button>
-      </header>
-      {msg && <p className="o-warn">{msg}</p>}
-      <div className="seg ar-tabs" role="group" aria-label="개미 방 탭">
-        {TABS.map(([k, label]) => (
-          <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
-            {label}
+      <div className="ar-top">
+        <header className="ar-head">
+          {!embedded && (
+            <Link to="/ants" className="ar-back" aria-label="개미 목록으로">
+              <Icon name="back" />
+            </Link>
+          )}
+          <AntFace color={a.color} role={a.role} temper={a.temper} face={a.face} size={48} rest={a.status === 'rest'} />
+          <div className="ar-who">
+            <b>{a.name}</b>
+            <span>{a.tagline || a.title}</span>
+            <span className="ar-status">{status}</span>
+          </div>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={async () => {
+              setMsg('');
+              try {
+                await post(`/api/ants/${a.id}/status`, { status: a.status === 'rest' ? 'active' : 'rest' });
+                reload();
+              } catch (e) {
+                setMsg(err(e));
+              }
+            }}
+          >
+            {a.status === 'rest' ? '복귀' : '휴직'}
           </button>
-        ))}
+        </header>
+        {msg && <p className="o-warn">{msg}</p>}
+        <div className="seg ar-tabs" role="group" aria-label="개미 방 탭">
+          {TABS.map(([k, label]) => (
+            <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      {tab === 'feed' && <AntFeed key={a.id} a={a} />}
-      {tab === 'profile' && <AntProfile key={a.id} a={a} x={x} reload={reload} />}
-      {tab === 'routines' && <AntRoutines key={a.id} a={a} />}
-      {tab === 'stats' && <AntStats a={a} />}
+      {/* 머리와 탭은 고정, 이 안만 스크롤된다 (2026-12-03: 대화가 길면 메뉴를 찾으려 끝없이 올려야 했음) */}
+      <div className="ar-body" data-scroll>
+        {tab === 'feed' && <AntFeed key={a.id} a={a} />}
+        {tab === 'profile' && <AntProfile key={a.id} a={a} x={x} reload={reload} />}
+        {tab === 'routines' && <AntRoutines key={a.id} a={a} />}
+        {tab === 'stats' && <AntStats a={a} />}
+      </div>
     </div>
   );
 }
@@ -162,11 +168,11 @@ function AntFeed({ a }: { a: Ant }) {
   useEffect(() => {
     if (first.data && scrolled.current !== a.id) {
       scrolled.current = a.id;
-      bottom.current?.scrollIntoView({ block: 'end' });
+      scrollToEnd(bottom.current);
     }
   }, [first.data, a.id]);
   useEffect(() => {
-    if (pending !== null || sent.length) bottom.current?.scrollIntoView({ block: 'end', behavior: 'smooth' });
+    if (pending !== null || sent.length) scrollToEnd(bottom.current, true);
   }, [pending, sent.length]);
   const more = async () => {
     setBusy(true);

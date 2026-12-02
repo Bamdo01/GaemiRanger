@@ -1012,7 +1012,8 @@ async def _daily_report(now: datetime) -> None:
     _save()
     await notify(
         f"[봇] 오늘 요약 ({MODES[st['mode']]}) · 평가 손익 {la.get('pnlDay', 0):+,}원 · 주문 {d['orders']}번 (매수 {d['buys']}) · 청산 {d['closed']}건, 근사 실현 {d['realized']:+,.0f}원"
-        + (f"\n남은 보유 {len(la.get('positions') or [])}종목 — 직접 확인하세요" if la.get("positions") else "") + (f"\n정지: {st['halt']['why']}" if st["halt"] else ""),
+        + (f"\n남은 보유 {len(la.get('positions') or [])}종목 — 직접 확인하세요" if la.get("positions") else "") + (f"\n정지: {st['halt']['why']}" if st["halt"] else "")
+        + (f"\n{ai.limit_line()}" if ai.limit_line() else ""),
         silent=True,
         cat="bot_report",
     )

@@ -8,10 +8,13 @@
 - 화면이 보고 있는 보기만 갱신한다 (안 보는 보기로 한투 호출을 쓰지 않게)
 - 국내 업종은 종목별 조회로 조금씩 받아 data/sectors.json 에 둔다 (한 번에 많이 부르면 잔고·주문 조회가 밀린다)
 - 미국 종목은 시세만. 주문은 아직 국내만
+- 2026-12-03 속도 (사용자: 히트맵 불러오는 게 느림): 받은 값을 data/views_cache.json 에 두어 서버를 다시 켜도 바로 보이고,
+  처음 여는 보기는 3초 안에 받은 만큼(partial)을 먼저 보여 주며, 최근에 본 보기는 뒤에서 미리 새로 받아 둔다 (warm_forever)
 """
 
 import asyncio
 import json
+import os
 import re
 import time
 from bisect import bisect_right
@@ -33,7 +36,12 @@ VIEWS = {
 US_VIEWS = ("sp500", "ndx", "dji")
 KR_INDEX = ("kospi200", "kosdaq150")
 lists: dict[str, dict] = {}  # 보기 → {"at": 받은 시각, "stocks": [...]}
-_lock = asyncio.Lock()
+_locks: dict[str, asyncio.Lock] = {}
+CACHE = config.DATA / "views_cache.json"
+FIRST_WAIT = 3.0  # 처음 여는 보기는 이 초 안에 받은 만큼을 먼저 보여 준다
+_seen: dict[str, float] = {}  # 보기 → 마지막으로 화면이 본 시각 (미리 받아 둘 보기를 고르려고)
+_inflight: dict[str, "asyncio.Task"] = {}
+_cache_state = {"loaded": False, "saved": 0.0}
 SEC_FILE = config.DATA / "sectors.json"
 _sec: dict[str, str] = {}
 _us_names: dict[str, str] = {}  # 티커 → 한글 이름 (순위에서 본 것)
@@ -50,6 +58,54 @@ def _f(v) -> float:
         return float(v)
     except (TypeError, ValueError):
         return 0.0
+
+
+def _lock_for(view: str) -> asyncio.Lock:
+    """미국 보기는 같은 순위 쪽을 같이 쓰니 한 잠금, 나머지는 보기마다 (보고 있는 보기가 다른 보기 갱신 뒤에 줄 서지 않게)"""
+    key = "us" if view in US_VIEWS else view
+    if key not in _locks:
+        _locks[key] = asyncio.Lock()
+    return _locks[key]
+
+
+def _load_cache() -> None:
+    """서버를 다시 켠 뒤 첫 요청에서 한 번: 마지막으로 받은 값을 읽어 둔다 (낡았으면 뒤에서 새로 받고, 그동안은 이 값을 보여 준다)"""
+    if _cache_state["loaded"]:
+        return
+    _cache_state["loaded"] = True
+    try:
+        d = json.loads(CACHE.read_text("utf-8"))
+    except (OSError, ValueError):
+        return
+    if not isinstance(d, dict):
+        return
+    for v, hit in (d.get("lists") or {}).items():
+        if v in VIEWS and isinstance(hit, dict) and hit.get("stocks") and v not in lists:
+            lists[v] = {"at": _f(hit.get("at")), "stocks": hit["stocks"]}
+    for sym, px in (d.get("usPx") or {}).items():
+        if isinstance(px, dict) and px.get("price") and sym not in _us_px:
+            _us_px[sym] = px
+            if px.get("name"):
+                _us_names.setdefault(sym, px["name"])
+            if px.get("excd"):
+                prices._excd.setdefault(sym, px["excd"])
+    _us_px_at[0] = max(_us_px_at[0], _f(d.get("usPxAt")))
+    for v, t in (d.get("seen") or {}).items():
+        if v in VIEWS:
+            _seen.setdefault(v, _f(t))
+
+
+def _save_cache(force: bool = False) -> None:
+    now = time.time()
+    if not force and now - _cache_state["saved"] < 20:
+        return  # 보기마다 자주 쓰면 파일이 바쁘다: 20초에 한 번
+    _cache_state["saved"] = now
+    try:
+        tmp = CACHE.with_suffix(".tmp")
+        tmp.write_text(json.dumps({"lists": lists, "usPx": _us_px, "usPxAt": _us_px_at[0], "seen": _seen}, ensure_ascii=False), "utf-8")
+        os.replace(tmp, CACHE)
+    except OSError:
+        pass
 
 
 def _sectors() -> dict[str, str]:
@@ -130,8 +186,13 @@ async def _kr_index(view: str) -> list[dict]:
                 await market.fetch_multi(part)
             except KISError:
                 pass
+    return _kr_rows(view)
+
+
+def _kr_rows(view: str) -> list[dict]:
+    """지금까지 받아 둔 시세로 보기를 만든다 (받는 중이면 받은 만큼)"""
     out = []
-    for m in mem:
+    for m in members.get(view):
         q = market.quotes.get(m["code"])
         if not q or not q.get("price"):
             continue
@@ -195,8 +256,13 @@ async def _us_index(view: str) -> list[dict]:
     missing = [s for s in want if s not in _us_px]
     if missing:
         market._later(f"usmiss:{view}", _us_missing(missing))
+    return _us_rows(view)
+
+
+def _us_rows(view: str) -> list[dict]:
+    """지금까지 받아 둔 순위 시세로 보기를 만든다 (받는 중이면 받은 만큼)"""
     out = []
-    for m in mem:
+    for m in members.get(view):
         p = _us_px.get(m["code"])
         if not p:
             continue
@@ -220,7 +286,7 @@ def _stale(view: str) -> bool:
 
 async def refresh(view: str) -> None:
     await members.refresh()  # 하루 한 번 (오늘 받았으면 바로 끝)
-    async with _lock:
+    async with _lock_for(view):
         if not _stale(view):
             return
         if view == "value30":
@@ -231,28 +297,88 @@ async def refresh(view: str) -> None:
             stocks = await _us_index(view)
         if stocks:
             lists[view] = {"at": time.time(), "stocks": stocks}
+            _save_cache()
+
+
+def _start(view: str) -> "asyncio.Task":
+    """보기 하나를 뒤에서 새로 받는다. 이미 받는 중이면 그것을 돌려준다"""
+    t = _inflight.get(view)
+    if t is not None and not t.done():
+        return t
+
+    async def run() -> None:
+        try:
+            await refresh(view)
+        except Exception:  # noqa: BLE001 - 실패는 kis.last_error 에 남고, 다음 요청·미리 받기 때 다시
+            pass
+
+    t = asyncio.get_running_loop().create_task(run())
+    _inflight[view] = t
+    t.add_done_callback(lambda done: _inflight.pop(view, None) if _inflight.get(view) is done else None)
+    return t
+
+
+def _so_far(view: str) -> list[dict]:
+    """처음 여는 보기를 아직 다 못 받았을 때 보여 줄, 지금까지 받은 만큼"""
+    if view in US_VIEWS:
+        return _us_rows(view)
+    if view in KR_INDEX:
+        return _kr_rows(view)
+    return []
 
 
 async def get_view(view: str) -> dict:
-    """화면이 고른 보기의 종목. 처음이면 받아 올 때까지 기다리고, 그 뒤는 낡았으면 뒤에서 새로"""
+    """화면이 고른 보기의 종목. 처음이면 3초까지 기다려 받은 만큼(partial)을 먼저 주고, 그 뒤는 낡았으면 뒤에서 새로"""
     if view not in VIEWS:
         view = "kospi50"
+    partial = False
     if view == "kospi50":
         stocks = _kospi50()
     else:
+        _load_cache()
+        _seen[view] = time.time()
         if view not in lists:
-            try:
-                await refresh(view)
-            except KISError:
-                pass
+            done, _ = await asyncio.wait({_start(view)}, timeout=FIRST_WAIT)
+            partial = not done
         elif _stale(view):
-            market._later(f"view:{view}", refresh(view))
-        stocks = (lists.get(view) or {}).get("stocks", [])
+            _start(view)
+        stocks = (lists.get(view) or {}).get("stocks") or (_so_far(view) if partial else [])
         if view not in US_VIEWS:
             # 시세 캐시에 더 새 값이 있으면 그것으로 (보유 종목은 실시간으로 받고 있다)
             stocks = [{**s, **{k: market.quotes[s["code"]][k] for k in ("price", "prev") if s["code"] in market.quotes and market.quotes[s["code"]].get("at", 0) > s["at"]}, "sector": s["sector"] if view in KR_INDEX else sector_of(s["code"])} for s in stocks]
     total = len(members.get(view)) if view in KR_INDEX or view in US_VIEWS else len(stocks)
-    return {"view": view, "views": VIEWS, "stocks": stocks, "total": total, "at": max([s.get("at", 0) for s in stocks], default=None)}
+    return {"view": view, "views": VIEWS, "stocks": stocks, "total": total, "partial": partial, "at": max([s.get("at", 0) for s in stocks], default=None)}
+
+
+async def warm_once(first: bool = False) -> list[str]:
+    """최근에 본 보기 중 낡은 것을 미리 새로 받는다. first 는 서버를 막 켠 때: 하루 안에 본 보기까지, 그 뒤는 30분 안에 본 것만"""
+    _load_cache()
+    now = time.time()
+    done = []
+    for v, t in sorted(_seen.items(), key=lambda x: -x[1]):
+        if v == "kospi50" or v not in VIEWS or now - t > (86400 if first else 1800) or not _stale(v):
+            continue
+        try:
+            await refresh(v)
+            done.append(v)
+        except Exception:  # noqa: BLE001
+            pass
+    if done:
+        _save_cache(force=True)
+    return done
+
+
+async def warm_forever() -> None:
+    await asyncio.sleep(25)
+    first = True
+    while True:
+        try:
+            if config.kis_configured():
+                await warm_once(first)
+                first = False
+        except Exception:  # noqa: BLE001 - 미리 받기가 죽지 않게
+            pass
+        await asyncio.sleep(30)
 
 
 def kr_name(code: str) -> str:

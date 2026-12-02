@@ -84,6 +84,11 @@ a { color: inherit; }
 
 /* 히트맵 (보드게임 모양) */
 .heat { position: relative; flex: 1 1 auto; min-width: 0; border-radius: 18px; overflow: hidden; background: var(--board); box-shadow: inset 0 3px 0 rgba(0, 0, 0, 0.08); }
+.heat-skel { display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; gap: 6px; padding: 6px; }
+.heat-skel i { border-radius: 10px; background: linear-gradient(90deg, var(--seg) 25%, var(--seg-on) 50%, var(--seg) 75%); background-size: 200% 100%; animation: ui-shimmer 1.4s linear infinite; }
+.heat-skel i:nth-child(1) { grid-column: span 2; grid-row: span 2; }
+.heat-skel i:nth-child(6) { grid-column: span 2; }
+@media (prefers-reduced-motion: reduce) { .heat-skel i { animation: none; } }
 .grp { position: absolute; border-radius: 14px; background: var(--grp); }
 .grp-head { position: absolute; left: 0; right: 0; top: 5px; height: 22px; padding: 0 10px; line-height: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--sec); }
 .grp-head span { font-family: Jua, Pretendard, sans-serif; font-size: 14px; }
@@ -133,30 +138,12 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .checks li.warn .ck-mark { background: var(--accent); color: var(--accent-ink); }
 .ck-label { color: var(--sec); }
 
-.wbar { display: flex; height: 18px; border-radius: 7px; overflow: hidden; gap: 2px; margin-bottom: 10px; }
-.wbar i { display: block; min-width: 3px; }
-.wlist { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 5px 14px; }
-.wlist li { display: flex; align-items: center; gap: 6px; font-size: 12.5px; min-width: 0; }
-.wlist li i { width: 10px; height: 10px; border-radius: 3px; flex: none; }
-.wname { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-.ai-pick { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--sec); font-weight: 700; }
-.ai-pick .dd { flex: 1 1 auto; min-width: 0; height: 34px; box-shadow: none; border: 1px solid var(--line); background-color: var(--bg); font-weight: 700; }
-.sim { margin: 6px 0 0; }
-.sim b { color: var(--ink); }
 .link { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--sec); font-size: 12px; text-decoration: underline; cursor: pointer; }
 .link:hover { color: var(--ink); }
-.review { margin: 10px 0; padding: 0 0 0 18px; font-size: 13px; line-height: 1.6; }
-.review li { margin-bottom: 3px; }
-.msgs { display: flex; flex-direction: column; gap: 6px; max-height: 220px; overflow: auto; margin-bottom: 8px; }
-.msg { margin: 0; max-width: 88%; padding: 7px 11px; border-radius: 12px; font-size: 12.5px; line-height: 1.5; }
-.msg.me { align-self: flex-end; background: var(--ink); color: var(--bg); }
-.msg.ai { align-self: flex-start; background: var(--seg); }
 .ask { display: flex; gap: 6px; }
 .ask input { flex: 1 1 auto; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); }
 .ask .btn { height: 36px; }
-.suggest { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
-.suggest .link { margin: 0 8px 0 0; }
 
 .tbl-wrap { overflow-x: auto; }
 .tbl { width: 100%; border-collapse: collapse; font-size: 13.5px; }
@@ -333,7 +320,7 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 
 @media (max-width: 900px) {
   .stage { flex-direction: column; }
-  .heat { min-height: 60vh; }
+  .heat { min-height: 60vh; min-height: 60dvh; }
 }
 
 /* 내 자산: 계좌 고르기, 환율 칩, 기록 서랍 (오른쪽에서 열림) */
@@ -523,21 +510,28 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
   .sheet-item.active { outline: 2px solid var(--accent); }
   .drawer { bottom: 0; }
 
-  /* 요약 카드: 한 줄로 옆으로 밀어 보기 (위아래 공간을 히트맵에) */
-  .summary { flex-wrap: nowrap; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 2px; margin: 0 -12px; padding-left: 12px; padding-right: 12px; scrollbar-width: none; }
-  .summary::-webkit-scrollbar { display: none; }
-  .summary > * { flex: 0 0 auto; scroll-snap-align: start; }
-  .sum-item { min-width: 132px; padding: 7px 12px; }
+  /* 요약 카드: 옆으로 밀지 않고 줄바꿈 (2026-12-03 사용자: 가로 스크롤 없애기) */
+  .summary { flex-wrap: wrap; overflow: visible; }
+  .summary > .sum-item { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .sum-item { padding: 7px 12px; }
   .sum-v { font-size: 16px; }
   .market, .assets, .orders { padding: 10px 12px 12px; gap: 10px; }
 
-  /* 시장: 고르기 버튼은 한 줄 가로 스크롤, 이름표는 숨김 */
-  .market .toolbar { flex-wrap: nowrap; overflow-x: auto; gap: 6px; scrollbar-width: none; }
-  .market .toolbar::-webkit-scrollbar { display: none; }
+  /* 시장: 이 화면 자체가 스크롤된다. 히트맵은 남는 높이를 쓰고 (dvh: 주소창이 접혀도 맞음), 고르기는 줄바꿈 */
+  .market { overflow-y: auto; overscroll-behavior: contain; }
+  .market .summary { flex-wrap: nowrap; align-items: center; }
+  .market .summary > .sum-item { flex: 1 1 auto; }
+  .market .summary > .grow { display: none; }
+  .market .stamp { flex: 0 1 46%; min-width: 0; align-items: flex-end; text-align: right; }
+  .market .stamp em { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .market .toolbar { gap: 6px; }
+  .market .pk { flex: 1 1 calc(50% - 4px); min-width: 0; }
+  .market .toolbar > .seg { flex: 1 1 100%; }
+  .market .toolbar > .seg button { flex: 1 1 0; }
   .market .pk > span { display: none; }
-  .market .dd { height: 32px; font-size: 12.5px; }
-  .stage { min-height: 0; }
-  .heat { min-height: 68vh; }
+  .market .dd { width: 100%; height: 34px; font-size: 12.5px; }
+  .stage { flex: 0 0 auto; min-height: 0; height: max(420px, calc(100vh - 330px)); height: max(420px, calc(100dvh - 330px)); }
+  .heat { min-height: 0; }
 
   /* 내 자산 */
   .as-heat { min-height: 0; }
@@ -562,7 +556,6 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
   .orders .summary > .grow { display: none; }
   .orders .summary > .btn { flex: 1 1 calc(50% - 4px); height: 40px; justify-content: center; }
 }
-.msg.ai { white-space: pre-wrap; }
 
 /* 알림함 */
 .al-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
@@ -599,7 +592,9 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .mbar-run:hover .mbar-track, .mbar-run:active .mbar-track, .mbar-run:focus-visible .mbar-track { animation-play-state: paused; }
 @keyframes mbar-slide { from { transform: translateX(0); } to { transform: translateX(-50%); } }
 @media (prefers-reduced-motion: reduce) {
-  .mbar-run { overflow-x: auto; scrollbar-width: none; -webkit-mask-image: none; mask-image: none; }
+  .mbar-run { overflow: visible; -webkit-mask-image: none; mask-image: none; }
+  .mbar-track { width: 100%; flex-wrap: wrap; }
+  .mbar-set { flex-wrap: wrap; }
   .mbar-track { animation: none; }
   .mbar-set[aria-hidden] { display: none; }
 }
@@ -681,7 +676,7 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .ag-h { margin: 6px 0 6px; font-size: 14px; }
 .ag-lessons { margin: 0 0 12px; padding-left: 20px; line-height: 1.6; font-size: 13.5px; }
 .ag-lessons li + li { margin-top: 4px; }
-.ag-tabs { margin: 4px 0 8px; align-self: flex-start; width: fit-content; max-width: 100%; overflow-x: auto; }
+.ag-tabs { margin: 4px 0 8px; align-self: flex-start; width: fit-content; max-width: 100%; }
 .lim-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px 14px; margin: 0 0 10px; }
 .lim-grid > div { display: flex; flex-direction: column; gap: 2px; }
 .lim-grid dt { color: var(--sec); font-size: 12px; }
@@ -741,7 +736,9 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .al-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); display: block; }
 .al-rest { align-self: flex-start; }
 
-.ar { display: flex; flex-direction: column; gap: 12px; padding: 12px 16px 24px; width: 100%; max-width: 760px; margin: 0 auto; overflow: auto; flex: 1 1 auto; min-height: 0; }
+.ar { display: flex; flex-direction: column; gap: 10px; padding: 12px 16px 0; width: 100%; max-width: 760px; margin: 0 auto; overflow: hidden; flex: 1 1 auto; min-height: 0; }
+.ar-top { flex: 0 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.ar-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 2px 16px 24px; display: flex; flex-direction: column; gap: 12px; }
 .ar-head { display: flex; align-items: center; gap: 10px; }
 .ar-back { flex: 0 0 auto; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: var(--seg); color: var(--ink); text-decoration: none; }
 .ar-who { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -818,7 +815,9 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .fd-draft-head { display: flex; align-items: center; gap: 8px; }
 .fd-draft.done { border-style: solid; border-color: var(--line); background: var(--seg); color: var(--sec); font-size: 13px; }
 
-.ar-chat .fd-wrap { flex: 1 1 auto; min-height: 0; }
+.ar-chat .fd-wrap { flex: 1 0 auto; }
+.ar-chat .ar-body { padding-bottom: 0; }
+.ar-chat .cb { margin-bottom: 0; }
 .cb { position: sticky; bottom: 0; z-index: 5; margin: auto -16px -24px; padding: 8px 16px calc(10px + env(safe-area-inset-bottom)); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 6px; }
 .cb-row { display: flex; align-items: flex-end; gap: 8px; }
 .cb-in { flex: 1 1 auto; min-width: 0; min-height: 40px; max-height: 120px; padding: 9px 12px; border-radius: 14px; resize: none; line-height: 1.4; }

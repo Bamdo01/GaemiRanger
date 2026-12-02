@@ -165,14 +165,12 @@ function MyRules() {
       <section className="card">
         <div className="card-head">
           <h2>규칙</h2>
-          <span className="sub">서버가 지켜봅니다. 화면을 닫아도 동작합니다 (서버가 켜져 있는 동안)</span>
         </div>
         {!v ? (
           <p className="sub">{srv.error ? `불러오지 못했습니다: ${srv.error}` : '불러오는 중…'}</p>
         ) : v.rules.length === 0 ? (
           <div className="empty">
             <p>아직 규칙이 없습니다.</p>
-            <p className="sub">예: "삼성전자가 평균단가보다 5% 내려가면 전부 판다"</p>
             <button type="button" className="btn pri" onClick={() => setDrawer('')}>
               첫 규칙 만들기
             </button>
@@ -245,7 +243,7 @@ function MyRules() {
             </table>
           </div>
         )}
-        <p className="sub">{mode.name}. 주문은 장중에만 나가고, 서버가 장 시간·1회 한도·하루 횟수·매도 가능 수량·매수 가능 금액을 다시 검사합니다.</p>
+        <p className="sub">{mode.name}</p>
       </section>
 
       {drawer !== null && <RuleDrawer code={drawer} onClose={close} onDone={(m) => setMsg(m)} />}

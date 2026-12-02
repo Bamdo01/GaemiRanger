@@ -53,7 +53,7 @@ def emit(*evs):
 def test_defaults_send_only_what_matters():
     s = notify.settings()
     on = {k for k, v in s["cats"].items() if v}
-    assert on == {"bot_halt", "bot_order", "bot_report", "rule_fired", "security", "move_big", "day_big", "team_ready", "ant_routine", "guard"}
+    assert on == {"bot_halt", "bot_order", "bot_report", "rule_fired", "security", "move_big", "day_big", "team_ready", "ant_routine", "guard", "ai_limit"}
     for off in ("news", "disclosure", "volume", "move", "day", "paper", "hq", "bot_watch"):
         assert s["cats"][off] is False, f"{off} 는 기본으로 앱에만 남는다"
     assert s["on"] and s["moveTgPct"] == 8.0 and s["dayTgPct"] == 5.0
@@ -318,7 +318,7 @@ def test_the_api_needs_a_login():
 def test_only_replies_and_the_policy_itself_call_telegram_directly():
     """텔레그램을 바로 부르는 곳은 정해진 곳뿐이다: 정책(notify), 알림(이미 종류를 거른 뒤), 사용자가 보낸 말에 대한 답(지킴이·봇 명령), 연결 시험.
     다른 곳이 바로 부르면 이 시험이 실패한다 (뉴스 같은 것이 정책을 건너뛰고 새는 것을 막는다)"""
-    allowed_files = {"notify.py", "alerts.py", "guard.py", "autotrade.py", "telegram_setup.py", "telegram.py"}
+    allowed_files = {"notify.py", "alerts.py", "guard.py", "autotrade.py", "autotrade_us.py", "telegram_setup.py", "telegram.py"}
     direct = {}
     for f in APP.glob("*.py"):
         n = len(re.findall(r"telegram\.(?:send|notify)\(", f.read_text("utf-8")))
@@ -327,5 +327,6 @@ def test_only_replies_and_the_policy_itself_call_telegram_directly():
     assert set(direct) <= allowed_files, f"정책을 건너뛰고 텔레그램을 바로 부르는 곳이 있음: {set(direct) - allowed_files}"
     # autotrade 의 바로 부르기는 /정지 /청산 /상태 답 세 줄뿐이다
     assert direct["autotrade.py"] == 3
+    assert direct["autotrade_us.py"] == 3  # 미국 봇도 /미정지 /미청산 /미상태 답 세 줄뿐
     # alerts 는 notify.for_event 로 거른 뒤에만 보낸다
     assert "pol.for_event(e)" in (APP / "alerts.py").read_text("utf-8")

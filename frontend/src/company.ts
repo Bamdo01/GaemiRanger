@@ -34,7 +34,7 @@ export type LiveDept = {
   stats: { n: number; win: number; pnl: number };
   liveDays: number;
 };
-export type Company = { live: LiveDept | null; botMode: 'off' | 'watch' | 'live'; botModeName: string; teams: TeamCard[]; bench: string[]; resting: string[]; ants: number; hq: Hq; ai: boolean };
+export type Company = { live: LiveDept | null; botMode: 'off' | 'watch' | 'live'; botModeName: string; teams: TeamCard[]; ants: number; hq: Hq; ai: boolean };
 
 export type Criterion = { key: string; label: string; need: string; have: string; state: 'ok' | 'no' | 'wait'; note: string };
 export type CurvePt = { day: string; idx: number; value: number; kospi: number | null; sp500: number | null };

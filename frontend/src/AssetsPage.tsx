@@ -1,6 +1,5 @@
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import AiReview from './AiReview';
 import { AlertsCard } from './Alerts';
 import Heatmap, { Legend, type Tile } from './Heatmap';
 import { useIsMobile, useMarket } from './hooks';
@@ -14,12 +13,12 @@ import { LiveBadge, MovesCard, useFlash } from './Moves';
 import { checksOf, qtyText, usePortfolio, type Portfolio, type Row } from './portfolio';
 import { Seg, type Opt } from './Pickers';
 import PaperCard from './PaperCard';
+import { Modal } from './ui';
 
-// 내 자산: 보기 버튼 없이 한 화면 (2026-11-18). 위 요약 줄, 왼쪽 히트맵, 오른쪽 점검·비중·AI 리뷰, 아래 표.
+// 내 자산: 보기 버튼 없이 한 화면 (2026-11-18). 위 요약 줄, 왼쪽 히트맵, 오른쪽 점검, 아래 표.
 // 히트맵은 업종으로 묶고, 칸에 보여 줄 값(색과 %)만 고른다. 묶음 고르기와 그룹 편집은 2026-11-18 뺐다.
+// 2026-12-03: 자산 비중·AI 리뷰 뺌 (사용자 요청).
 const SHOW: Opt = [['profit', '내 수익률'], ['today', '오늘 등락률']];
-// 비중 막대 색. 초록·빨강은 오르내림에 쓰므로 피한다.
-const SLICE = ['#4e79a7', '#f28e2b', '#76b7b2', '#edc948', '#b07aa1', '#ff9da7', '#9c755f', '#bab0ac'];
 
 export default function AssetsPage({ palette }: { palette: Palette }) {
   const [sp, setSp] = useSearchParams();
@@ -42,10 +41,15 @@ export default function AssetsPage({ palette }: { palette: Palette }) {
   const port = usePortfolio(stocks, acct);
   const k = indices.find((i) => i.id === 'kospi');
   const kospiPct = k ? ((k.value - k.prev) / k.prev) * 100 : 0;
-  // 국내·미국 주식만 종목 화면이 있다 (코인·금·기타는 없음)
+  // 국내·미국 주식은 종목 화면으로. 코인·금·기타는 종목 화면이 없어 자산 창을 연다.
+  // 해외 보유 코드는 'us:QQQM' 꼴이라 앞의 us: 를 떼야 종목 화면 주소가 된다 (2026-12-03: 나스닥100 눌러도 안 열리던 원인)
+  const [sheet, setSheet] = useState('');
   const goStock = (c: string) => {
-    const a = port.rows.find((r) => r.code === c)?.asset ?? 'kr';
-    if ((a === 'kr' && /^[0-9][0-9A-Z]{5}$/.test(c)) || a === 'us') navigate(`/stock/${c}`);
+    const r = port.rows.find((x) => x.code === c);
+    if (!r) return;
+    if (r.asset === 'kr' && /^[0-9][0-9A-Z]{5}$/.test(c)) navigate(`/stock/${c}`);
+    else if (r.asset === 'us') navigate(`/stock/${encodeURIComponent(c.replace(/^us:/, ''))}`);
+    else setSheet(c);
   };
 
   const flash = useFlash(port.rows);
@@ -87,10 +91,14 @@ export default function AssetsPage({ palette }: { palette: Palette }) {
     setSp(next, { replace: true });
   };
 
+  const sheetRow = sheet ? port.rows.find((r) => r.code === sheet) : undefined;
+  const sheetView = sheetRow && <AssetSheet r={sheetRow} onClose={() => setSheet('')} onAdd={live ? addFor : undefined} />;
+
   if (mobile)
     return (
       <>
         <LedgerDrawer open={drawer !== null} prefill={drawer} onClose={closeDrawer} candidates={candidates} />
+        {sheetView}
         <div className="m-mbar">
           <MarketBar status={status} indices={indices} />
         </div>
@@ -138,6 +146,7 @@ export default function AssetsPage({ palette }: { palette: Palette }) {
         </div>
       )}
       <LedgerDrawer open={drawer !== null} prefill={drawer} onClose={closeDrawer} candidates={candidates} />
+      {sheetView}
       <section className="summary" aria-label="내 자산 요약">
         <div className="sum-item">
           <span className="sum-k">총자산</span>
@@ -191,7 +200,7 @@ export default function AssetsPage({ palette }: { palette: Palette }) {
           </div>
           {!has && (
             <p className="sub">
-              보유 종목이 없습니다. 종목 페이지에서 매수하거나 수기로 넣으면 여기에 나옵니다.{' '}
+              보유 종목이 없습니다{' '}
               <button type="button" className="link" onClick={() => navigate('/stock')}>
                 종목 보러 가기
               </button>
@@ -210,7 +219,6 @@ export default function AssetsPage({ palette }: { palette: Palette }) {
           {live && manualAccounts.length === 0 && (
             <section className="card start-card" aria-labelledby="h-start">
               <h2 id="h-start">다른 자산도 합쳐 보기</h2>
-              <p className="sub">다른 증권사, 해외주식, 코인, 예금처럼 한투와 연동되지 않는 자산을 기록하면 이 화면 합계에 같이 들어갑니다.</p>
               <button type="button" className="btn pri" onClick={() => setDrawer({ tab: 'accounts' })}>
                 첫 계좌 만들기
               </button>
@@ -219,8 +227,6 @@ export default function AssetsPage({ palette }: { palette: Palette }) {
           {live && <AlertsCard />}
           {live && has && <MovesCard port={port} />}
           {has && <Checks port={port} kospiPct={kospiPct} />}
-          <Weights port={port} />
-          {has && <AiReview port={port} kospiPct={kospiPct} />}
         </div>
       </div>
     </div>
@@ -326,7 +332,7 @@ function MobileAssets(p: {
             </button>
           ))}
         </div>
-        {!has && <p className="sub">보유 종목이 없습니다. 위의 [기록]으로 다른 증권사·코인·예금도 넣을 수 있습니다.</p>}
+        {!has && <p className="sub">보유 종목이 없습니다</p>}
         {view === 'map' ? (
           <>
             <div className="m-map">
@@ -441,8 +447,6 @@ function MobileAssets(p: {
       {live && <AlertsCard max={3} />}
       {live && has && <MovesCard port={port} />}
       {has && <Checks port={port} kospiPct={p.kospiPct} />}
-      <Weights port={port} />
-      {has && <AiReview port={port} kospiPct={p.kospiPct} />}
     </div>
   );
 }
@@ -471,8 +475,7 @@ function tilesOf(port: Portfolio, colorBy: string, flash: Record<string, 'up' | 
     name: r.s.name,
     // 고른 값 하나에만 집중 (2026-11-23 사용자: 두 값이 같이 보여 보기 힘듦). 셋째 줄도 그 값의 원 단위
     extra: colorBy === 'profit' ? `${signed(r.pnl)}원` : `오늘 ${signed(r.todayPnl)}원`,
-    static: r.asset !== 'kr',
-    flash: flash[r.code],
+    flash: flash[r.code], // 칸은 모두 누를 수 있다: 국내·해외는 종목 화면, 코인·금·기타는 자산 창 (현금 칸만 안 눌림)
     tip:
       colorBy === 'profit'
         ? [
@@ -535,33 +538,61 @@ function Checks({ port, kospiPct }: { port: Portfolio; kospiPct: number }) {
   );
 }
 
-function Weights({ port }: { port: Portfolio }) {
-  const slices = [
-    ...[...port.rows].sort((a, b) => b.amt - a.amt).map((r, i) => ({ id: r.code, name: r.s.name, amt: r.amt, color: SLICE[i % SLICE.length] })),
-    { id: 'cash', name: '현금', amt: port.cash, color: 'var(--cash)' },
-  ];
-  const pct = (a: number) => `${((a / port.total) * 100).toFixed(1)}%`;
+/** 종목 화면이 없는 자산(코인·금·기타)을 누르면 여는 창 */
+function AssetSheet({ r, onClose, onAdd }: { r: Row; onClose: () => void; onAdd?: (r: Row) => void }) {
   return (
-    <section className="card" aria-labelledby="h-weight">
-      <div className="card-head">
-        <h2 id="h-weight">자산 비중</h2>
-        <span className="sub">현금 포함</span>
-      </div>
-      <div className="wbar" role="img" aria-label={slices.map((s) => `${s.name} ${pct(s.amt)}`).join(', ')}>
-        {slices.map((s) => (
-          <i key={s.id} style={{ flexGrow: s.amt, background: s.color }} title={`${s.name} ${pct(s.amt)}`} />
+    <Modal title={r.s.name} onClose={onClose}>
+      <dl className="sheet-dl">
+        <div>
+          <dt>수량</dt>
+          <dd>{qtyText(r)}</dd>
+        </div>
+        <div>
+          <dt>평균단가</dt>
+          <dd>{fmt(r.avg)}원</dd>
+        </div>
+        <div>
+          <dt>현재가</dt>
+          <dd>{fmt(r.s.price)}원</dd>
+        </div>
+        <div>
+          <dt>평가금액</dt>
+          <dd>{fmt(r.amt)}원</dd>
+        </div>
+        <div>
+          <dt>평가손익</dt>
+          <dd className={tone(r.pnl)}>
+            {arrow(r.pnl)} {signed(r.pnl)}원 ({bare(changeText(r.profit))})
+          </dd>
+        </div>
+        {r.asset === 'coin' && (
+          <div>
+            <dt>오늘</dt>
+            <dd className={tone(r.todayPnl)}>
+              {arrow(r.todayPnl)} {signed(r.todayPnl)}원 ({bare(changeText(r.today))})
+            </dd>
+          </div>
+        )}
+        {r.accounts.map((a) => (
+          <div key={a.id}>
+            <dt>{a.name}</dt>
+            <dd>{qtyText({ qty: a.qty, asset: r.asset })}</dd>
+          </div>
         ))}
-      </div>
-      <ul className="wlist">
-        {slices.map((s) => (
-          <li key={s.id}>
-            <i style={{ background: s.color }} aria-hidden="true" />
-            <span className="wname">{s.name}</span>
-            <b>{pct(s.amt)}</b>
-          </li>
-        ))}
-      </ul>
-    </section>
+      </dl>
+      {onAdd && (
+        <button
+          type="button"
+          className="btn pri sheet-add"
+          onClick={() => {
+            onClose();
+            onAdd(r);
+          }}
+        >
+          기록 추가
+        </button>
+      )}
+    </Modal>
   );
 }
 

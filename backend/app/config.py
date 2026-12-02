@@ -23,7 +23,8 @@ KIS_WS = "ws://ops.koreainvestment.com:21000" if REAL else "ws://ops.koreainvest
 
 
 # V→T 규칙에 안 맞는 실전 TR (2026-12-01 확인: 해외주식 체결기준현재잔고는 실전 CTRP6504R. TTRP6504R 로 보내면 "없는 서비스 코드")
-_REAL_TR = {"VTRP6504R": "CTRP6504R"}
+# 해외주식 매도는 모의 VTTT1001U 인데 실전은 TTTT1006U (V→T 로 하면 TTTT1001U 가 되어 틀림. 공식 예제 overseas_stock/order 로 확인, 2026-12-03)
+_REAL_TR = {"VTRP6504R": "CTRP6504R", "VTTT1001U": "TTTT1006U"}
 
 
 def tr(mock_id: str) -> str:
@@ -93,6 +94,8 @@ AI_MODEL = os.getenv("AI_MODEL", "claude-opus-5-5").strip()
 CLAUDE_BIN = os.getenv("CLAUDE_BIN", "").strip()
 CLAUDE_CODE_OAUTH_TOKEN = os.getenv("CLAUDE_CODE_OAUTH_TOKEN", "").strip()
 AI_DAILY_LIMIT = int(os.getenv("AI_DAILY_LIMIT", "100"))
+# Claude 5시간·주간 한도가 이 % 를 넘으면 실계좌 봇 말고는 AI 를 쉰다 (100 이면 막힐 때까지 계속 씀)
+AI_PAUSE_PCT = float(os.getenv("AI_PAUSE_PCT", "95"))
 
 TELEGRAM_BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID", "").strip()

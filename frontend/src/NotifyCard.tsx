@@ -63,13 +63,13 @@ export default function NotifyCard() {
         <span className={`co-chip ${v.configured && v.on ? 'ok' : 'warn'}`}>{!v.configured ? '봇 미연결' : v.on ? '켜짐' : '전체 꺼짐'}</span>
       </div>
       <p className="nt-sum">
-        오늘 <b>{v.todaySent}건</b> 보냈고 <b>{v.todayHeld}건</b>은 앱 알림함에만 남겼습니다. 정말 중요한 일만 오게 정해 두었습니다.
+        오늘 <b>{v.todaySent}건</b> 보냄 · <b>{v.todayHeld}건</b> 앱에만
       </p>
 
       <div className="nt-master">
         <div>
           <b>텔레그램 알림 전체</b>
-          <small>끄면 돈·보안 알림도 오지 않습니다 (봇 정지 소식도 안 옵니다)</small>
+          <small>끄면 돈·보안 알림도 오지 않습니다</small>
         </div>
         <Switch
           on={v.on}
@@ -113,13 +113,11 @@ export default function NotifyCard() {
               <li key={c.key} className={c.on && v.on ? '' : 'off'}>
                 <div className="nt-main">
                   <b>{c.label}</b>
-                  <small>{c.desc}</small>
                   {c.threshold && (
                     <span className="nt-th">
                       기준 {pct(c.threshold, `${c.label} 기준 퍼센트`)} 이상일 때만
                     </span>
                   )}
-                  <small className="nt-sample">예: {c.sample}</small>
                   {(c.today.sent > 0 || c.today.held > 0) && (
                     <small className="nt-today">
                       오늘 {c.today.sent}건 보냄{c.today.held ? ` · ${c.today.held}건 앱에만` : ''}
@@ -135,7 +133,7 @@ export default function NotifyCard() {
 
       <label className="set-check nt-quiet">
         <input type="checkbox" checked={v.quietNight} disabled={busy} onChange={(e) => void save({ quietNight: e.target.checked })} />
-        밤 11시~아침 7시는 소리 없이 <span className="sub">(돈·보안 알림은 소리 그대로)</span>
+        밤 11시~아침 7시는 소리 없이
       </label>
 
       {msg && (
@@ -152,7 +150,7 @@ export default function NotifyCard() {
             setMsg('');
             try {
               const r = await post<{ telegram: boolean }>('/api/alerts/test', {});
-              setMsg(r.telegram ? '시험 알림을 보냈습니다. 텔레그램을 확인하세요.' : '시험 알림을 알림함에 넣었습니다 (텔레그램은 꺼져 있거나 연결 전).');
+              setMsg(r.telegram ? '보냈습니다' : '알림함에만 넣었습니다 (텔레그램 꺼짐)');
             } catch (e) {
               setMsg(err(e));
             }
@@ -163,7 +161,7 @@ export default function NotifyCard() {
       </div>
 
       <details className="nt-log">
-        <summary>최근 기록 {v.log.length}건 (보낸 것과 앱에만 남긴 것)</summary>
+        <summary>최근 기록 {v.log.length}건</summary>
         {v.log.length === 0 ? (
           <p className="sub">아직 기록이 없습니다.</p>
         ) : (

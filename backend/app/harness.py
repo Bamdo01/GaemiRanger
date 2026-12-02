@@ -519,6 +519,7 @@ async def decide(a: dict, mkt: str, why: str = "정기", executor=None, context=
     async with _lock:
         state["running"] = f"{a['id']}:{mkt}"
         rec = {"at": _iso(), "market": mkt, "why": why, "view": "", "orders": [], "results": [], "error": ""}
+        tok = ai.feature.set(ai.BOT if executor else "회의")  # 한도가 거의 찼을 때 실계좌 봇의 판단만 남기려고 구분한다
         try:
             ctx = await (context or _context)(a, mkt)
             team = team_of(a)
@@ -559,6 +560,7 @@ async def decide(a: dict, mkt: str, why: str = "정기", executor=None, context=
             state["lastError"] = rec["error"]
         finally:
             state["running"] = ""
+            ai.feature.reset(tok)
         a["lastDecide"][mkt] = time.time()
         a["decisions"].append(rec)
         a["decisions"] = a["decisions"][-300:]
@@ -737,7 +739,7 @@ async def run_forever() -> None:
                     await check_stops(a)
                     await _snapshot(a)
                     await _check_halt(a)
-                    if a.get("enabled") and ai.configured() and not settings.get("emergency"):
+                    if a.get("enabled") and ai.configured() and not settings.get("emergency") and ai.pressure() < 2:
                         for mkt, sess in (("kr", market.kr_session()), ("us", market.us_session())):
                             if sess["code"] != "regular":
                                 continue

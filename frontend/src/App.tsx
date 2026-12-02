@@ -11,6 +11,7 @@ import { AntsRoute } from './AntsPage';
 import SettingsPage from './SettingsPage';
 import TeamRoom from './TeamRoom';
 import StockPage, { StockHome } from './StockPage';
+import { useCardTables } from './cardTables';
 import { useIsMobile, usePalette } from './hooks';
 import Icon from './Icon';
 
@@ -33,10 +34,12 @@ export default function App() {
   const loc = useLocation();
   const mobile = useIsMobile();
   useEffect(() => setMore(false), [loc.pathname]);
+  useCardTables(); // 폰에서 표를 카드로 보여 줄 칸 이름 (company.css)
   if (!checked) return null;
   // 서버가 있는데 로그인 안 했으면 로그인 화면만 (계좌 정보 보호)
   if (status.server && !status.loggedIn) return <Login />;
   const bot = status.kis?.bot;
+  const usBot = status.kis?.usBot;
   const note = !status.server ? '예시 데이터 (서버 없음)' : !status.kis?.configured ? '예시 데이터 (한투 키 미설정)' : null;
   return (
     <div className="app">
@@ -57,6 +60,12 @@ export default function App() {
           <Link to="/ants?bot=1" className={`badge bot ${bot.halted ? 'halt' : bot.mode}`} aria-label={`실계좌 봇 ${bot.mode === 'live' ? '자동' : '지켜보기'}${bot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
             봇 {bot.mode === 'live' ? '자동' : '지켜보기'}
             {bot.halted ? ' · 정지' : ''}
+          </Link>
+        )}
+        {usBot && usBot.mode !== 'off' && (
+          <Link to="/ants?bot=us" className={`badge bot ${usBot.halted ? 'halt' : usBot.mode}`} aria-label={`미국 봇 ${usBot.mode === 'live' ? '자동' : '지켜보기'}${usBot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
+            미국 봇 {usBot.mode === 'live' ? '자동' : '지켜보기'}
+            {usBot.halted ? ' · 정지' : ''}
           </Link>
         )}
         <span className={`badge ${live ? 'live' : ''}${live && mode.real ? ' real' : ''}`} title={status.kis?.lastError ?? undefined}>
@@ -88,6 +97,14 @@ export default function App() {
         <p className={bot.kind === 'day' ? 'pending-banner' : 'emergency-banner'} role="alert">
           {bot.kind === 'day' ? '실계좌 봇이 오늘은 쉽니다' : '실계좌 봇이 멈췄습니다'}: {bot.why}{' '}
           <Link to="/ants?bot=1" className="btn sm">
+            열어 보기
+          </Link>
+        </p>
+      )}
+      {usBot?.halted && usBot.mode !== 'off' && (
+        <p className={usBot.kind === 'day' ? 'pending-banner' : 'emergency-banner'} role="alert">
+          {usBot.kind === 'day' ? '미국 봇이 오늘은 쉽니다' : '미국 봇이 멈췄습니다'}: {usBot.why}{' '}
+          <Link to="/ants?bot=us" className="btn sm">
             열어 보기
           </Link>
         </p>

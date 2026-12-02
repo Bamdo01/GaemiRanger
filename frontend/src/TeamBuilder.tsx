@@ -156,7 +156,6 @@ export function TeamPanel({ aid, team, ants, roles, onOpen, reload, reviewing, o
     <section className="card" aria-labelledby={`h-team-${aid}`}>
       <div className="card-head">
         <h2 id={`h-team-${aid}`}>팀 개미 {team.length}마리</h2>
-        <span className="sub">장마다 하루 한 번 모두 토론 · 그 뒤는 결정자만 · 한 마리만 두면 혼자 판단</span>
         <span className="grow" />
         <button type="button" className="btn sm" disabled={reviewing} onClick={onReview}>
           {reviewing ? '복기하는 중…' : '지금 복기'}

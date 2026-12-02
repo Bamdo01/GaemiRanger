@@ -20,7 +20,7 @@ export default function PaperCard() {
     <section className="card paper-card" aria-labelledby="h-paper">
       <div className="card-head">
         <h2 id="h-paper">
-          모의 부서 <small className="sub">개미 팀이 굴리는 연습 돈 · 총자산에 안 들어감</small>
+          모의 부서
         </h2>
         <Link to="/ants" className="link">
           조직도 →

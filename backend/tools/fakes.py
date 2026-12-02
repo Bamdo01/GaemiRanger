@@ -201,3 +201,97 @@ class FakeBroker:
         self.canceled.append(no)
         self.open = [o for o in self.open if o["no"] != no]
         return True
+
+
+class FakeUSBroker:
+    """가짜 미국 증권사 창구 (2026-12-03, 실계좌 미국 봇 시험용). broker_us.RealUSBroker 와 같은 모양, 단위는 달러.
+    주문은 바로 체결된 것으로 치고, 한도 검사는 하지 않는다 (그건 엔진 몫). 엔진에는 진짜 창구로 보인다 (kind='real')."""
+
+    kind = "real"
+    FEE = 0.0025
+
+    def __init__(self, cash: float = 300.0, ts=None):
+        import time
+
+        self.cash = float(cash)
+        self.pos: dict[str, dict] = {}  # 티커 → {qty, avg, name}
+        self.px: dict[str, dict] = {}  # 티커 → 시세 (set_price 로 넣는다)
+        self.calls: list[tuple] = []  # (종류, 티커, 수량, 가격)
+        self.open: list[dict] = []
+        self.canceled: list[str] = []
+        self.fail: dict[str, str] = {}
+        self.fail_status = 400
+        self.snap_error: Exception | None = None
+        self.quote_missing: set[str] = set()
+        self.instant = True
+        self.ts = ts or time.time
+        self.seq = 0
+
+    def set_price(self, sym: str, price: float, ask: float | None = None, bid: float | None = None, **kw) -> None:
+        self.px[sym] = {"code": sym, "name": kw.pop("name", sym), "price": price, "prev": kw.pop("prev", price), "open": kw.pop("open", price), "high": kw.pop("high", price), "low": kw.pop("low", price),
+                        "ask": ask if ask is not None else price, "bid": bid if bid is not None else price, "askQty": 1000, "bidQty": 1000, **kw}
+
+    def give(self, sym: str, qty: int, avg: float, name: str = "") -> None:
+        """내가 직접 가진 보유 (봇이 산 것이 아님)"""
+        self.pos[sym] = {"qty": qty, "avg": avg, "name": name or sym}
+
+    async def snapshot(self) -> dict:
+        if self.snap_error:
+            raise self.snap_error
+        pos = {}
+        for c, p in self.pos.items():
+            px = (self.px.get(c) or {}).get("price") or p["avg"]
+            pos[c] = {"code": c, "name": p["name"], "qty": p["qty"], "sellable": p["qty"], "avg": p["avg"], "price": px, "excd": "NAS"}
+        return {"cash": round(self.cash, 2), "cashTotal": round(self.cash, 2), "positions": pos, "at": self.ts()}
+
+    async def quote(self, sym: str) -> dict:
+        if sym in self.quote_missing or sym not in self.px:
+            raise RuntimeError("시세 없음")
+        return {**self.px[sym], "at": self.ts()}
+
+    def _no(self) -> str:
+        self.seq += 1
+        return f"U{self.seq}"
+
+    async def buy(self, sym: str, qty: int, price: float, name: str = "") -> dict:
+        self.calls.append(("buy", sym, qty, price))
+        if self.fail.get("buy"):
+            return {"ok": False, "msg": self.fail["buy"], "status": self.fail_status}
+        no = self._no()
+        if self.instant:
+            self.cash -= price * qty * (1 + self.FEE)
+            p = self.pos.get(sym)
+            if p:
+                n = p["qty"] + qty
+                p["avg"] = (p["avg"] * p["qty"] + price * qty) / n
+                p["qty"] = n
+            else:
+                self.pos[sym] = {"qty": qty, "avg": float(price), "name": name or sym}
+        else:
+            self.open.append({"no": no, "code": sym, "name": name or sym, "side": "buy", "left": qty, "price": price, "date": "", "time": ""})
+        return {"ok": True, "no": no, "msg": "접수", "status": 200}
+
+    async def sell(self, sym: str, qty: int, kind: str, price: float = 0, name: str = "") -> dict:
+        self.calls.append(("sell", sym, qty, price))
+        if self.fail.get("sell"):
+            return {"ok": False, "msg": self.fail["sell"], "status": self.fail_status}
+        p = self.pos.get(sym)
+        if not p or qty > p["qty"]:
+            return {"ok": False, "msg": "매도가능수량이 모자랍니다", "status": 400}
+        no = self._no()
+        if self.instant:
+            self.cash += price * qty * (1 - self.FEE)
+            p["qty"] -= qty
+            if p["qty"] <= 0:
+                self.pos.pop(sym)
+        else:
+            self.open.append({"no": no, "code": sym, "name": name or sym, "side": "sell", "left": qty, "price": price, "date": "", "time": ""})
+        return {"ok": True, "no": no, "msg": "접수", "status": 200}
+
+    async def open_orders(self) -> list[dict]:
+        return list(self.open)
+
+    async def cancel(self, no: str) -> bool:
+        self.canceled.append(no)
+        self.open = [o for o in self.open if o["no"] != no]
+        return True

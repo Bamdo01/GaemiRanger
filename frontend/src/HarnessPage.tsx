@@ -111,7 +111,6 @@ export function AccountPanels({ a, x, reload }: { a: Acct; x: View; reload: () =
           <li>{next('kr')}</li>
           <li>{next('us')}</li>
         </ul>
-        <p className="sub">지금 회의를 여는 단추는 [회의] 탭 아래에 있습니다. 손절은 꺼 놔도 계속 지킵니다.</p>
         {a.halted && <p className="o-warn">정지됨: {a.halted}. 다시 켜면 지금 값을 새 기준으로 삼습니다.</p>}
         {!x.ai && <p className="o-warn">AI 가 연결돼 있지 않아 회의를 못 합니다 (손절만 동작).</p>}
         {x.lastError && <p className="sub">마지막 오류: {x.lastError}</p>}
@@ -122,7 +121,7 @@ export function AccountPanels({ a, x, reload }: { a: Acct; x: View; reload: () =
       <section className="card" aria-labelledby={`h-pos-${a.id}`}>
         <div className="card-head">
           <h2 id={`h-pos-${a.id}`}>보유 {val.rows.length}</h2>
-          <span className="sub">환율 {fmt2(val.fx)}원 · 미국 종목은 원화로 환산</span>
+          <span className="sub">환율 {fmt2(val.fx)}원</span>
         </div>
         {val.rows.length === 0 ? (
           <p className="sub">아직 산 종목이 없습니다. 전부 현금입니다.</p>
@@ -172,7 +171,6 @@ export function AccountPanels({ a, x, reload }: { a: Acct; x: View; reload: () =
       <section className="card" aria-labelledby={`h-tr-${a.id}`}>
         <div className="card-head">
           <h2 id={`h-tr-${a.id}`}>매매 내역</h2>
-          <span className="sub">가상 체결 · 수수료·세금 반영</span>
         </div>
         {a.trades.length === 0 ? (
           <p className="sub">아직 매매가 없습니다.</p>

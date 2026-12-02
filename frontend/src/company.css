@@ -82,14 +82,6 @@
 .co-bot > summary::after { content: '▾'; color: var(--sec); transition: transform 0.15s; }
 .co-bot[open] > summary::after { transform: rotate(180deg); }
 .co-bot:not([open]) { display: block; }
-.co-bench { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
-.co-ant { display: flex; align-items: center; gap: 8px; min-height: 54px; padding: 7px 10px; border-radius: 14px; background: var(--panel); border: 1px solid var(--line); color: inherit; text-decoration: none; }
-.co-ant:hover { border-color: var(--sec); }
-.co-ant span { display: flex; flex-direction: column; min-width: 0; }
-.co-ant b { font-size: 13.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.co-ant small { font-size: 11.5px; color: var(--sec); }
-.co-rest { margin: 0; }
-.co-all { align-self: flex-start; }
 .co-new { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
 .co-new-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 @media (min-width: 1000px) {
@@ -106,7 +98,13 @@
 .co-pencil { min-height: 34px; padding: 6px 10px; border: 0; background: none; color: var(--accent); font-size: 12px; font-weight: 700; cursor: pointer; }
 .co-rename { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .co-rename .in { flex: 1 1 140px; }
-.co-tabs { position: sticky; top: 0; z-index: 6; width: 100%; box-shadow: 0 0 0 6px var(--bg); }
+.co-room { overflow: hidden; padding-bottom: 0; gap: 10px; }
+.co-room-top { flex: 0 0 auto; display: flex; flex-direction: column; gap: 10px; }
+.co-room-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; margin: 0 -16px; padding: 2px 16px 28px; display: flex; flex-direction: column; gap: 12px; }
+.co-room-chat .co-meet { flex: 1 0 auto; }
+.co-room-chat .co-room-body { padding-bottom: 0; }
+.co-room-chat .co-meet-bar { margin-bottom: 0; }
+.co-tabs { width: 100%; }
 .co-tabs button { flex: 1 1 0; }
 
 .co-meet { display: flex; flex-direction: column; gap: 12px; }
@@ -144,8 +142,16 @@
 .co-orders li em { flex: 1 1 100%; font-style: normal; font-size: 12.5px; }
 .co-orders li.ok em { color: var(--up); }
 .co-orders li.no em { color: var(--sec); }
-.co-meet-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: 8px -16px -28px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); }
+.co-meet-bar { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin: auto -16px -28px; padding: 10px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(10px); }
 .co-meet-bar .sub { flex: 1 1 100%; }
+.co-meet-closed { font-weight: 600; opacity: 0.7; }
+/* 자산 상세 창: 이름 줄과 값 줄 */
+.sheet-dl { display: flex; flex-direction: column; margin: 0 0 12px; }
+.sheet-dl > div { display: flex; justify-content: space-between; gap: 14px; padding: 11px 2px; border-top: 1px solid var(--line); font-size: 14px; }
+.sheet-dl > div:first-child { border-top: 0; }
+.sheet-dl dt { color: var(--sec); }
+.sheet-dl dd { margin: 0; font-weight: 700; text-align: right; }
+.sheet-add { width: 100%; justify-content: center; height: 44px; }
 .co-meet-bar .btn { flex: 1 1 0; justify-content: center; height: 42px; }
 
 .co-verify, .co-members, .co-account { display: flex; flex-direction: column; gap: 12px; }
@@ -206,8 +212,8 @@ a.rb-chip:hover { border-color: var(--sec); }
 .rb-dot.ok { background: var(--up); }
 .rb-dot.warn { background: var(--accent); }
 .rb-dot.bad { background: var(--dn); }
-.rb-nav { position: sticky; top: 0; z-index: 4; display: flex; gap: 6px; padding: 6px 0; overflow-x: auto; background: var(--bg); scrollbar-width: none; }
-.rb-nav::-webkit-scrollbar { display: none; }
+.rb-nav { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 0; }
+@media (max-width: 760px) { .rb-nav { display: none; } }
 .rb-nav button { flex: 0 0 auto; height: 38px; padding: 0 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--panel); color: var(--sec); font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; }
 .rb-nav button:hover { color: var(--ink); border-color: var(--sec); }
 .rb-legend { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 16px; }
@@ -232,6 +238,21 @@ a.rb-chip:hover { border-color: var(--sec); }
 .rb-row.long .rb-note { grid-row: 3; }
 .rb-at { text-align: center; margin: 4px 0 0; }
 @media (min-width: 1000px) { .rb-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+
+/* ---------- Claude 한도 ---------- */
+.lim .card-head { margin-bottom: 6px; }
+.lim-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+.lim-top { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
+.lim-top b { font-size: 14px; }
+.lim-pct { font-size: 20px; font-weight: 800; letter-spacing: -0.02em; }
+.lim-pct.l1 { color: var(--accent); }
+.lim-pct.l2, .lim-pct.l3 { color: var(--dn); }
+.lim-bar { height: 8px; border-radius: 99px; background: var(--seg); overflow: hidden; }
+.lim-bar i { display: block; height: 100%; border-radius: 99px; background: var(--sec); }
+.lim-bar.l1 i { background: var(--accent); }
+.lim-bar.l2 i, .lim-bar.l3 i { background: var(--dn); }
+.lim-sub { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-top: 6px; font-size: 12px; }
+.warn-text { color: var(--accent); font-weight: 700; }
 
 /* ---------- 텔레그램 알림 ---------- */
 .nt { display: flex; flex-direction: column; gap: 10px; }
@@ -264,10 +285,25 @@ a.rb-chip:hover { border-color: var(--sec); }
 .nt-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nt-log li small { grid-column: 3; color: var(--sec); }
 
+/* ---------- 표 → 카드 (폰, 2026-12-03 사용자: 가로 스크롤 없애기). 칸 이름은 cardTables.ts 가 data-label 로 달아 준다 ---------- */
+@media (max-width: 760px) {
+  .tbl-wrap { overflow: visible; }
+  .tbl, .tbl tbody { display: block; width: 100%; }
+  .tbl thead { display: none; }
+  .tbl tbody { display: flex; flex-direction: column; gap: 8px; }
+  .tbl tr { display: flex; flex-direction: column; gap: 1px; padding: 10px 14px; border-radius: 14px; background: var(--seg); }
+  .tbl td { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; min-width: 0; padding: 3px 0 !important; border: 0 !important; text-align: right !important; white-space: normal !important; overflow-wrap: anywhere; }
+  .tbl td::before { content: attr(data-label); flex: 0 0 auto; color: var(--sec); font-size: 12.5px; font-weight: 600; text-align: left; }
+  .tbl td[data-label=""]::before, .tbl td:not([data-label])::before { display: none; }
+  .tbl td[data-label=""] { justify-content: flex-end; }
+}
+
 /* ---------- 휴대폰: 누르는 자리를 키운다 (2026-12-03 UX) ---------- */
 @media (max-width: 760px) {
   .co-page { padding: 10px 12px 24px; }
-  .co-meet-bar { margin: 8px -12px -24px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); }
+  .co-room { padding-bottom: 0; }
+  .co-room-body { margin: 0 -12px; padding: 2px 12px 24px; }
+  .co-meet-bar { margin: auto -12px -24px; padding: 10px 12px calc(12px + env(safe-area-inset-bottom)); }
   .btn { height: 40px; }
   .btn.sm { height: 36px; padding: 0 12px; }
   .seg button { height: 36px; }

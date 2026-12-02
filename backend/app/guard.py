@@ -308,7 +308,8 @@ async def _persuade(key: str, n: int, ev: list[str], rk: list[str], mid: int) ->
         f"[질문] {q['ask']}\n[선택지] " + ", ".join(l for _, l in q["options"]) + "\n[근거]\n" + "\n".join(ev) + ("\n[지금 걸리는 위험]\n" + "\n".join(rk) if rk else "")
     )
     try:
-        text = await ai.ask_once(prompt, "")
+        with ai.tag("지킴이"):
+            text = await ai.ask_once(prompt, "")
     except Exception:  # noqa: BLE001
         return
     if text.strip() and load()["answers"].get(key) is None:
@@ -511,7 +512,8 @@ async def _ai_tail(mid: int, body: str, instruction: str) -> None:
     if not ai.configured():
         return
     try:
-        text = await ai.ask_once(instruction + "\n\n" + body, await _ctx())
+        with ai.tag("지킴이"):
+            text = await ai.ask_once(instruction + "\n\n" + body, await _ctx())
     except Exception:  # noqa: BLE001
         return
     if text.strip():
@@ -545,7 +547,8 @@ async def chat(text: str) -> None:
             f"[지킴이 기준] {crit}\n" + (f"[지금까지 대화]\n{past}\n" if past else "") + f"[질문] {text}"
         )
         try:
-            ans = (await ai.ask_once(prompt, await _ctx())).strip() or "(답이 비었습니다)"
+            with ai.tag("지킴이"):
+                ans = (await ai.ask_once(prompt, await _ctx())).strip() or "(답이 비었습니다)"
         except HTTPException as e:
             ans = str(e.detail)
         _hist.append({"role": "assistant", "content": ans[:1500]})

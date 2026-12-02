@@ -124,7 +124,6 @@ export function GuardSettings() {
           텔레그램으로 지금 묻기
         </button>
       )}
-      <p className="sub">텔레그램 봇에게 /점검, /종목 삼성전자, /기준 을 보내거나 그냥 말을 걸 수 있습니다. 주문은 하지 않습니다.</p>
     </section>
   );
 }

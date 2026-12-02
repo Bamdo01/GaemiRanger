@@ -40,12 +40,13 @@ async def _no_net_async(*a, **k):
 httpx.HTTPTransport.handle_request = _no_net
 httpx.AsyncHTTPTransport.handle_async_request = _no_net_async
 
-from app import activity, ai, alerts, autotrade, guard, harness, ledger, notify, orders, rules, settings  # noqa: E402
+from app import activity, ai, alerts, autotrade, autotrade_us, guard, harness, ledger, market, notify, orders, prices, rules, settings, views  # noqa: E402
 
 # 모듈마다 데이터 파일 이름. 시험마다 tmp_path 로 옮긴다
 FILES = [
     (activity, "FILE"), (alerts, "FILE"), (alerts, "SETTINGS"), (alerts, "SEEN"), (guard, "FILE"),
-    (autotrade, "FILE"), (harness, "FILE"), (ledger, "FILE"), (notify, "FILE"), (notify, "LOG"), (orders, "LOG"), (rules, "FILE"), (rules, "EVENTS"), (settings, "FILE"),
+    (autotrade, "FILE"), (autotrade_us, "FILE"), (harness, "FILE"), (ledger, "FILE"), (notify, "FILE"), (notify, "LOG"), (orders, "LOG"), (rules, "FILE"), (rules, "EVENTS"), (settings, "FILE"),
+    (ai, "LIMITS_FILE"), (ai, "STATS_FILE"), (views, "CACHE"),
 ]
 
 
@@ -61,13 +62,27 @@ def isolated(tmp_path, monkeypatch):
     harness.data.clear()
     autotrade.data.clear()
     autotrade._deciding["on"] = False
+    autotrade_us.data.clear()
+    autotrade_us._deciding["on"] = False
     notify.recent.clear()
     notify._loaded["log"] = False
+    ai._lim.update(loaded=False, windows={}, alerted={}, at=0.0)
+    ai._stats.update(loaded=False, hours={})
+    ai.on_limit = None
+    views._cache_state.update(loaded=False, saved=0.0)
+    views._seen.clear()
+    views._inflight.clear()
     monkeypatch.setattr(ai, "ask_system", _ai_forbidden)
     monkeypatch.setattr(ai, "ask_once", _ai_forbidden, raising=False)
+    # 시세·잔고 같은 모듈 안 값은 시험 하나가 바꿔도 다음 시험에 새지 않게 되돌린다 (시험 서버용 가짜 값 채우기가 다른 시험을 흔들던 것)
+    saved = [(d, dict(d)) for d in (market.balance, market.quotes, market.indices, prices.fx, prices.overseas, prices._excd)]
     yield tmp_path
+    for d, snap in saved:
+        d.clear()
+        d.update(snap)
     harness.data.clear()
     autotrade.data.clear()
+    autotrade_us.data.clear()
 
 
 @pytest.fixture
