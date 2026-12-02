@@ -58,15 +58,17 @@ class Sent(list):
     def __init__(self):
         super().__init__()
         self.buttons: list = []
+        self.cats: list = []  # 알림 종류 (텔레그램 알림 설정이 이것으로 거른다)
 
 
 @pytest.fixture
 def sent(monkeypatch):
     out = Sent()
 
-    async def fake(text, buttons=None, silent=False):
+    async def fake(text, buttons=None, silent=False, cat="bot_order"):
         out.append(text)
         out.buttons.append((text, buttons, silent))
+        out.cats.append(cat)
 
     monkeypatch.setattr(autotrade, "notify", fake)
     return out
@@ -487,7 +489,7 @@ def test_watch_mode_trades_on_a_paper_ledger_and_never_touches_the_real_order_pa
 # ---------- 켜기 · 끄기 · 정지 ----------
 def _ready(bot, monkeypatch):
     harness.load()
-    autotrade.set_team("paper1")
+    autotrade.set_team("paper1", PASSWORD)
     monkeypatch.setattr(telegram, "configured", lambda: True)
 
     async def snap(self):
@@ -616,7 +618,7 @@ def test_telegram_commands_and_the_stop_button(bot, monkeypatch):
 # ---------- 개미에게 묻기 ----------
 def _team(bot):
     harness.load()
-    autotrade.set_team("paper1")
+    autotrade.set_team("paper1", PASSWORD)  # 자동 중에 팀을 바꾸려면 비밀번호
 
 
 def fake_ai(reply, seen=None):
@@ -983,3 +985,19 @@ def test_a_pending_limit_sell_is_not_duplicated_but_a_stop_replaces_it(bot):
     tick(bot)
     assert bot.b.canceled == ["F2"], "걸려 있던 지정가 매도를 먼저 거두고"
     assert bot.b.calls[-1] == ("sell", "069500", 2, 72000, "market"), "시장가로 판다"
+
+
+def test_changing_the_team_while_live_needs_the_password(bot):
+    harness.load()
+    bot.st["mode"] = "off"
+    autotrade.set_team("paper1")  # 꺼짐·지켜보기에서는 비밀번호 없이
+    bot.st["mode"] = "watch"
+    autotrade.set_team("paper1")
+    assert bot.st["teamAt"] and bot.st["teamFrom"] == "paper1"
+    bot.st["mode"] = "live"
+    with pytest.raises(HTTPException) as e:
+        autotrade.set_team("paper1")
+    assert e.value.status_code == 403
+    with pytest.raises(HTTPException):
+        autotrade.set_team("paper1", "틀린 비밀번호")
+    assert autotrade.set_team("paper1", PASSWORD)

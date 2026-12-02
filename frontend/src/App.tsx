@@ -9,6 +9,7 @@ import RulesPage from './RulesPage';
 import LogPage from './LogPage';
 import { AntsRoute } from './AntsPage';
 import SettingsPage from './SettingsPage';
+import TeamRoom from './TeamRoom';
 import StockPage, { StockHome } from './StockPage';
 import { useIsMobile, usePalette } from './hooks';
 import Icon from './Icon';
@@ -35,6 +36,7 @@ export default function App() {
   if (!checked) return null;
   // 서버가 있는데 로그인 안 했으면 로그인 화면만 (계좌 정보 보호)
   if (status.server && !status.loggedIn) return <Login />;
+  const bot = status.kis?.bot;
   const note = !status.server ? '예시 데이터 (서버 없음)' : !status.kis?.configured ? '예시 데이터 (한투 키 미설정)' : null;
   return (
     <div className="app">
@@ -51,6 +53,12 @@ export default function App() {
           ))}
         </nav>
         <span className="grow" />
+        {bot && bot.mode !== 'off' && (
+          <Link to="/ants?bot=1" className={`badge bot ${bot.halted ? 'halt' : bot.mode}`} aria-label={`실계좌 봇 ${bot.mode === 'live' ? '자동' : '지켜보기'}${bot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
+            봇 {bot.mode === 'live' ? '자동' : '지켜보기'}
+            {bot.halted ? ' · 정지' : ''}
+          </Link>
+        )}
         <span className={`badge ${live ? 'live' : ''}${live && mode.real ? ' real' : ''}`} title={status.kis?.lastError ?? undefined}>
           {live ? `${mode.name} · 한투 연결` : '예시 데이터'}
         </span>
@@ -76,6 +84,14 @@ export default function App() {
           </Link>
         </p>
       )}
+      {bot?.halted && bot.mode !== 'off' && (
+        <p className={bot.kind === 'day' ? 'pending-banner' : 'emergency-banner'} role="alert">
+          {bot.kind === 'day' ? '실계좌 봇이 오늘은 쉽니다' : '실계좌 봇이 멈췄습니다'}: {bot.why}{' '}
+          <Link to="/ants?bot=1" className="btn sm">
+            열어 보기
+          </Link>
+        </p>
+      )}
       <PendingBanner />
       <main className="main">
         <Routes>
@@ -89,6 +105,7 @@ export default function App() {
           <Route path="/rules" element={<RulesPage />} />
           <Route path="/log" element={<LogPage />} />
           <Route path="/ants" element={<AntsRoute />} />
+          <Route path="/ants/team/:tid" element={<TeamRoom />} />
           <Route path="/ants/:id" element={<AntsRoute />} />
           <Route path="/harness" element={<HarnessRedirect />} />
           <Route path="/settings" element={<SettingsPage />} />
@@ -149,14 +166,14 @@ const MORE: [string, string][] = [
 ];
 
 
-/** 옛 주소 /harness 는 개미 화면으로 (?m=개미 → 그 개미 방, ?v=ants → 개미 목록, 그 밖 → 계좌 탭) */
+/** 옛 주소 /harness 는 개미 화면으로 (?m=개미 → 그 개미 방, ?v=ants → 사원 목록, ?a=계좌 → 그 팀 방, 그 밖 → 조직도) */
 function HarnessRedirect() {
   const p = new URLSearchParams(useLocation().search);
   const m = p.get('m');
   if (m) return <Navigate to={`/ants/${encodeURIComponent(m)}`} replace />;
-  if (p.get('v') === 'ants') return <Navigate to="/ants" replace />;
+  if (p.get('v') === 'ants') return <Navigate to="/ants?tab=people" replace />;
   const a = p.get('a');
-  return <Navigate to={`/ants?tab=accounts${a ? `&a=${encodeURIComponent(a)}` : ''}`} replace />;
+  return <Navigate to={a ? `/ants/team/${encodeURIComponent(a)}?tab=account` : '/ants'} replace />;
 }
 
 function MenuSoon() {
@@ -177,11 +194,11 @@ function MenuSoon() {
 function PendingBanner() {
   const { rulesPending } = useStream();
   const loc = useLocation();
-  if (!rulesPending || loc.pathname === '/rules') return null;
+  if (!rulesPending || (loc.pathname === '/rules' && new URLSearchParams(loc.search).get('tab') === 'mine')) return null;
   return (
     <p className="pending-banner" role="alert">
       규칙이 발동해 확인을 기다리는 주문이 {rulesPending}건 있습니다. 5분 안에 확인하지 않으면 취소됩니다.{' '}
-      <Link to="/rules" className="btn sm pri">
+      <Link to="/rules?tab=mine" className="btn sm pri">
         확인하러 가기
       </Link>
     </p>

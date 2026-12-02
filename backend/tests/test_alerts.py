@@ -10,7 +10,7 @@ from types import SimpleNamespace
 import pytest
 from fastapi import HTTPException
 
-from app import alerts, config, market, telegram
+from app import alerts, config, market, notify, telegram
 
 KST = market.KST
 
@@ -27,6 +27,7 @@ def env(monkeypatch):
         return 1
 
     monkeypatch.setattr(alerts, "_now", lambda: now[0])
+    monkeypatch.setattr(notify, "_now", lambda: now[0])  # 밤 무음은 notify 가 시계를 본다
     monkeypatch.setattr(alerts, "time", SimpleNamespace(time=lambda: clock[0]))
     monkeypatch.setattr(market, "market_open", lambda now=None: True)
     monkeypatch.setattr(market, "us_session", lambda now=None: {"code": "regular", "label": "정규장"})
@@ -34,6 +35,8 @@ def env(monkeypatch):
     monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", "x")
     monkeypatch.setattr(config, "TELEGRAM_CHAT_ID", "1")
     monkeypatch.setattr(alerts, "_take_ai", lambda: False)  # AI 요약은 따로 (여기서는 부르지 않는다)
+    # 알림 쪽 시험은 모든 종류를 텔레그램으로 보내게 켠다 (기본은 중요한 것만이라 notify 시험이 따로 본다)
+    notify.save({"cats": {c["key"]: True for c in notify.CATS}})
     alerts.recent.clear()
     alerts._hist.clear()
     alerts._cool.clear()
@@ -217,14 +220,14 @@ def test_night_alerts_are_silent_but_still_sent(env):
 
 
 def test_night_quiet_can_be_turned_off(env):
-    alerts.save_settings(alerts.SettingsIn(**{**alerts.DEFAULTS, "quietNight": False}))
+    notify.save({"quietNight": False})  # 밤 무음은 텔레그램 알림 설정(notify.py) 한 곳에서
     env.now[0] = datetime(2026, 11, 23, 23, 30, tzinfo=KST)
     emit(alerts._new("news", "밤 뉴스"))
     assert env.sent[0][1] is False
 
 
 def test_telegram_off_keeps_the_record_only(env):
-    alerts.save_settings(alerts.SettingsIn(**{**alerts.DEFAULTS, "telegram": False}))
+    notify.save({"on": False}, password="test-password-1234")
     emit(alerts._new("move", "기록만"))
     assert env.sent == [] and [e["title"] for e in alerts.recent] == ["기록만"]
 

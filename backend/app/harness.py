@@ -23,7 +23,7 @@ import re
 import time
 from datetime import datetime, timedelta
 
-from . import ai, config, holidays, market, members, prices, settings, telegram, views
+from . import ai, config, holidays, market, members, notify as pol, prices, settings, telegram, views
 from .kis import KISError
 
 FILE = config.DATA / "harness.json"
@@ -367,7 +367,7 @@ async def check_stops(a: dict) -> list[str]:
             out.append(r)
             if r.startswith("체결") and telegram.configured():
                 try:
-                    await telegram.send(f"[가상 하네스] 손절 {r[4:]}")
+                    await pol.send("paper", f"[가상 하네스] 손절 {r[4:]}")
                 except Exception:  # noqa: BLE001
                     pass
     return out
@@ -690,6 +690,11 @@ async def _snapshot(a: dict) -> None:
         eq[-1]["value"] = round(val["total"])
     else:
         eq.append({"day": day, "value": round(val["total"])})
+    # 시장 평균과 비교하려고 그날 지수도 같이 기록 (2026-12-03부터. 없는 날은 비교에서 빠진다)
+    for key in ("kospi", "sp500"):
+        v = (market.indices.get(key) or {}).get("value")
+        if v:
+            eq[-1][key] = round(float(v), 2)
     a["equity"] = eq[-400:]
 
 
@@ -752,7 +757,7 @@ async def run_forever() -> None:
                                 a["reported"][tag] = key
                                 _save()
                                 if telegram.configured():
-                                    await telegram.send(await report(a, title), silent=True)
+                                    await pol.tell("paper", await report(a, title), silent=True)
                                 # 마감 보고 뒤 복기: 채점하고 팀원마다 교훈을 고쳐 쓴다
                                 await evolve.review(a, tag)
                     _save()
@@ -772,7 +777,7 @@ async def _check_halt(a: dict) -> None:
         _save()
         if telegram.configured():
             try:
-                await telegram.send(f"[가상 하네스] {a['name']} 정지: {a['halted']}")
+                await pol.send("paper", f"[가상 하네스] {a['name']} 정지: {a['halted']}")
             except Exception:  # noqa: BLE001
                 pass
 

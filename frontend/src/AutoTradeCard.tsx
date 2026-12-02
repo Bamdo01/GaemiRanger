@@ -306,15 +306,20 @@ export default function AutoTradeCard() {
 
       <h3 className="at-h">결정 팀</h3>
       <div className="at-team">
-        <select className="dd" aria-label="결정 팀 고르기" value={a.teamFrom} onChange={(e) => e.target.value && run(() => put('/api/autotrade/team', { source: e.target.value }), '팀을 바꿨습니다')}>
-          <option value="">팀을 고르세요</option>
-          {a.teams.map((t) => (
-            <option key={t.id} value={t.id}>
-              {t.name} ({t.n}마리)
-            </option>
-          ))}
-        </select>
-        <small className="sub">{a.team.length ? a.team.map((m) => m.name).join(' · ') : '가상 계좌의 팀을 그대로 가져옵니다. 한도는 개미가 못 바꿉니다.'}</small>
+        {a.mode === 'live' ? (
+          <b>{a.teams.find((t) => t.id === a.teamFrom)?.name ?? '(팀 없음)'}</b>
+        ) : (
+          <select className="dd" aria-label="결정 팀 고르기" value={a.teamFrom} onChange={(e) => e.target.value && run(() => put('/api/autotrade/team', { source: e.target.value }), '팀을 바꿨습니다')}>
+            <option value="">팀을 고르세요</option>
+            {a.teams.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name} ({t.n}마리)
+              </option>
+            ))}
+          </select>
+        )}
+        <small className="sub">{a.team.length ? a.team.map((m) => m.name).join(' · ') : '모의 팀의 [검증] 탭에서 [실전 부서로 보내기]로 정합니다. 한도는 개미가 못 바꿉니다.'}</small>
+        {a.mode === 'live' && <small className="sub">자동으로 도는 중에는 팀을 모의 팀의 [검증] 탭에서 비밀번호로만 바꿉니다.</small>}
       </div>
 
       <h3 className="at-h">

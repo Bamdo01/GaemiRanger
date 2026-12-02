@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import activity, ai, alerts, ants, auth, autotrade, evolve, guard, config, harness, ledger, market, orders, prices, realtime, routines, rules, settings, telegram, views
+from . import activity, ai, alerts, ants, auth, autotrade, company, evolve, guard, config, harness, ledger, market, notify, orders, prices, realtime, routines, rules, settings, telegram, views
 from .kis import URGENT, KISError, kis
 from .universe import UNIVERSE
 
@@ -34,6 +34,7 @@ async def lifespan(_: FastAPI):
         asyncio.create_task(harness.run_forever()),
         asyncio.create_task(routines.run_forever()),
         asyncio.create_task(autotrade.run_forever()),
+        asyncio.create_task(company.run_forever()),
     ]
     yield
     for t in tasks:
@@ -127,6 +128,7 @@ def status(req: Request):
             "realtime": {k: realtime.state[k] for k in ("kis", "upbit", "slots", "overflow", "lastTick")},
             "limits": {k: settings.get(k) for k in ("orderLimit", "allowMarket", "emergency")},
             "ai": ai.configured(),
+            "bot": autotrade.brief(),
         }
         if auth.logged_in(req)
         else None,
@@ -883,6 +885,66 @@ async def post_alert_test():
     return await alerts.test()
 
 
+# ---------- 텔레그램 알림 정책 ----------
+class NotifyIn(BaseModel):
+    on: bool | None = None
+    quietNight: bool | None = None
+    moveTgPct: float | None = None
+    dayTgPct: float | None = None
+    cats: dict[str, bool] | None = None
+    password: str = ""
+
+
+@app.get("/api/notify", dependencies=api)
+def get_notify():
+    return notify.view()
+
+
+@app.put("/api/notify", dependencies=api)
+def put_notify(b: NotifyIn):
+    notify.save(b.model_dump(exclude_none=True, exclude={"password"}), b.password)
+    return notify.view()
+
+
+# ---------- 회사: 조직도·팀 검증·회의록·규칙 모음 ----------
+class TeamName(BaseModel):
+    name: str
+
+
+class TeamPromote(BaseModel):
+    password: str = ""
+
+
+@app.get("/api/company", dependencies=api)
+async def get_company():
+    return await company.overview()
+
+
+@app.get("/api/teams/{tid}/verify", dependencies=api)
+def get_team_verify(tid: str):
+    return company.verify(tid)
+
+
+@app.get("/api/teams/{tid}/meetings", dependencies=api)
+def get_team_meetings(tid: str, before: str = "", limit: int = 10):
+    return company.meetings(tid, before, limit)
+
+
+@app.put("/api/teams/{tid}/name", dependencies=api)
+def put_team_name(tid: str, b: TeamName):
+    return {"name": company.rename(tid, b.name)}
+
+
+@app.post("/api/teams/{tid}/promote", dependencies=api)
+def post_team_promote(tid: str, b: TeamPromote):
+    return company.promote(tid, b.password)
+
+
+@app.get("/api/rulebook", dependencies=api)
+def get_rulebook():
+    return company.rulebook()
+
+
 # ---------- 규칙 ----------
 class StateIn(BaseModel):
     state: str
@@ -948,6 +1010,7 @@ class AutoResumeIn(BaseModel):
 
 class AutoTeamIn(BaseModel):
     source: str
+    password: str = ""
 
 
 @app.get("/api/autotrade", dependencies=api)
@@ -972,7 +1035,7 @@ def put_autotrade_limits(b: AutoLimitsIn):
 
 @app.put("/api/autotrade/team", dependencies=api)
 def put_autotrade_team(b: AutoTeamIn):
-    return {"team": autotrade.set_team(b.source)}
+    return {"team": autotrade.set_team(b.source, b.password)}
 
 
 @app.post("/api/autotrade/halt", dependencies=api)
@@ -1025,12 +1088,31 @@ def api_404(rest: str):
 
 # ---------- 화면 ----------
 DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
-if DIST.exists():
-    app.mount("/assets", StaticFiles(directory=DIST / "assets"), name="assets")
+# 2026-12-03: 화면 파일에 캐시 지침이 없어 폰이 옛 index.html 을 어림으로 오래 쓰던 문제.
+# index.html 과 루트의 작은 파일은 늘 서버에 확인하고(바뀐 게 없으면 304), /assets 는 파일 이름에 해시가 있어 바뀌지 않으니 오래 보관한다
+NO_CACHE = "no-cache"
+IMMUTABLE = "public, max-age=31536000, immutable"
 
-    @app.get("/{rest:path}", include_in_schema=False)
+
+class HashedAssets(StaticFiles):
+    async def get_response(self, path, scope):
+        res = await super().get_response(path, scope)
+        if res.status_code == 200:
+            res.headers["Cache-Control"] = IMMUTABLE
+        return res
+
+
+def mount_static(target: FastAPI, dist: Path) -> None:
+    """화면 파일(frontend/dist)을 내보낸다. 시험이 임시 폴더로 부를 수 있게 함수로 뺐다"""
+    target.mount("/assets", HashedAssets(directory=dist / "assets"), name="assets")
+
+    @target.get("/{rest:path}", include_in_schema=False)
     def spa(rest: str):
-        f = (DIST / rest).resolve()
-        if rest and f.is_file() and DIST in f.parents:
-            return FileResponse(f)
-        return FileResponse(DIST / "index.html")
+        f = (dist / rest).resolve()
+        if rest and f.is_file() and dist.resolve() in f.parents:
+            return FileResponse(f, headers={"Cache-Control": NO_CACHE})
+        return FileResponse(dist / "index.html", headers={"Cache-Control": NO_CACHE})
+
+
+if DIST.exists():
+    mount_static(app, DIST)

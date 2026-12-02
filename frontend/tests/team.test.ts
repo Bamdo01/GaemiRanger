@@ -1,7 +1,7 @@
 // 팀 구성 규칙 시험. 실행: node --test tests/   (python check.py 가 같이 돌린다)
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { diffTeam, slotsOf, teamError, type TeamAnt } from '../src/teamRules.ts';
+import { diffTeam, slotsOf, suggestTeam, teamError, type TeamAnt } from '../src/teamRules.ts';
 
 const ANTS: TeamAnt[] = [
   { id: 'a1', name: '결정 개미', role: 'manager', status: 'active' },
@@ -45,4 +45,21 @@ test('바뀐 것: 같은 역할은 화살표로, 나머지는 넣기·빼기로'
   assert.deepEqual(diffTeam(['a1', 'a3', 'a7'], ['a1', 'a3'], by), ['− 그레이엄 개미 빼기']);
   assert.deepEqual(diffTeam(['a1', 'a3'], ['a1', 'a3'], by), []);
   assert.deepEqual(diffTeam(['a1', 'a3'], ['a2', 'a6'], by), ['결정 개미 → 다른 결정 개미', '달리오 개미 → 추세 개미'.replace('달리오 개미 → 추세 개미', '− 달리오 개미 빼기'), '＋ 추세 개미 넣기']);
+});
+
+test('추천 구성: 결정자 1 · 전략가 1 · 리스크 1 · 분석가 2, 맞힌 비율이 높은 개미부터, 쉬는 개미는 뺀다', () => {
+  const ants = [
+    ...ANTS,
+    { id: 'b1', name: '가 분석', role: 'analyst', status: 'active', stats: { n: 20, hit: 70 } },
+    { id: 'b2', name: '나 분석', role: 'analyst', status: 'active', stats: { n: 20, hit: 40 } },
+    { id: 'b3', name: '다 결정', role: 'manager', status: 'active', stats: { n: 9, hit: 60 } },
+    { id: 'b4', name: '채점 전 분석', role: 'analyst', status: 'active', stats: { n: 2, hit: 100 } },
+  ];
+  const byId = (id: string) => ants.find((a) => a.id === id);
+  const s = suggestTeam(ants);
+  assert.deepEqual(s, ['b3', 'a3', 'a7', 'b1', 'b2'], '결정자는 채점된 쪽, 분석가는 맞힌 비율 순 (채점 5번 미만은 뒤)');
+  assert.equal(teamError(s, byId), null, '추천은 저장할 수 있는 팀이다');
+  assert.ok(!s.includes('a8'), '쉬는 개미는 뺀다');
+  assert.deepEqual(suggestTeam([]), []);
+  assert.match(teamError(suggestTeam(ants.filter((a) => a.role !== 'manager')), byId) ?? '', /결정자/, '결정자가 없으면 추천이 못 채우고 화면이 이유를 보여 준다');
 });

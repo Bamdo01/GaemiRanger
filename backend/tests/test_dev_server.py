@@ -93,3 +93,24 @@ def test_fake_market_fills_quotes_and_balance(monkeypatch):
     assert len(market.quotes) == len(UNIVERSE)
     assert len(market.balance["holdings"]) == 3 and time.time() - market.balance["at"] < 5
     assert all(q["price"] > 0 and q["prev"] > 0 for q in market.quotes.values())
+
+
+def test_company_seed_fills_the_org_chart_verification_and_meetings(monkeypatch):
+    """조직도·검증·회의 화면용 예시: 팀 3개(검증 통과 1·거의 통과 1·막 시작 1), 대기 사원, 휴직 사원, 텔레그램 기록"""
+    from app import company, notify
+
+    dev_server.apply_safety(monkeypatch.setattr)
+    dev_server.apply_fakes(False, monkeypatch.setattr)
+    dev_server.seed()
+    dev_server.seed_autotrade()
+    dev_server.seed_company()
+    o = run(company.overview())
+    by = {t["name"]: t for t in o["teams"]}
+    assert len(o["teams"]) == 3 and o["live"] and o["live"]["teamName"] == "가상 팀 (균형 5인)"
+    assert by["추세 2인"]["check"]["ready"] and by["추세 2인"]["stage"] == "paper"
+    assert by["가상 팀 (균형 5인)"]["stage"] == "live" and by["가상 팀 (균형 5인)"]["check"]["passed"] >= 5
+    assert not by["가상 하네스 (AI)"]["check"]["ready"]
+    assert len(o["bench"]) == 1 and len(o["resting"]) == 1
+    assert any(m["talk"] for m in company.meetings("live")["items"]), "실전 부서 회의에 팀 대화가 있다"
+    v = notify.view()
+    assert v["todaySent"] >= 1 and v["todayHeld"] >= 1

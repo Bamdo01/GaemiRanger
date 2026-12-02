@@ -1,0 +1,459 @@
+"""회사 (2026-12-03 사용자: 사원은 개미, 개미를 모아 팀을 만들고, 팀은 가상 돈으로 검증하다가 쓸만하면 실전에).
+
+- 사원 = 개미(ants.py), 팀 = 개미 모임 + 가상 계좌(harness.py 의 계좌), 부서 = 팀이 있는 단계: 모의 부서(가상 돈) / 실전 부서(진짜 돈, 실계좌 봇)
+- 이 파일은 읽어서 모아 보여 주는 일을 한다: 조직도, 팀 검증 성적과 점검표, 회의록(개미들의 대화), 규칙 모음.
+- 주문 코드를 모른다 (broker·orders 를 부르지 않는다). 실전 부서로 보내는 promote 만 autotrade.set_team 을 부른다 (봇의 팀 지정일 뿐 주문이 아니다).
+- 점검표는 참고다. 실전에 넣을지는 사용자가 정한다 (못 채운 것을 보여 주고 한 번 더 묻는다).
+"""
+
+import asyncio
+from collections import defaultdict
+from datetime import datetime
+
+from fastapi import HTTPException
+
+from . import activity, ai, ants, autotrade, config, evolve, harness, market, notify as pol, rules, settings, telegram
+
+# ---------- 검증 점검표 ----------
+# (키, 이름, 기준). 숫자는 화면에도 그대로 보인다. 4주 · 청산 10건은 "운이 아니라고 말하기 시작할 최소한"의 표본이라는 뜻이다
+CRITERIA = [
+    ("days", "충분히 오래 지켜봤다", 28),  # 일
+    ("sells", "청산한 매매가 충분하다", 10),  # 건
+    ("ret", "수수료·세금을 떼고도 번다", 0.0),  # %
+    ("vs", "시장 평균보다 낫다", 0.0),  # %p
+    ("mdd", "고점에서 크게 안 빠졌다", -10.0),  # %
+    ("worst", "하루 최악이 너무 나쁘지 않다", -3.0),  # %
+    ("clean", "정지되거나 판단이 자주 실패한 적이 없다", 0.10),  # 오류 비율
+]
+MIN_DECISIONS = 10  # 판단이 이만큼은 있어야 오류 비율을 따진다
+
+
+def _now() -> datetime:
+    return datetime.now(market.KST)
+
+
+# ---------- 성적 곡선 ----------
+def _flows_by_day(a: dict) -> dict[str, float]:
+    """본부가 계좌 사이로 옮긴 돈 (들어온 것 +, 나간 것 -). 성적에서 빼야 옮긴 돈이 수익률을 흔들지 않는다"""
+    out: dict[str, float] = defaultdict(float)
+    for f in a.get("flows") or []:
+        d = str(f.get("at", ""))[:10]
+        if f.get("to") == a["id"]:
+            out[d] += float(f.get("amount") or 0)
+        if f.get("from") == a["id"]:
+            out[d] -= float(f.get("amount") or 0)
+    return out
+
+
+def curve(a: dict) -> list[dict]:
+    """하루 단위 성적 곡선. idx 는 첫 기록일을 100 으로 한 값 (옮긴 돈을 뺀 시간가중 수익률). kospi·sp500 은 그날 지수 값(있을 때만)"""
+    eq = sorted(a.get("equity") or [], key=lambda e: e["day"])
+    fl = _flows_by_day(a)
+    out: list[dict] = []
+    idx, prev = 100.0, None
+    for e in eq:
+        v = float(e["value"])
+        if prev and prev > 0:
+            idx *= (v - fl.get(e["day"], 0.0)) / prev
+        out.append({"day": e["day"], "idx": round(idx, 3), "value": round(v), "kospi": e.get("kospi"), "sp500": e.get("sp500")})
+        prev = v
+    return out
+
+
+def _mdd(pts: list[dict]) -> float:
+    peak, dd = 0.0, 0.0
+    for p in pts:
+        peak = max(peak, p["idx"])
+        if peak:
+            dd = min(dd, (p["idx"] / peak - 1) * 100)
+    return round(dd, 2)
+
+
+def _daily(pts: list[dict]) -> list[float]:
+    return [(b["idx"] / a["idx"] - 1) * 100 for a, b in zip(pts, pts[1:]) if a["idx"]]
+
+
+def _bench(pts: list[dict]) -> tuple[float | None, float | None, int]:
+    """지수 값이 처음 기록된 날부터 지금까지: (팀 수익률, 코스피·S&P500 평균 등락률, 일수). 지수 기록이 2일 미만이면 None"""
+    rows = [p for p in pts if p.get("kospi") and p.get("sp500")]
+    if len(rows) < 2:
+        return None, None, 0
+    first, last = rows[0], rows[-1]
+    bench = ((last["kospi"] / first["kospi"] - 1) + (last["sp500"] / first["sp500"] - 1)) / 2 * 100
+    team = (last["idx"] / first["idx"] - 1) * 100 if first["idx"] else 0.0
+    return round(team, 2), round(bench, 2), len(rows)
+
+
+def metrics(a: dict, val: dict | None = None) -> dict:
+    """팀(가상 계좌) 하나의 검증 성적. val 은 harness.valuation 결과 (있으면 지금 평가를 같이 담는다)"""
+    pts = curve(a)
+    daily = _daily(pts)
+    trades = a.get("trades") or []
+    sells = [t for t in trades if t.get("side") == "sell" and t.get("realized") is not None]
+    wins = [t for t in sells if t["realized"] > 0]
+    decs = a.get("decisions") or []
+    errs = [d for d in decs if d.get("error")]
+    team_w, bench, bdays = _bench(pts)
+    try:
+        created = datetime.fromisoformat(a["createdAt"])
+        days = max(1, (_now().date() - created.date()).days + 1)
+    except (KeyError, ValueError):
+        days = len(pts)
+    hits = []
+    for m in harness.team_of(a):
+        st = (ants.get(m["id"]) or {}).get("stats") or {}
+        if (st.get("n") or 0) >= 5:
+            hits.append(st["hit"])
+    return {
+        "days": days, "points": len(pts),
+        "ret": round(pts[-1]["idx"] - 100, 2) if len(pts) >= 2 else None,
+        "mdd": _mdd(pts) if len(pts) >= 2 else None,
+        "worst": round(min(daily), 2) if daily else None, "best": round(max(daily), 2) if daily else None,
+        "sells": len(sells), "wins": len(wins), "winRate": round(len(wins) / len(sells) * 100, 1) if sells else None,
+        "trades": len(trades), "fees": round(sum((t.get("fee") or 0) + (t.get("tax") or 0) for t in trades)),
+        "decisions": len(decs), "errors": len(errs), "errRate": round(len(errs) / len(decs), 3) if decs else None,
+        "halted": bool(a.get("halted")),
+        "bench": bench, "benchTeam": team_w, "vs": round(team_w - bench, 2) if bench is not None and team_w is not None else None, "benchDays": bdays,
+        "hit": round(sum(hits) / len(hits), 1) if hits else None,
+        "total": round(val["total"]) if val else None, "start": round(a["start"]), "pnl": round(val["pnl"]) if val else None, "pnlPct": round(val["pnlPct"], 2) if val else None,
+    }
+
+
+def checklist(m: dict) -> list[dict]:
+    """실전 투입 점검표. state: ok 채움 / no 못 채움 / wait 기록이 아직 모자라 모름"""
+    out = []
+
+    def add(key, label, need, have, state, note=""):
+        out.append({"key": key, "label": label, "need": need, "have": have, "state": state, "note": note})
+
+    n = dict((k, v) for k, _, v in CRITERIA)
+    lab = {k: lb for k, lb, _ in CRITERIA}
+    add("days", lab["days"], f"{n['days']}일 이상", f"{m['days']}일", "ok" if m["days"] >= n["days"] else "no", "달력 기준. 장이 열린 날은 이보다 적습니다")
+    add("sells", lab["sells"], f"{n['sells']}건 이상", f"{m['sells']}건", "ok" if m["sells"] >= n["sells"] else "no", "판 것만 셉니다 (산 뒤 들고 있는 것은 아직 결과가 아님)")
+    if m["ret"] is None:
+        add("ret", lab["ret"], "0% 이상", "기록 모으는 중", "wait", "하루 기록이 2개 이상 쌓이면 계산합니다")
+    else:
+        add("ret", lab["ret"], "0% 이상", f"{m['ret']:+.2f}%", "ok" if m["ret"] >= n["ret"] else "no", "옮긴 돈은 뺀 수익률. 수수료·세금은 이미 뺐습니다")
+    if m["vs"] is None:
+        add("vs", lab["vs"], "코스피·S&P500 평균 이상", "지수 기록 모으는 중", "wait", "오늘부터 지수를 같이 기록합니다. 이틀 뒤부터 비교할 수 있습니다")
+    else:
+        add("vs", lab["vs"], "코스피·S&P500 평균 이상", f"{m['vs']:+.2f}%p ({m['benchDays']}일)", "ok" if m["vs"] >= n["vs"] else "no", f"같은 기간 팀 {m['benchTeam']:+.2f}% / 지수 평균 {m['bench']:+.2f}% (환율 변동 제외)")
+    if m["mdd"] is None:
+        add("mdd", lab["mdd"], f"{n['mdd']:.0f}% 이내", "기록 모으는 중", "wait")
+        add("worst", lab["worst"], f"{n['worst']:.0f}% 이내", "기록 모으는 중", "wait")
+    else:
+        add("mdd", lab["mdd"], f"{n['mdd']:.0f}% 이내", f"{m['mdd']:.2f}%", "ok" if m["mdd"] >= n["mdd"] else "no", "최고점에서 가장 크게 빠진 폭 (하루 단위)")
+        add("worst", lab["worst"], f"{n['worst']:.0f}% 이내", f"{m['worst']:.2f}%", "ok" if m["worst"] >= n["worst"] else "no", "하루 중 가장 나빴던 날")
+    if m["halted"]:
+        add("clean", lab["clean"], "정지 없음, 판단 실패 10% 이하", "정지된 적 있음", "no", "정지선(-30%)에 걸린 적이 있습니다")
+    elif m["decisions"] < MIN_DECISIONS:
+        add("clean", lab["clean"], "정지 없음, 판단 실패 10% 이하", f"판단 {m['decisions']}번", "wait", f"판단이 {MIN_DECISIONS}번은 쌓여야 따집니다")
+    else:
+        add("clean", lab["clean"], "정지 없음, 판단 실패 10% 이하", f"실패 {m['errRate'] * 100:.0f}% ({m['errors']}/{m['decisions']})", "ok" if m["errRate"] <= n["clean"] else "no")
+    return out
+
+
+def summary(cl: list[dict]) -> dict:
+    ok = sum(1 for c in cl if c["state"] == "ok")
+    return {"passed": ok, "total": len(cl), "ready": ok == len(cl), "unmet": [c["label"] for c in cl if c["state"] != "ok"]}
+
+
+# ---------- 조직도 ----------
+def _member(m: dict) -> dict:
+    return {"id": m["id"], "name": m["name"], "role": m["role"], "temper": m["temper"], "color": m.get("color", 0), "face": m.get("face")}
+
+
+def _live_team_id() -> str:
+    st = autotrade.load()
+    return st["teamFrom"] if st["team"] else ""
+
+
+def _last_meeting(a: dict) -> dict | None:
+    for d in reversed(a.get("decisions") or []):
+        if d.get("view") or d.get("error"):
+            return {"at": d["at"], "market": d.get("market", "kr"), "view": str(d.get("view") or "")[:140], "error": bool(d.get("error"))}
+    return None
+
+
+async def overview() -> dict:
+    """조직도: 실전 부서(봇의 팀) · 모의 부서(가상 계좌 팀들) · 대기·휴직 사원"""
+    d = harness.load()
+    st = autotrade.load()
+    live_id = _live_team_id()
+    teams = []
+    for a in d["accounts"]:
+        val = await harness.valuation(a)
+        m = metrics(a, val)
+        cl = checklist(m)
+        teams.append({
+            "id": a["id"], "name": a["name"], "strategy": a["strategy"], "stage": "live" if a["id"] == live_id else "paper",
+            "members": [_member(x) for x in harness.team_of(a)], "enabled": a["enabled"], "halted": a.get("halted", ""), "createdAt": a["createdAt"],
+            "m": {k: m[k] for k in ("days", "ret", "mdd", "worst", "winRate", "sells", "trades", "vs", "total", "start", "pnl", "pnlPct")},
+            "check": summary(cl), "last": _last_meeting(a), "readyAt": a.get("readyAt", ""),
+        })
+    in_team = {m["ant"] for a in d["accounts"] for m in a.get("team") or []} | {m["ant"] for m in st["team"]}
+    people = ants.all_()
+    live = None
+    if st["team"]:
+        src = next((t for t in teams if t["id"] == live_id), None)
+        mine = {m["ant"] for m in st["team"]}
+        la = st["last"] or {}
+        live = {
+            "mode": st["mode"], "modeName": autotrade.MODES[st["mode"]], "halt": st["halt"], "teamFrom": live_id, "teamName": src["name"] if src else "(없어진 팀)", "since": st.get("teamAt", ""),
+            "members": [_member(x) for x in harness.team_of({"team": st["team"]})],
+            "drift": bool(src) and mine != {m["ant"] for m in (harness.account(live_id) or {}).get("team", [])},
+            "equity": la.get("equity"), "pnlDay": la.get("pnlDay"), "stats": st["stats"], "liveDays": len(st["liveDays"]),
+        }
+    return {
+        "live": live,
+        "botMode": st["mode"], "botModeName": autotrade.MODES[st["mode"]],
+        "teams": teams,
+        "bench": [x["id"] for x in people if x["status"] == "active" and x["id"] not in in_team],
+        "resting": [x["id"] for x in people if x["status"] == "rest"],
+        "ants": len(people),
+        "hq": evolve.hq_view(),
+        "ai": ai.configured(),
+    }
+
+
+def verify(aid: str) -> dict:
+    """팀 하나의 검증 화면: 성적, 점검표, 곡선, 실전 부서로 보내기 정보"""
+    a = harness.account(aid)
+    if not a:
+        raise HTTPException(404, "없는 팀입니다")
+    m = metrics(a)
+    cl = checklist(m)
+    st = autotrade.load()
+    live_id = _live_team_id()
+    live_a = harness.account(live_id) if live_id else None
+    pts = curve(a)
+    step = max(1, -(-len(pts) // 120))  # 올림: 최대 120개 안팎으로 솎는다
+    return {
+        "id": a["id"], "name": a["name"], "m": m, "checklist": cl, "check": summary(cl),
+        "curve": pts[::step] + ([pts[-1]] if pts and (len(pts) - 1) % step else []),
+        "promote": {
+            "live": aid == live_id, "mode": st["mode"], "modeName": autotrade.MODES[st["mode"]], "needPassword": st["mode"] == "live",
+            "liveTeam": live_a["name"] if live_a else None, "since": st.get("teamAt", ""), "hasHalt": bool(st["halt"]),
+            "style": "모의 팀은 1시간마다 판단하고 며칠 들고 가는 방식이고, 실전 봇은 15분마다 판단하고 하루 안에 모두 정리하는 방식이라 성적이 그대로 이어지지 않습니다. 실전 부서로 보낸 뒤 '지켜보기'에서 실전 방식으로 한 번 더 확인하세요.",
+        },
+    }
+
+
+def rename(aid: str, name: str) -> str:
+    a = harness.account(aid)
+    if not a:
+        raise HTTPException(404, "없는 팀입니다")
+    name = " ".join((name or "").split())[:20]
+    if not name:
+        raise HTTPException(400, "팀 이름을 써 주세요")
+    old, a["name"] = a["name"], name
+    harness._save()
+    activity.log("harness", f"팀 이름 바꿈: {old} → {name}")
+    return name
+
+
+def promote(aid: str, password: str = "") -> dict:
+    """팀을 실전 부서로 보낸다 = 실계좌 봇의 결정 팀으로 지정. 봇을 켜는 것(지켜보기·자동)은 따로, 사용자가 직접"""
+    a = harness.account(aid)
+    if not a:
+        raise HTTPException(404, "없는 팀입니다")
+    team = autotrade.set_team(aid, password)
+    activity.log("autotrade", f"실전 부서로 보냄: {a['name']}")
+    return {"team": team, "mode": autotrade.load()["mode"]}
+
+
+# ---------- 회의록: 개미들의 대화 ----------
+def _talk(s: dict) -> dict:
+    ant = ants.get(s.get("id", "")) or {}
+    return {"who": s.get("id", ""), "name": s.get("name", ""), "role": s.get("role", ""), "persona": s.get("persona", ""), "temper": s.get("temper", "mid"), "color": ant.get("color", s.get("color", 0)),
+            "face": ant.get("face"), "text": s.get("text", ""), "stance": s.get("stance"), "picks": s.get("picks") or [], "block": s.get("block") or []}
+
+
+def _meeting(d: dict) -> dict:
+    mgr = ants.get(d.get("managerId", "")) or {}
+    orders = []
+    for i, o in enumerate(d.get("orders") or []):
+        orders.append({"side": o.get("side"), "code": o.get("code"), "market": o.get("market"), "amountKrw": o.get("amountKrw"), "qty": o.get("qty"), "reason": str(o.get("reason") or "")[:200], "result": (d.get("results") or [""] * (i + 1))[i] if i < len(d.get("results") or []) else ""})
+    talk = [_talk(s) for s in d.get("debate") or []]
+    return {
+        "id": d["at"], "at": d["at"], "market": d.get("market", "kr"), "why": d.get("why", "정기"),
+        "kind": "full" if talk else ("follow" if d.get("debateAt") else "solo"), "debateAt": d.get("debateAt"),
+        "talk": talk, "block": d.get("block") or [],
+        "decision": {
+            "who": d.get("managerId", ""), "name": d.get("manager") or mgr.get("name", ""), "color": mgr.get("color", 0), "face": mgr.get("face"), "temper": mgr.get("temper", "mid"),
+            "view": d.get("view", ""), "error": d.get("error", ""), "orders": orders, "limits": d.get("limits") or [], "limitsWhy": d.get("limitsWhy", ""), "limitsIgnored": bool(d.get("limitsIgnored")),
+        },
+    }
+
+
+def meetings(tid: str, before: str = "", limit: int = 10) -> dict:
+    """팀 회의 기록 (새것부터). tid 가 'live' 면 실전 부서(봇)의 기록"""
+    if tid == "live":
+        src = autotrade.load()["decisions"]
+    else:
+        a = harness.account(tid)
+        if not a:
+            raise HTTPException(404, "없는 팀입니다")
+        src = a.get("decisions") or []
+    rows = sorted(src, key=lambda d: d["at"], reverse=True)
+    if before:
+        rows = [d for d in rows if d["at"] < before]
+    limit = max(1, min(limit, 30))
+    page = rows[:limit]
+    return {"items": [_meeting(d) for d in page], "next": page[-1]["at"] if page and len(rows) > limit else ""}
+
+
+# ---------- 검증 통과 알림 ----------
+async def notify_ready() -> list[str]:
+    """모의 팀이 점검표를 모두 채우면 한 번 알린다 (텔레그램 종류 team_ready, 앱 활동 기록에도)"""
+    out = []
+    live_id = _live_team_id()
+    for a in harness.load()["accounts"]:
+        if a.get("readyAt") or a["id"] == live_id:
+            continue
+        m = metrics(a)
+        if not summary(checklist(m))["ready"]:
+            continue
+        a["readyAt"] = harness._iso()
+        harness._save()
+        text = f"[팀] {a['name']} 이(가) 검증 기준을 모두 채웠습니다 ({m['days']}일 · 수익률 {m['ret']:+.2f}% · 낙폭 {m['mdd']:.1f}%). 실전 투입은 사이트에서 직접 정하세요."
+        activity.log("harness", text, by="회사")
+        await pol.tell("team_ready", text, silent=True)
+        out.append(a["id"])
+    return out
+
+
+async def run_forever() -> None:
+    await asyncio.sleep(90)
+    while True:
+        try:
+            if config.kis_configured():
+                await notify_ready()
+        except Exception as e:  # noqa: BLE001 - 알림 확인이 죽지 않게
+            telegram.last_error = f"{telegram.now_text()} 팀 검증 확인 {e.__class__.__name__}"
+        await asyncio.sleep(600)
+
+
+# ---------- 규칙 모음 ----------
+WHO = {"user": "내가 정함", "ant": "개미가 정함", "code": "코드가 지킴"}
+
+
+def _won(n) -> str:
+    return f"{int(n):,}원"
+
+
+def _fmt_limit(f: tuple, v) -> str:
+    key, _label, unit, _grp, _lo, _hi, _step, kind = f
+    if kind == "time":
+        return str(v)
+    if unit == "원":
+        return _won(v)
+    return f"{v:g}{unit}" if kind == "float" else f"{int(v):,}{unit}"
+
+
+def rulebook() -> dict:
+    """지금 적용 중인 규칙 전부 (값은 서버가 실제로 쓰는 값). who: user 내가 정함(비밀번호) / ant 개미가 범위 안에서 정함 / code 코드가 강제"""
+    g = settings.load()
+    st = autotrade.load()
+    L = autotrade.limits(st)
+    d = harness.load()
+    rv = rules.view()
+    nt = pol.view(0)
+    emergency = bool(g["emergency"])
+    mode = st["mode"]
+    watching = sum(1 for r in rv["rules"] if r.get("state") == "watching")
+
+    def row(k, v, who, note="", to="", tone=""):
+        r = {"k": k, "v": v, "who": who}
+        if note:
+            r["note"] = note
+        if to:
+            r["to"] = to
+        if tone:
+            r["tone"] = tone
+        return r
+
+    chips = [
+        {"k": "비상 정지", "v": "켜짐 — 새 주문이 모두 막힘" if emergency else "꺼짐", "tone": "bad" if emergency else "ok", "to": "/settings"},
+        {"k": "실계좌 봇", "v": autotrade.MODES[mode] + (" · 정지" if st["halt"] else ""), "tone": "bad" if st["halt"] else ("warn" if mode == "live" else "ok"), "to": "/ants"},
+        {"k": "내 매매 규칙", "v": ("모두 정지" if rv["halted"] else f"감시 {watching}개") + (f" · 확인 대기 {len(rv['pending'])}" if rv["pending"] else ""), "tone": "bad" if rv["halted"] else "ok", "to": "/rules?tab=mine"},
+        {"k": "텔레그램", "v": ("연결됨" if telegram.configured() else "연결 안 됨") + (f" · 오늘 {nt['todaySent']}건 보냄" if telegram.configured() else ""), "tone": "ok" if telegram.configured() and nt["on"] else "warn", "to": "/settings#telegram"},
+        {"k": "AI", "v": "연결됨" if ai.configured() else "연결 안 됨", "tone": "ok" if ai.configured() else "warn", "to": ""},
+    ]
+
+    bot_groups = []
+    names = []
+    for f in autotrade.FIELDS:
+        if f[3] not in names:
+            names.append(f[3])
+    for gname in names:
+        rows = []
+        for f in autotrade.FIELDS:
+            if f[3] != gname:
+                continue
+            v = L[f[0]]
+            dv = autotrade.DEFAULT_LIMITS[f[0]]
+            rows.append(row(f[1], _fmt_limit(f, v), "user", note="" if v == dv else f"기본값 {_fmt_limit(f, dv)}"))
+        bot_groups.append({"name": gname, "rows": rows})
+
+    cap = L["capital"]
+    stops = [
+        row("하루 손실이 한도에 닿음", f"평가 손실 {_won(L['dailyLossWon'])} (운용금의 {L['dailyLossWon'] / cap * 100:.1f}%)", "code", f"전량 시장가 청산 + 그날 정지, 다음 거래일에 자동 재개. 연속 {autotrade.KILL_CONFIRM}바퀴(약 1분) 확인돼야 발동 (잔고가 한 순간 어긋나 보이는 것에 속지 않으려고)"),
+        row("경고선", f"하루 한도의 {L['softPct']}% ({_won(L['dailyLossWon'] * L['softPct'] / 100)})", "code", "새 매수 크기를 절반으로 줄임"),
+        row("연속 손실", f"{L['streakStop']}번 연속 → {L['coolMin']}분 쉼", "code", "쉬는 동안 새 매수 없음, 보유 손절·청산은 계속"),
+        row("고점 대비 누적 손실", f"{_won(L['ddWon'])} (운용금의 {L['ddWon'] / cap * 100:.1f}%)", "code", "정지 + 비밀번호로만 다시 켬. 정지선에서 전량 청산"),
+        row("주문 연속 실패", f"{L['failStop']}번 → 정지", "code", "비상 정지·장 시간 거절은 실패로 세지 않음"),
+        row("잔고·시세를 못 받음", f"{autotrade.DATA_FAIL_STOP}번 연속(약 2분) → 정지", "code", f"보유 종목 시세만 {autotrade.BLIND_MISS}번 못 받으면 그 종목은 시장가로 정리"),
+        row("안 체결된 주문", f"{L['buyTimeoutMin']}분 뒤 취소", "code", "내가 직접 낸 미체결 주문은 건드리지 않음"),
+        row("비상 정지 (설정)", "켜면 새 주문·정정이 모두 막힘", "user", "비밀번호 없이 켜고, 풀 때만 비밀번호"),
+    ]
+    iron = [
+        row("개미는 글만 씁니다", "주문안(JSON)만 만들고, 진짜 주문은 서버가 한도표로 걸러서 냅니다", "code", "개미·AI·하네스 코드는 주문 코드를 부를 수 없음 (자동 시험으로 확인)"),
+        row("한도는 내 것입니다", "개미가 한도를 바꾸려는 말은 읽지 않습니다", "code", "손절폭은 개미가 더 좁게만 정할 수 있음"),
+        row("내 보유는 건드리지 않습니다", "봇이 산 종목만 사고팝니다. 시작 때 있던 종목과 내가 직접 산 종목은 그대로", "code"),
+        row("비밀번호가 필요한 것", "자동으로 켜기 · 한도 바꾸기 · 정지 풀기 · 자동 중 팀 바꾸기 · 텔레그램 전체 끄기", "code", "정지는 비밀번호 없이 누구나 한 번에 (텔레그램 /정지)"),
+        row("주문 전 검사", "가격 띠 · 호가 차이 · 중복 주문 · 하루 주문 수 · 청산 몫 남기기", "code", "봇 주문도 설정의 전역 주문 한도를 거칩니다"),
+        row("정규장에만", "새 판단과 주문은 국내 정규장에서만", "code", "마감 청산은 flatFrom 시각부터"),
+    ]
+    HARD, hl = harness.HARD, harness.LIMITS
+    paper = [
+        row("가상 돈", f"팀마다 {_won(harness.START)}으로 시작", "code", "진짜 돈이 아님. 실제 시세로 바로 체결한 것으로 계산"),
+        row("비용 반영", f"수수료 국내 {harness.FEE_KR * 100:.3f}% · 매도세 {harness.TAX_KR * 100:.2f}% · 미국 {harness.FEE_US * 100:.2f}%", "code", "환전 비용과 호가 차이는 빠짐"),
+        row("한도", "한 종목·한 번 매수·현금·하루 매매·손절·판단 주기·투자 범위", "ant", "성적을 보고 팀이 스스로 정함. 바꿀 수 있는 폭: " + ", ".join(f"{k} {v[0]}~{v[1]}" for k, v in HARD.items())),
+        row("정지선", f"맡은 돈 대비 {harness.HALT_PCT}%", "code", "닿으면 팀 정지 (다시 켜면 그때 값이 새 기준)"),
+        row("빚 없음", "현금보다 많이 사는 주문은 줄이거나 거절", "code"),
+        row("리스크 관리자 반대", "반대한 종목은 다음 토론까지 매수 금지", "code"),
+        row("판단 시각", f"장 시작 30분 뒤부터 {hl['decideEveryMin']}분 안팎 간격 (팀이 조정)", "ant", "하루 첫 판단은 팀 전체 토론, 그 뒤는 결정자만"),
+        row("복기", "장 마감 보고 뒤 판단을 실제 가격으로 채점, 5번 넘게 채점된 개미는 교훈을 스스로 고쳐 씀", "code"),
+        row("운용 본부", "매주 토요일 10:00 계좌 사이 돈 옮기기·팀원 교체·2주 넘은 꼴찌 해체", "code", "계좌는 2~6개, 한 번에 절반까지만, 실계좌는 조언만"),
+        row("비상 정지", "켜져 있으면 팀 매매가 멈춤", "code"),
+    ]
+    crit = []
+    for key, label, need in CRITERIA:
+        unit = {"days": "일 이상", "sells": "건 이상", "ret": "% 이상", "vs": "%p 이상 (지수 평균 대비)", "mdd": "% 이내", "worst": "% 이내", "clean": "(판단 실패 비율) 이하, 정지 없음"}[key]
+        crit.append(row(label, f"{need:g}{unit}" if key != "clean" else "정지 없음 · 판단 실패 10% 이하", "user", "참고용입니다. 실전에 넣을지는 내가 정합니다" if key == "days" else ""))
+    tg_on = [c for grp in nt["groups"] for c in grp["cats"] if c["on"]]
+    tg_off = [c for grp in nt["groups"] for c in grp["cats"] if not c["on"]]
+    tg = [
+        row("텔레그램으로 오는 것", ", ".join(c["label"] for c in tg_on) or "없음", "user"),
+        row("앱에만 남는 것", ", ".join(c["label"] for c in tg_off) or "없음", "user", "알림함에는 그대로 쌓입니다"),
+        row("큰 변동 기준", f"급락·급등 {nt['moveTgPct']:g}% · 오늘 손익 {nt['dayTgPct']:g}%", "user"),
+        row("밤 무음", "23시~07시 소리 없이 (돈·보안 알림은 소리 그대로)" if nt["quietNight"] else "끔", "user"),
+    ]
+    order = [
+        row("1회 주문 금액", _won(g["orderLimit"]), "user"),
+        row("하루 주문 횟수", f"{g['dailyMaxOrders']}번", "user"),
+        row("하루 주문 총액", _won(g["dailyMaxAmount"]), "user"),
+        row("시장가 주문", "허용" if g["allowMarket"] else "막음 (손절·익절 규칙의 시장가 매도도 막힘)", "user"),
+    ]
+    sections = [
+        {"id": "order", "title": "주문 한도", "sub": "모든 주문(규칙·봇 포함)에 서버가 강제합니다. 바꿀 때 비밀번호", "rows": order, "to": "/settings"},
+        {"id": "bot", "title": "실계좌 봇 한도표", "sub": "당일 청산 트레이딩. 한도는 내 것이고 개미는 못 바꿉니다", "groups": bot_groups, "to": "/ants"},
+        {"id": "stops", "title": "봇이 스스로 멈추는 조건", "sub": "사람 손을 거치지 않고 코드가 합니다", "rows": stops},
+        {"id": "iron", "title": "코드가 지키는 것", "sub": "설정으로 바꿀 수 없습니다", "rows": iron},
+        {"id": "paper", "title": "모의 팀 (가상 돈) 규칙", "sub": f"팀 {len(d['accounts'])}개 · 진짜 돈이 아닙니다", "rows": paper},
+        {"id": "criteria", "title": "실전 투입 점검표 기준", "sub": "팀 방의 '검증' 탭에서 팀마다 채점합니다", "rows": crit},
+        {"id": "telegram", "title": "텔레그램 알림", "sub": f"정말 중요한 것만 옵니다. 오늘 {nt['todaySent']}건 보냈고 {nt['todayHeld']}건은 앱에만 남겼습니다", "rows": tg, "to": "/settings#telegram"},
+        {"id": "mine", "title": "내 매매 규칙", "sub": "내가 만든 손절·익절 규칙", "rows": [row("감시 중", f"{watching}개", "user"), row("확인 대기", f"{len(rv['pending'])}건", "user", "5분 안에 확인하지 않으면 취소")], "to": "/rules?tab=mine"},
+    ]
+    return {"at": _now().isoformat(timespec="seconds"), "chips": chips, "sections": sections, "who": WHO}

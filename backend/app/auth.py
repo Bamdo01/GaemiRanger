@@ -14,7 +14,7 @@ import time
 
 from fastapi import HTTPException, Request, Response
 
-from . import config, telegram
+from . import config, notify as pol, telegram
 
 COOKIE = "gr_session"
 _fails: dict[str, list[float]] = {}  # IP 별 실패 시각
@@ -103,7 +103,7 @@ async def _check_password_or_fail(req: Request, password: str, extra_ok: bool = 
         _global.append(now)
         _activity(req, "로그인 실패", "실패")
         if len(_fails[ip]) >= MAX_FAILS:
-            await telegram.notify(f"[개미레인저] 로그인 실패 {MAX_FAILS}번 → 10분 잠금\n시각 {telegram.now_text()}\nIP {ip}")
+            await pol.tell("security", f"[개미레인저] 로그인 실패 {MAX_FAILS}번 → 10분 잠금\n시각 {telegram.now_text()}\nIP {ip}")
         raise HTTPException(401, "비밀번호가 맞지 않습니다" if extra_ok else "비밀번호 또는 복구 코드가 맞지 않습니다")
     _fails.pop(ip, None)
 
@@ -163,7 +163,8 @@ async def login(req: Request, res: Response, password: str) -> dict:
         "내가 한 게 아니면 [거절]을 누르고 비밀번호를 바꾸세요. 2분 안에 누르지 않으면 취소됩니다."
     )
     try:
-        await telegram.send(text, [("승인", f"ok:{rid}"), ("거절", f"no:{rid}")])
+        if not await pol.send("security", text, [("승인", f"ok:{rid}"), ("거절", f"no:{rid}")]):
+            raise RuntimeError("텔레그램 알림이 꺼져 있습니다")
     except RuntimeError as e:
         raise HTTPException(503, f"텔레그램으로 승인 요청을 보내지 못했습니다. 복구 코드로 들어갈 수 있습니다. ({e})") from None
     _pending[rid] = {"secret": secret, "at": time.time(), "state": "wait"}
@@ -233,7 +234,7 @@ async def login_recovery(req: Request, res: Response, password: str, code: str) 
     await _check_password_or_fail(req, password, extra_ok=ok_pw and _use_code(code))
     _set_session(res)
     left = recovery_left()
-    await telegram.notify(f"[개미레인저] 복구 코드로 로그인했습니다\n시각 {telegram.now_text('%Y-%m-%d %H:%M:%S')}\nIP {_ip(req)}\n남은 복구 코드 {left}개")
+    await pol.tell("security", f"[개미레인저] 복구 코드로 로그인했습니다\n시각 {telegram.now_text('%Y-%m-%d %H:%M:%S')}\nIP {_ip(req)}\n남은 복구 코드 {left}개")
     return {"ok": True, "left": left}
 
 

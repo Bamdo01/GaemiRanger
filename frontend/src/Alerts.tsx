@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { post, put, usePoll, useServer, useStream } from './api';
 
-// 알림함과 알림 기준. 서버가 1분마다 보고(급등락·거래량·뉴스·공시·오늘 손익·규칙), 텔레그램으로도 보낸다.
+// 알림함과 알림 기준. 서버가 1분마다 보고(급등락·거래량·뉴스·공시·오늘 손익·규칙) 알림함에 쌓는다. 텔레그램에는 중요한 것만 (notify.py, 설정의 텔레그램 알림).
 // AI 요약은 사건이 있을 때만 붙는다 (시간당 상한).
 
 export type AlertItem = { id: string; at: string; kind: string; code: string; name: string; title: string; detail: string; link: string; ai: string; mute?: boolean };
@@ -43,7 +43,7 @@ export function AlertsCard({ max = 4 }: { max?: number }) {
         </Link>
       </div>
       {items.length === 0 ? (
-        <p className="sub">{v.error ? `불러오지 못했습니다: ${v.error}` : '아직 알림이 없습니다. 보유 종목이 크게 움직이거나 새 뉴스·공시가 나오면 여기와 텔레그램으로 옵니다.'}</p>
+        <p className="sub">{v.error ? `불러오지 못했습니다: ${v.error}` : '아직 알림이 없습니다. 보유 종목이 크게 움직이거나 새 뉴스·공시가 나오면 여기에 쌓입니다. 텔레그램에는 큰 변동처럼 정말 중요한 것만 갑니다.'}</p>
       ) : (
         <ul className="al-list" aria-live="polite">
           {items.map((a) => (
@@ -128,7 +128,7 @@ export function AlertSettings() {
     <section className="card" id="alerts" aria-labelledby="h-alset">
       <div className="card-head">
         <h2 id="h-alset">알림 기준</h2>
-        <span className="sub">서버가 1분마다 확인</span>
+        <span className="sub">앱 알림함에 쌓는 기준 · 서버가 1분마다 확인</span>
       </div>
       <form
         className="dr-form"
@@ -152,10 +152,8 @@ export function AlertSettings() {
         {num('moveMin', '몇 분 사이', '분', 1)}
         {num('volX', '거래량 급증 (오늘 평균의)', '배')}
         {num('dayPct', '내 자산 오늘 손익 (몇 %마다)', '%')}
-        {chk('news', '보유 종목 새 뉴스', '(종목마다 텔레그램은 30분에 한 번)')}
+        {chk('news', '보유 종목 새 뉴스', '(앱 알림함에 쌓임. 텔레그램으로 보낼지는 위 텔레그램 알림에서)')}
         {chk('disclosure', '보유 종목 새 공시', st.dart && !st.dart.startsWith('정상') ? `(${st.dart})` : '')}
-        {chk('telegram', '텔레그램으로 받기', st.telegram ? '' : '(봇 미연결)')}
-        {chk('quietNight', '밤 11시~아침 7시는 소리 없이')}
         {num('aiPerHour', 'AI 요약 시간당 최대 (0 이면 끔)', '번', 1)}
         {msg && <p className={msg.startsWith('안 됨') ? 'o-warn' : 'o-ok'}>{msg}</p>}
         <div className="em-form">

@@ -20,7 +20,7 @@ from datetime import datetime
 from fastapi import HTTPException
 from pydantic import BaseModel
 
-from . import config, market, telegram
+from . import config, market, notify as pol, telegram
 
 FILE = config.DATA / "guard.json"
 
@@ -287,7 +287,7 @@ async def ask_next(force: bool = False) -> bool:
             return False
     a["n"] = a.get("n", 0) + 1
     ev = await evidence(key, f, c)
-    mid = await telegram.send(_ask_text(key, a["n"], ev, rk), _buttons(key))
+    mid = await pol.send("guard", _ask_text(key, a["n"], ev, rk), _buttons(key))  # 꺼 두면 0: 앱에서 답할 수 있다
     a.update(at=time.time(), mid=mid, snooze=0)
     d["asked"][key] = a
     _save(d)

@@ -20,10 +20,10 @@ export default function PaperCard() {
     <section className="card paper-card" aria-labelledby="h-paper">
       <div className="card-head">
         <h2 id="h-paper">
-          가상 계좌 <small className="sub">AI 가 굴리는 연습 돈 · 총자산에 안 들어감</small>
+          모의 부서 <small className="sub">개미 팀이 굴리는 연습 돈 · 총자산에 안 들어감</small>
         </h2>
-        <Link to="/ants?tab=accounts" className="link">
-          하네스 →
+        <Link to="/ants" className="link">
+          조직도 →
         </Link>
       </div>
       <p className="paper-sum">
@@ -68,8 +68,8 @@ export default function PaperCard() {
                       ))}
                     </ul>
                   )}
-                  <Link to={`/ants?tab=accounts&a=${a.id}`} className="btn sm">
-                    이 계좌 하네스 보기
+                  <Link to={`/ants/team/${a.id}`} className="btn sm">
+                    팀 방 열기
                   </Link>
                 </div>
               )}

@@ -1,14 +1,17 @@
 import { useState } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import AntFace from './AntFace';
 import AntRoom, { AntRoomView } from './AntRoom';
-import { AccountsTab, useHarness, type View } from './HarnessPage';
+import { useHarness, type View } from './HarnessPage';
+import OrgView from './OrgView';
+import { usePageTitle } from './ui';
 import { useIsMobile } from './hooks';
 import { AntCreate } from './AntEdit';
 import type { Ant } from './AntsDex';
 import { ago, KIND_PREFIX, seenAt, type FeedKind } from './antsUtil';
 
-// 개미 (2026-12-01): 그록봇처럼 개미 목록 → 개미마다 방. 위쪽 탭 [개미 | 계좌]. 계좌 탭은 가상 계좌 하네스 화면 그대로
+// 개미 (2026-12-01): 그록봇처럼 개미 목록 → 개미마다 방.
+// 2026-12-03: 위쪽 탭은 [조직 | 사원]. 조직 = 부서(실전·모의)와 팀과 대기 사원 (OrgView), 사원 = 개미 목록과 개미 방. 팀 하나는 /ants/team/:id (TeamRoom)
 /** 주소 /ants 와 /ants/:id. 휴대폰은 목록 → 방으로 넘어가고, PC 는 왼쪽 목록 + 오른쪽 방을 같이 보여 준다 */
 export function AntsRoute() {
   const { id = '' } = useParams();
@@ -20,7 +23,8 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   const mobile = useIsMobile();
   const h = useHarness();
   const [sp, setSp] = useSearchParams();
-  const tab = sp.get('tab') === 'accounts' ? 'accounts' : 'ants';
+  const tab = sp.get('tab') === 'people' ? 'people' : 'org';
+  usePageTitle(tab === 'people' ? '사원' : '조직');
   if (!h.live)
     return (
       <div className="soon">
@@ -35,9 +39,11 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
       </div>
     );
   const x = h.data;
-  const setTab = (t: 'ants' | 'accounts') => {
+  // 옛 주소 (?tab=accounts&a=paper2) 는 그 팀의 방으로
+  if (sp.get('tab') === 'accounts') return <Navigate to={sp.get('a') ? `/ants/team/${encodeURIComponent(sp.get('a')!)}?tab=account` : '/ants'} replace />;
+  const setTab = (t: 'org' | 'people') => {
     const n = new URLSearchParams(sp);
-    if (t === 'ants') n.delete('tab');
+    if (t === 'org') n.delete('tab');
     else n.set('tab', t);
     setSp(n, { replace: true });
   };
@@ -46,15 +52,15 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   return (
     <div className="assets harness ants-page">
       <div className="seg al-tabs" role="group" aria-label="개미 화면 고르기">
-        <button type="button" aria-pressed={tab === 'ants'} onClick={() => setTab('ants')}>
-          개미 {active}
+        <button type="button" aria-pressed={tab === 'org'} onClick={() => setTab('org')}>
+          조직 · 팀 {x.accounts.length}
         </button>
-        <button type="button" aria-pressed={tab === 'accounts'} onClick={() => setTab('accounts')}>
-          계좌 {x.accounts.length}
+        <button type="button" aria-pressed={tab === 'people'} onClick={() => setTab('people')}>
+          사원 {active}
         </button>
       </div>
-      {tab === 'accounts' ? (
-        <AccountsTab x={x} reload={h.reload} />
+      {tab === 'org' ? (
+        <OrgView x={x} reload={h.reload} />
       ) : mobile ? (
         <AntList x={x} reload={h.reload} />
       ) : (

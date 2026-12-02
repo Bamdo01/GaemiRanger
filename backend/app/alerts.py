@@ -8,9 +8,10 @@
 - 내 자산 오늘 손익이 ±정한 %(기본 3%)를 넘음 (3%, 6%, 9% … 단계마다 한 번)
 - 규칙 발동 (rules 가 바로 부른다. 확인 대기는 5분 안에 눌러야 하므로 AI 없이 바로)
 
-사건이 생기면 data/alerts.jsonl 에 남기고, 텔레그램과 화면 알림함에 바로 보낸다.
+사건이 생기면 data/alerts.jsonl 에 남기고 화면 알림함에 바로 보낸다. 텔레그램에는 notify.py 설정에서 켜진 종류만 간다
+(2026-12-03 사용자: 뉴스는 그만, 정말 중요한 것만. 기본은 큰 급락·급등, 오늘 손익이 크게 움직임, 규칙 발동).
 AI(Claude Code) 요약은 그다음에 붙인다: 사건이 있을 때만, 시간당 최대 aiPerHour 번 (구독 한도 보호).
-밤(23~07시)에는 텔레그램을 소리 없이 보낸다 (미국장 알림이 있어서 끊지는 않는다).
+밤(23~07시)에는 텔레그램을 소리 없이 보낸다 (notify.py 의 밤 무음).
 """
 
 import asyncio
@@ -24,7 +25,7 @@ import httpx
 from fastapi import HTTPException
 from pydantic import BaseModel
 
-from . import config, market, telegram
+from . import config, market, notify as pol, telegram
 from .kis import KISError, kis
 
 FILE = config.DATA / "alerts.jsonl"
@@ -42,8 +43,8 @@ DEFAULTS = {
     "disclosure": True,
     "dayPct": 3.0,  # 오늘 손익 기준 % (0 이면 끔)
     "aiPerHour": 6,  # AI 요약 시간당 최대 (0 이면 AI 요약 안 함)
-    "telegram": True,
-    "quietNight": True,  # 23~07시 소리 없이
+    "telegram": True,  # 옛 설정 (2026-12-03 부터 텔레그램 알림은 notify.py 가 정한다. 값은 읽지 않음)
+    "quietNight": True,  # 옛 설정 (밤 무음도 notify.py)
 }
 RANGES = {"movePct": (0.5, 30), "moveMin": (1, 60), "volX": (1.5, 20), "dayPct": (0, 30), "aiPerHour": (0, 30)}
 COOLDOWN = 30 * 60  # 같은 종목·같은 종류는 30분에 한 번
@@ -130,9 +131,13 @@ def _save_seen() -> None:
     SEEN.write_text(json.dumps(_seen), "utf-8")
 
 
-def _new(kind: str, title: str, code: str = "", name: str = "", detail: str = "", link: str = "") -> dict:
+def _new(kind: str, title: str, code: str = "", name: str = "", detail: str = "", link: str = "", val: float | None = None) -> dict:
+    """val: 움직인 크기(%). 텔레그램으로 보낼 만큼 큰지 가릴 때 쓴다 (notify.py)"""
     _seq[0] += 1
-    return {"id": f"a{int(time.time() * 1000)}{_seq[0]}", "at": _now().isoformat(timespec="seconds"), "kind": kind, "code": code, "name": name, "title": title, "detail": detail, "link": link, "ai": ""}
+    e = {"id": f"a{int(time.time() * 1000)}{_seq[0]}", "at": _now().isoformat(timespec="seconds"), "kind": kind, "code": code, "name": name, "title": title, "detail": detail, "link": link, "ai": ""}
+    if val is not None:
+        e["val"] = round(float(val), 2)
+    return e
 
 
 def _cool_ok(key: str) -> bool:
@@ -180,8 +185,7 @@ def for_ai(hours: int = 24, n: int = 15) -> list[str]:
 
 # ---------- 내보내기 ----------
 def _quiet() -> bool:
-    h = _now().hour
-    return settings()["quietNight"] and (h >= 23 or h < 7)
+    return pol.quiet_now()  # 밤 무음 설정은 텔레그램 알림 설정(notify.py) 한 곳에서
 
 
 def _ai_ok() -> bool:
@@ -214,7 +218,8 @@ def _tg_text(evs: list[dict], ai_text: str = "") -> str:
 
 
 async def emit(evs: list[dict], use_ai: bool = True) -> None:
-    """사건 묶음을 남기고, 화면에 알리고, 텔레그램으로 보낸 뒤 AI 요약을 붙인다"""
+    """사건 묶음을 남기고, 화면에 알리고, 텔레그램으로 보낸 뒤 AI 요약을 붙인다.
+    텔레그램에는 notify.py 의 설정에서 켜진 종류만 간다 (뉴스·공시·작은 움직임은 알림함에만 남는다)"""
     from . import realtime
 
     if not evs:
@@ -226,18 +231,28 @@ async def emit(evs: list[dict], use_ai: bool = True) -> None:
     evs = [e for e in evs if not e.get("mute")]  # 알림함에만 남길 것은 여기까지
     if not evs:
         return
-    s = settings()
     mid = 0
-    if s["telegram"] and telegram.configured():
+    go: list[tuple[dict, str]] = []
+    for e in evs:
+        cat, ok, why = pol.for_event(e)
+        if ok:
+            go.append((e, cat))
+        else:
+            pol.record(cat, e["title"], False, why)
+    if go:
         try:
-            mid = await telegram.send(_tg_text(evs), silent=_quiet())
+            mid = await telegram.send(_tg_text([e for e, _ in go]), silent=_quiet())
+            for e, cat in go:
+                pol.record(cat, e["title"], True)
         except RuntimeError as ex:
             telegram.last_error = f"{telegram.now_text()} {ex}"
+            for e, cat in go:
+                pol.record(cat, e["title"], False, f"보내지 못함: {ex}")
     if use_ai and _take_ai():
-        asyncio.create_task(_summarize(evs, mid))
+        asyncio.create_task(_summarize(evs, mid, [e for e, _ in go]))
 
 
-async def _summarize(evs: list[dict], mid: int) -> None:
+async def _summarize(evs: list[dict], mid: int, sent: list[dict] | None = None) -> None:
     from . import ai
 
     try:
@@ -255,7 +270,7 @@ async def _summarize(evs: list[dict], mid: int) -> None:
 
     realtime._bump()
     if mid:
-        await telegram.edit(mid, _tg_text(evs, text))
+        await telegram.edit(mid, _tg_text(sent if sent is not None else evs, text))
 
 
 async def _ctx() -> str:
@@ -319,7 +334,7 @@ def _check_moves(ts: list[dict], s: dict) -> list[dict]:
             if abs(pct) >= s["movePct"] and _cool_ok(f"move:{t['code']}:{pct > 0}"):
                 unit = "$" if t["asset"] == "us" else ""
                 p = f"{unit}{t['price']:,.2f}" if t["asset"] == "us" else f"{t['price']:,.0f}원"
-                evs.append(_new("move", f"{t['name']} {s['moveMin']}분 사이 {pct:+.1f}% ({p})", t["code"], t["name"], "보유 종목" if t["held"] else "규칙 종목"))
+                evs.append(_new("move", f"{t['name']} {s['moveMin']}분 사이 {pct:+.1f}% ({p})", t["code"], t["name"], "보유 종목" if t["held"] else "규칙 종목", val=pct))
         # 거래량 급증 (국내, 장 시작 20분 뒤부터)
         if t["asset"] == "kr" and is_open and open_min >= 20 and t["vol"]:
             v5 = next((x for x in h if now - x[0] <= 330), None)
@@ -348,7 +363,7 @@ def _check_day(port: dict | None, s: dict) -> list[dict]:
     level = int(abs(pct) // s["dayPct"]) * (1 if pct > 0 else -1)
     if level and abs(level) > abs(_day["level"]) or (level and (level > 0) != (_day["level"] > 0)):
         _day["level"] = level
-        return [_new("day", f"내 자산 오늘 {pct:+.2f}% ({now_v - prev_v:+,.0f}원)", detail=f"총자산 {now_v + port['cash']:,.0f}원")]
+        return [_new("day", f"내 자산 오늘 {pct:+.2f}% ({now_v - prev_v:+,.0f}원)", detail=f"총자산 {now_v + port['cash']:,.0f}원", val=pct)]
     return []
 
 

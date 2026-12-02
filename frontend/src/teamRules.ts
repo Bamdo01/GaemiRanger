@@ -44,3 +44,13 @@ export function diffTeam(before: string[], after: string[], byId: ById): string[
   for (const i of inn) if (!pairedIn.has(i)) lines.push(`＋ ${name(i)} 넣기`);
   return lines;
 }
+
+export type SuggestAnt = TeamAnt & { stats?: { n?: number; hit?: number } };
+
+/** 추천 구성: 결정자 1 + 전략가 1 + 리스크 관리자 1 + 분석가 2. 일하는 개미 중 맞힌 비율이 높은 개미부터 (채점이 5번 미만이면 뒤로). 없는 역할은 건너뛴다 */
+export function suggestTeam(ants: SuggestAnt[]): string[] {
+  const score = (a: SuggestAnt) => ((a.stats?.n ?? 0) >= 5 ? (a.stats?.hit ?? 0) : -1);
+  const pool = ants.filter((a) => a.status === 'active').sort((a, b) => score(b) - score(a) || a.name.localeCompare(b.name, 'ko'));
+  const pick = (role: string, n: number) => pool.filter((a) => a.role === role).slice(0, n).map((a) => a.id);
+  return [...pick('manager', 1), ...pick('strategist', 1), ...pick('risk', 1), ...pick('analyst', 2)];
+}

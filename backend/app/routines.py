@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 
-from . import ai, alerts, ants, harness, holidays, market, settings, telegram
+from . import ai, alerts, ants, harness, holidays, market, notify as pol, settings, telegram
 
 NAME_MAX = 30
 TASK_MAX = 300
@@ -236,6 +236,9 @@ async def _telegram(ant: dict, r: dict, text: str) -> str:
     """텔레그램으로도 보내기. 밤 23~07시는 소리 없이, 하루 20개까지. 돌려주는 글은 기록에 남는다"""
     if not telegram.configured():
         return "텔레그램이 연결돼 있지 않음"
+    ok, why = pol.allowed("ant_routine")
+    if not ok:
+        return why  # 텔레그램 알림 설정에서 꺼 둠: 앱에만 남는다
     now = _now()
     day = now.strftime("%Y-%m-%d")
     if _tg["day"] != day:
@@ -244,7 +247,7 @@ async def _telegram(ant: dict, r: dict, text: str) -> str:
         return f"하루 {TG_PER_DAY}개를 다 써서 앱에만 남김"
     _tg["n"] += 1
     try:
-        await telegram.send(f"[{ant['name']} · {r['name']}]\n{text}"[:TG_MAX], silent=(now.hour >= 23 or now.hour < 7))
+        await pol.send("ant_routine", f"[{ant['name']} · {r['name']}]\n{text}"[:TG_MAX], silent=(now.hour >= 23 or now.hour < 7))
     except Exception as e:  # noqa: BLE001 - 텔레그램이 안 돼도 루틴은 성공
         return f"텔레그램 실패: {e.__class__.__name__}"
     return "텔레그램으로도 보냄"

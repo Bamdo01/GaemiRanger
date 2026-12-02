@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { del, post, put, refreshAll, useMode, usePoll, useServer } from './api';
+import { del, post, put, refreshAll, useMode, usePoll, useServer, useStream } from './api';
 import { fmt } from './lib';
 import { useMarket, useHoldings } from './hooks';
+import Rulebook from './Rulebook';
+import { usePageTitle } from './ui';
 
 // 규칙: 걸어 두면 서버가 실시간 시세로 지켜보다가 실행한다. 정의서 docs/pages/rules.md
 // 실행 방식 (2026-11-23 사용자: 추천안): 매도 규칙은 알림만/확인 후 주문/자동 주문, 매수는 항상 확인, 알림은 알림만
@@ -37,7 +39,35 @@ const KINDS: [Kind, string, string][] = [
 ];
 const STATE: Record<Rule['state'], string> = { watching: '감시 중', paused: '멈춤', fired: '발동함', expired: '만료', failed: '실패' };
 
+/** 규칙 화면: [전체 규칙] 지금 적용 중인 모든 규칙을 한눈에, [내 매매 규칙] 내가 건 손절·익절 규칙 */
 export default function RulesPage() {
+  const [sp, setSp] = useSearchParams();
+  const { rulesPending } = useStream();
+  const tab = sp.get('tab') === 'mine' || sp.get('new') !== null ? 'mine' : 'all';
+  usePageTitle(tab === 'mine' ? '내 매매 규칙' : '전체 규칙');
+  const go = (t: 'all' | 'mine') => {
+    const n = new URLSearchParams(sp);
+    n.delete('new');
+    if (t === 'mine') n.set('tab', 'mine');
+    else n.delete('tab');
+    setSp(n, { replace: true });
+  };
+  return (
+    <div className="orders rules rules-tabs">
+      <div className="seg rules-seg" role="group" aria-label="규칙 화면 고르기">
+        <button type="button" aria-pressed={tab === 'all'} onClick={() => go('all')}>
+          전체 규칙
+        </button>
+        <button type="button" aria-pressed={tab === 'mine'} onClick={() => go('mine')}>
+          내 매매 규칙{rulesPending > 0 ? ` · 확인 ${rulesPending}` : ''}
+        </button>
+      </div>
+      {tab === 'all' ? <Rulebook /> : <MyRules />}
+    </div>
+  );
+}
+
+function MyRules() {
   const { live } = useServer();
   const mode = useMode();
   const srv = usePoll<View>(live ? '/api/rules' : null, 5000, true);
@@ -77,7 +107,7 @@ export default function RulesPage() {
   const watching = v?.rules.filter((r) => r.state === 'watching').length ?? 0;
 
   return (
-    <div className="orders rules">
+    <>
       <section className="summary" aria-label="규칙 요약">
         <div className="sum-item">
           <span className="sum-k">감시 중</span>
@@ -219,7 +249,7 @@ export default function RulesPage() {
       </section>
 
       {drawer !== null && <RuleDrawer code={drawer} onClose={close} onDone={(m) => setMsg(m)} />}
-    </div>
+    </>
   );
 }
 

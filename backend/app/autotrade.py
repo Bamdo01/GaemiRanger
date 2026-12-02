@@ -25,12 +25,14 @@ from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 
-from . import activity, ai, ants, broker as brk, config, harness, holidays, market, settings, telegram, views
+from . import activity, ai, ants, broker as brk, config, harness, holidays, market, notify as pol, settings, telegram, views
 from .kis import URGENT
 
 FILE = config.DATA / "autotrade.json"
 KST = market.KST
 MODES = {"off": "꺼짐", "watch": "지켜보기", "live": "자동"}
+DATA_FAIL_STOP = 4  # 잔고·시세를 이만큼 연속으로 못 받으면 정지 (약 2분)
+BLIND_MISS = 4  # 보유 종목 시세를 이만큼 연속으로 못 받으면 그 종목은 시장가로 정리
 KILL_CONFIRM = 2  # 계좌 손실 한도(하루·누적)는 연속 두 바퀴(약 1분) 확인돼야 발동한다. 잔고와 보유가 한 순간 어긋나 보이는 것에 속지 않으려고. 종목 손절은 시세만 보고 바로 판다
 
 # ---------- 한도표 ----------
@@ -120,7 +122,7 @@ _deciding = {"on": False}
 
 def _fresh() -> dict:
     return {
-        "mode": "off", "limits": dict(DEFAULT_LIMITS), "team": [], "teamFrom": "",
+        "mode": "off", "limits": dict(DEFAULT_LIMITS), "team": [], "teamFrom": "", "teamAt": "",
         "halt": None,  # {"kind": "day"|"bot", "at", "why", "flat"}
         "day": {"day": "", "start": None, "orders": 0, "buys": 0, "soft": False, "realized": 0.0, "closed": 0},
         "peak": 0.0, "streak": {"n": 0, "coolUntil": ""}, "fails": 0, "dataFails": 0, "hits": 0, "liveDays": [],
@@ -192,19 +194,22 @@ def make_broker(st: dict):
 _bg: set = set()  # 뒤에서 보내는 알림 (참조를 잡아 두어야 중간에 사라지지 않는다)
 
 
-async def _send(text: str, buttons: list | None, silent: bool) -> None:
+async def _send(cat: str, text: str, buttons: list | None, silent: bool) -> None:
     try:
-        await telegram.send(text, buttons, silent)
+        await pol.send(cat, text, buttons, silent)
     except Exception as e:  # noqa: BLE001 - 알림이 안 가도 봇은 돈다
         telegram.last_error = f"{telegram.now_text()} 봇 알림 실패: {e.__class__.__name__}"
 
 
-async def notify(text: str, buttons: list | None = None, silent: bool = False) -> None:
-    """활동 기록에 남기고 텔레그램으로 보낸다. 텔레그램이 느려도 주문·손절이 기다리지 않게 뒤에서 보낸다"""
+async def notify(text: str, buttons: list | None = None, silent: bool = False, cat: str = "bot_order") -> None:
+    """활동 기록에 남기고 텔레그램으로 보낸다 (종류: bot_halt 정지·경고 / bot_order 주문 / bot_report 요약). 지켜보기 중이면 모두 bot_watch (기본 꺼짐).
+    텔레그램이 느려도 주문·손절이 기다리지 않게 뒤에서 보낸다"""
     activity.log("autotrade", text, by="봇")
     if not telegram.configured():
         return
-    t = asyncio.get_running_loop().create_task(_send(text, buttons, silent))
+    if load()["mode"] == "watch":
+        cat = "bot_watch"
+    t = asyncio.get_running_loop().create_task(_send(cat, text, buttons, silent))
     _bg.add(t)
     t.add_done_callback(_bg.discard)
 
@@ -414,7 +419,7 @@ async def _halt(st: dict, kind: str, why: str, ev: list[str], flat: bool = False
     st["halt"] = {"kind": kind, "at": _iso(), "why": why, "flat": flat}
     ev.append(f"정지: {why}")
     tail = "오늘은 쉬고 다음 거래일에 다시 돕니다" if kind == "day" else "비밀번호로 직접 다시 켜야 합니다"
-    await notify(f"[봇] 정지: {why}\n{tail}" + ("\n보유는 전량 청산합니다" if flat else ""))
+    await notify(f"[봇] 정지: {why}\n{tail}" + ("\n보유는 전량 청산합니다" if flat else ""), cat="bot_halt")
     _save()
 
 
@@ -431,7 +436,7 @@ async def _fail(st: dict, L: dict, r: dict, ev: list[str], what: str) -> None:
 async def _data_fail(st: dict, e: Exception, ev: list[str]) -> None:
     st["dataFails"] += 1
     ev.append(f"데이터 실패 {st['dataFails']}번: {e.__class__.__name__}")
-    if st["dataFails"] == 4 and not (st["halt"] and st["halt"]["kind"] == "bot"):
+    if st["dataFails"] == DATA_FAIL_STOP and not (st["halt"] and st["halt"]["kind"] == "bot"):
         await _halt(st, "bot", "잔고·시세를 계속 못 받아 보유를 감시할 수 없습니다. 직접 확인하세요", ev)
 
 
@@ -453,7 +458,7 @@ async def _closed(st: dict, L: dict, code: str, now: datetime, ev: list[str]) ->
         st["streak"]["n"] += 1
         if st["streak"]["n"] >= L["streakStop"]:
             st["streak"]["coolUntil"] = _iso(now + timedelta(minutes=L["coolMin"]))
-            await notify(f"[봇] 연속 손실 {st['streak']['n']}번: {L['coolMin']}분 쉽니다 ({st['streak']['coolUntil'][11:16]}까지 새 매수 없음)")
+            await notify(f"[봇] 연속 손실 {st['streak']['n']}번: {L['coolMin']}분 쉽니다 ({st['streak']['coolUntil'][11:16]}까지 새 매수 없음)", cat="bot_halt")
     else:
         st["streak"]["n"] = 0
     name = market.NAMES.get(code) or code
@@ -551,7 +556,7 @@ async def _risk_cycle(st: dict, now: datetime, force_flat: str = "") -> list[str
     elif pnl_day <= -L["dailyLossWon"] * L["softPct"] / 100 and not d["soft"]:
         d["soft"] = True
         ev.append("경고선: 매수 크기를 절반으로 줄임")
-        await notify(f"[봇] 경고선: 오늘 {pnl_day:,.0f}원 (하루 한도 -{L['dailyLossWon']:,}원의 {L['softPct']}%). 새 매수 크기를 절반으로 줄입니다", silent=True)
+        await notify(f"[봇] 경고선: 오늘 {pnl_day:,.0f}원 (하루 한도 -{L['dailyLossWon']:,}원의 {L['softPct']}%). 새 매수 크기를 절반으로 줄입니다", silent=True, cat="bot_halt")
     if force_flat:
         reason, by = force_flat, "user"
     elif st["halt"] and st["halt"].get("flat"):
@@ -564,7 +569,7 @@ async def _risk_cycle(st: dict, now: datetime, force_flat: str = "") -> list[str
         why, how = reason, by
         if not why and not q:
             st["miss"][code] = st["miss"].get(code, 0) + 1
-            if st["miss"][code] >= 4:  # 약 2분 동안 시세를 못 받음: 보이지 않는 위험은 갖고 있지 않는다
+            if st["miss"][code] >= BLIND_MISS:  # 약 2분 동안 시세를 못 받음: 보이지 않는 위험은 갖고 있지 않는다
                 why, how = "시세를 2분 넘게 못 받아 청산", "blind"
         elif q:
             st["miss"].pop(code, None)
@@ -730,7 +735,7 @@ async def _decision_task(why: str = "정기") -> dict | None:
         for m in made:
             m["who"] = who
         st["debate"] = a.get("debate") or {}
-        keep = {k: rec.get(k) for k in ("at", "why", "view", "orders", "results", "error", "manager", "managerId", "block", "limitsIgnored")}
+        keep = {k: rec.get(k) for k in ("at", "why", "view", "orders", "results", "error", "manager", "managerId", "block", "limitsIgnored", "debate", "debateAt")}  # debate: 팀 회의 (회의 화면이 읽는다)
         st["decisions"] = (st["decisions"] + [keep])[-60:]
         _save()
         return rec
@@ -841,7 +846,7 @@ async def set_mode(mode: str, password: str = "", force: bool = False) -> dict:
         st["mode"] = mode
         _save()
     activity.log("autotrade", f"모드 {MODES[old]} → {MODES[mode]}", result=MODES[mode])
-    await notify(f"[봇] 모드: {MODES[old]} → {MODES[mode]}", silent=mode != "live")
+    await notify(f"[봇] 모드: {MODES[old]} → {MODES[mode]}", silent=mode != "live", cat="bot_report")
     return {"mode": mode}
 
 
@@ -863,7 +868,8 @@ def set_limits(password: str, new: dict) -> dict:
     return changed
 
 
-def set_team(from_id: str) -> list[dict]:
+def set_team(from_id: str, password: str = "") -> list[dict]:
+    """실전 부서에 둘 팀을 정한다 (가상 계좌의 팀 구성을 복사). 자동으로 돌고 있을 때는 누가 진짜 돈을 판단하느냐가 바뀌므로 비밀번호"""
     a = harness.account(from_id)
     if not a:
         raise HTTPException(404, "없는 가상 계좌입니다")
@@ -872,7 +878,9 @@ def set_team(from_id: str) -> list[dict]:
     except ValueError as e:
         raise HTTPException(400, str(e)) from None
     st = load()
-    st["team"], st["teamFrom"], st["debate"] = list(a["team"]), from_id, {}
+    if st["mode"] == "live":
+        settings.check_password(password)
+    st["team"], st["teamFrom"], st["teamAt"], st["debate"] = list(a["team"]), from_id, _iso(), {}
     _save()
     activity.log("autotrade", f"결정 팀: {a['name']} 의 팀")
     return [{"id": m["id"], "name": harness.agent_name(m), "role": m["role"]} for m in harness.team_of({"team": st["team"]})]
@@ -900,7 +908,7 @@ async def resume(password: str) -> dict:
         st["halt"], st["fails"], st["dataFails"], st["hits"], st["streak"] = None, 0, 0, 0, {"n": 0, "coolUntil": ""}
         st["peak"], st["day"]["start"] = 0.0, None  # 지금 평가를 새 기준으로 (안 그러면 바로 다시 멈춘다)
         _save()
-    await notify("[봇] 정지를 풀었습니다 (지금 평가가 새 기준)", silent=True)
+    await notify("[봇] 정지를 풀었습니다 (지금 평가가 새 기준)", silent=True, cat="bot_report")
     return {"ok": True}
 
 
@@ -923,6 +931,13 @@ async def decide_now() -> dict:
     return {"view": (rec or {}).get("view", ""), "results": (rec or {}).get("results", []), "error": (rec or {}).get("error", "") or st["lastError"]}
 
 
+def brief() -> dict:
+    """모든 화면 위의 띠가 읽는 한 줄 (모드, 정지 여부와 이유)"""
+    st = load()
+    h = st["halt"]
+    return {"mode": st["mode"], "halted": bool(h), "why": h["why"] if h else "", "kind": h["kind"] if h else ""}
+
+
 async def view() -> dict:
     st = load()
     L = limits(st)
@@ -936,7 +951,7 @@ async def view() -> dict:
         "halt": st["halt"], "cooling": halt_reason({**st, "halt": None}, now), "day": st["day"], "peak": st["peak"], "last": st["last"], "stats": st["stats"],
         "ramp": {"days": len(st["liveDays"]), "need": L["rampDays"], "factor": ramp_factor(st, L)}, "effPos": round(eff),
         "orders": [o for o in st["orders"] if o["at"].startswith(day)][-30:], "decisions": st["decisions"][-12:], "changed": st["changed"][-10:],
-        "team": [{"id": m["id"], "name": harness.agent_name(m), "role": m["role"]} for m in harness.team_of({"team": st["team"]})], "teamFrom": st["teamFrom"],
+        "team": [{"id": m["id"], "name": harness.agent_name(m), "role": m["role"]} for m in harness.team_of({"team": st["team"]})], "teamFrom": st["teamFrom"], "teamAt": st.get("teamAt", ""),
         "teams": [{"id": a["id"], "name": a["name"], "n": len(a["team"])} for a in harness.load()["accounts"]],
         "ai": ai.configured(), "telegram": telegram.configured(), "deciding": _deciding["on"], "blockWhy": decision_block(st, now), "session": market.kr_session(now),
         "global": {k: g[k] for k in ("orderLimit", "dailyMaxOrders", "dailyMaxAmount", "allowMarket", "emergency")},
@@ -999,6 +1014,7 @@ async def _daily_report(now: datetime) -> None:
         f"[봇] 오늘 요약 ({MODES[st['mode']]}) · 평가 손익 {la.get('pnlDay', 0):+,}원 · 주문 {d['orders']}번 (매수 {d['buys']}) · 청산 {d['closed']}건, 근사 실현 {d['realized']:+,.0f}원"
         + (f"\n남은 보유 {len(la.get('positions') or [])}종목 — 직접 확인하세요" if la.get("positions") else "") + (f"\n정지: {st['halt']['why']}" if st["halt"] else ""),
         silent=True,
+        cat="bot_report",
     )
 
 

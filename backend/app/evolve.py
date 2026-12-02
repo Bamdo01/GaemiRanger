@@ -13,7 +13,7 @@
 import time
 from datetime import datetime, timedelta
 
-from . import ai, ants, harness, market, settings, telegram
+from . import ai, ants, harness, market, notify as pol, settings, telegram
 
 MIN_SCORED = 5  # 채점된 판단이 이만큼 쌓여야 교훈을 쓴다 (우연을 실력으로 믿지 않게)
 SCORE_AFTER_H = 18  # 이 시간이 지난 판단부터 채점
@@ -382,7 +382,7 @@ async def hq_run(why: str = "정기") -> dict:
     harness._save()
     if telegram.configured() and not rec["error"]:
         try:
-            await telegram.send("\n".join(["[운용 본부] " + rec["view"][:300], *[f"- {x[:120]}" for x in rec["actions"]], *[f"실계좌 조언: {x[:150]}" for x in rec["real"]]]), silent=True)
+            await pol.send("hq", "\n".join(["[운용 본부] " + rec["view"][:300], *[f"- {x[:120]}" for x in rec["actions"]], *[f"실계좌 조언: {x[:150]}" for x in rec["real"]]]), silent=True)
         except Exception:  # noqa: BLE001
             pass
     return rec

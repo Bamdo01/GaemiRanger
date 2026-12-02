@@ -122,13 +122,13 @@ async def fake_market_poll() -> None:
 
 def apply_idle(live: bool, setter=setattr) -> None:
     """백그라운드 반복 작업을 멈춘다 (실시간 소켓, 감시, 알림, 지킴이, 하네스, 텔레그램). 가짜 모드는 시세 수집도 멈춘다"""
-    from app import alerts, autotrade, guard, harness, market, prices, realtime, routines, rules, telegram
+    from app import alerts, autotrade, company, guard, harness, market, prices, realtime, routines, rules, telegram
 
     async def idle(*a, **k):
         while True:
             await asyncio.sleep(3600)
 
-    for mod, name in ((realtime, "kis_forever"), (realtime, "upbit_forever"), (rules, "run_forever"), (alerts, "run_forever"), (guard, "run_forever"), (harness, "run_forever"), (routines, "run_forever"), (autotrade, "run_forever"), (telegram, "poll_forever")):
+    for mod, name in ((realtime, "kis_forever"), (realtime, "upbit_forever"), (rules, "run_forever"), (alerts, "run_forever"), (guard, "run_forever"), (harness, "run_forever"), (routines, "run_forever"), (autotrade, "run_forever"), (company, "run_forever"), (telegram, "poll_forever")):
         setter(mod, name, idle)
     if not live:
         setter(market, "poll_forever", fake_market_poll)  # 시세·잔고를 5초마다 새로 찍는다 (낡은 값 방지)
@@ -200,6 +200,67 @@ def seed_autotrade() -> None:
     autotrade._save()
 
 
+def seed_company() -> None:
+    """조직도·검증·회의 화면용 예시 (가짜 값). 팀 하나는 검증을 거의 다 채운 모양, 하나는 막 시작한 모양. 대기 사원·휴직 사원·텔레그램 기록도"""
+    from app import ants, autotrade, harness, market, notify
+    from tools import fakes
+
+    d = harness.load()
+    solo, team = d["accounts"][:2]
+    today = datetime.now(market.KST)
+
+    def history(a: dict, days: int, drift: float, wobble: list[float], kospi0=2480.0, sp0=5000.0) -> None:
+        v, eq = float(a["start"]), []
+        for i in range(days):
+            day = (today - timedelta(days=days - 1 - i)).strftime("%Y-%m-%d")
+            v *= 1 + drift + wobble[i % len(wobble)] / 100
+            row = {"day": day, "value": round(v)}
+            if i >= days - 14:  # 지수는 최근 2주만 기록돼 있는 것처럼
+                row["kospi"] = round(kospi0 * (1 + 0.0009 * i), 2)
+                row["sp500"] = round(sp0 * (1 + 0.0007 * i), 2)
+            eq.append(row)
+        a["equity"] = eq
+        a["createdAt"] = (today - timedelta(days=days - 1)).replace(hour=9, minute=0, second=0, microsecond=0).isoformat(timespec="seconds")
+
+    # 새 사원: 추세 개미는 팀에 넣고, 배당 개미는 대기, 쉬는 개미는 휴직
+    trend = ants.create({"role": "analyst", "persona": "momentum", "temper": "aggr", "name": "추세 개미"})
+    ants.create({"role": "analyst", "persona": "bogle", "temper": "cons", "name": "배당 개미"})
+    rest = ants.create({"role": "risk", "persona": "graham", "temper": "cons", "name": "쉬는 개미"})
+    ants.set_status(rest, "rest")
+    third = harness.create("추세 2인", [solo["team"][0]["ant"], trend["id"]])
+    history(team, 31, 0.0016, [0.35, -0.2, 0.5, -0.45, 0.25, 0.1, -1.4, 0.8])
+    history(third, 33, 0.0021, [0.3, -0.25, 0.45, -0.3, 0.2, 0.15, -0.9])
+    history(solo, 9, 0.0004, [0.6, -0.9, 0.3, -0.5, 0.4])
+    t = today.isoformat(timespec="seconds")
+    mk = lambda side, code, name, realized=None: {"at": t, "side": side, "market": "us", "code": code, "name": name, "qty": 3, "price": 100.0, "fx": 1400.0, "amount": 420_000, "fee": 1_050, "tax": 0, "by": "ai", "reason": "시험 매매", **({"realized": realized} if realized is not None else {})}  # noqa: E731
+    gains = (42_000, -18_000, 65_000, 31_000, -9_000, 54_000, 12_000, 28_000, -22_000, 47_000, 19_000)
+    team["trades"] += [mk("sell", "MSFT", "마이크로소프트", r) for r in gains]
+    third["trades"] += [mk("sell", "NVDA", "엔비디아", r) for r in gains[::-1]]
+    solo["trades"] += [mk("sell", "AAPL", "애플", r) for r in (-30_000, 12_000, -8_000)]
+    for a in (team, third):
+        mgr = a["team"][-1]["ant"] if a is team else a["team"][0]["ant"]
+        a["decisions"] += [{"at": (today - timedelta(days=i, hours=2)).isoformat(timespec="seconds"), "market": "us", "why": "정기", "view": "시험: 조용한 장", "orders": [], "results": [], "error": "", "managerId": mgr, "manager": "결정 개미"} for i in range(1, 12)]
+    team["decisions"].append({"at": (today - timedelta(hours=1)).isoformat(timespec="seconds"), "market": "kr", "why": "정기", "view": "시험: 오후에도 같은 판단", "orders": [], "results": [], "error": "", "managerId": team["team"][-1]["ant"], "manager": "결정 개미", "debateAt": t})
+    harness._save()
+    # 실전 부서의 회의: 가짜 AI 가 쓴 팀 토론을 그대로 (진짜 주문 없음)
+    st = autotrade.load()
+    talk = (team["decisions"][0].get("debate") or [])[:4]
+    if st["decisions"]:
+        st["decisions"][-1]["debate"] = talk
+        st["decisions"][-1]["block"] = ["QQQ"]
+    autotrade._save()
+    # 텔레그램: 최근에 보낸 것과 앱에만 남긴 것의 기록 (가짜)
+    for cat, text, sent, why in (
+        ("bot_order", "[봇] 매수 접수 · KODEX 200 2주 · 손절 -2.0% · 목표 +3.0%", True, ""),
+        ("news", "삼성전자: 시험 뉴스 제목", False, "앱에만 남김 (텔레그램 알림 설정에서 꺼져 있음)"),
+        ("news", "SK하이닉스: 시험 뉴스 제목", False, "앱에만 남김 (텔레그램 알림 설정에서 꺼져 있음)"),
+        ("move", "삼성전자 5분 사이 -3.6% (96,500원)", False, "앱에만 남김 (텔레그램 알림 설정에서 꺼져 있음)"),
+        ("move_big", "카카오 5분 사이 -9.1% (41,200원)", True, ""),
+        ("paper", "[가상 하네스] 국내 장 마감 보고", False, "앱에만 남김 (텔레그램 알림 설정에서 꺼져 있음)"),
+    ):
+        notify.record(cat, text, sent, why)
+
+
 def seed() -> None:
     """처음 켤 때 예시 기록을 만든다: 판단·토론·채점·교훈·본부 보고·알림. 가짜 AI·가짜 시세로"""
     import json
@@ -269,6 +330,7 @@ def main(argv: list[str] | None = None) -> None:
         try:
             seed()
             seed_autotrade()
+            seed_company()
         except Exception as e:  # noqa: BLE001 - 시드가 깨져도 서버는 띄우되 눈에 띄게 알린다
             print(f"경고: 예시 기록을 만들지 못했습니다 ({e.__class__.__name__}: {e})")
     if not (BACK.parent / "frontend" / "dist").exists():

@@ -167,6 +167,9 @@ def test_stop_tells_telegram_and_a_failed_message_does_not_stop_the_stops(monkey
     monkeypatch.setattr(telegram, "send", send)
     monkeypatch.setattr(config, "TELEGRAM_BOT_TOKEN", "x")
     monkeypatch.setattr(config, "TELEGRAM_CHAT_ID", "1")
+    from app import notify
+
+    notify.save({"cats": {"paper": True}})  # 가상 계좌 소식은 기본으로 앱에만 남는다. 이 시험은 켠 경우
     hold(a, "kr", "005930", 10, 70000.0)
     hold(a, "us", "MSFT", 3, 400.0)
     monkeypatch.setitem(PX, "005930", 50000.0)
