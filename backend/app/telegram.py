@@ -25,6 +25,10 @@ _client: httpx.AsyncClient | None = None
 # 버튼을 누르면 부를 함수: (요청 id, 승인 여부) → 결과 글자 (메시지에 덧붙임). auth 가 등록한다
 on_decision: Callable[[str, bool], str] | None = None
 last_error = ""
+# 다른 모듈이 등록해 두는 처리기 (이 파일이 그 모듈을 직접 부르지 않게). text_hooks: 글 → 처리했으면 True.
+# button_hooks: 단추 data 접두사("a:") → 함수(data) → 결과 글자 (실계좌 봇 autotrade.py 의 /정지 와 [봇 정지])
+text_hooks: list[Callable[[str], bool]] = []
+button_hooks: dict[str, Callable[[str], str]] = {}
 
 
 def configured() -> bool:
@@ -94,6 +98,8 @@ async def handle_update(u: dict) -> None:
     if m:
         # 내 대화방에서 내가 보낸 글만 (다른 사람이 봇을 찾아 말을 걸어도 무시)
         if str((m.get("chat") or {}).get("id")) == me and str((m.get("from") or {}).get("id")) == me and m.get("text"):
+            if any(h(m["text"]) for h in text_hooks):
+                return  # 봇 명령(/정지 …)은 AI 에게 보내지 않는다
             from . import guard
 
             asyncio.create_task(guard.on_text(m["text"]))  # AI 답은 오래 걸려서 폴링을 막지 않게
@@ -105,6 +111,16 @@ async def handle_update(u: dict) -> None:
     from_me = str((cq.get("from") or {}).get("id")) == me and str((msg.get("chat") or {}).get("id")) == me
     data = cq.get("data") or ""
     result = "처리할 수 없는 버튼입니다"
+    hook = button_hooks.get(data.split(":", 1)[0] + ":")
+    if from_me and hook:
+        result = hook(data)
+        try:
+            await call("answerCallbackQuery", callback_query_id=cq.get("id"), text=result[:180])
+        except RuntimeError:
+            pass
+        if msg.get("message_id"):
+            await edit(msg["message_id"], f"{msg.get('text', '')}\n\n→ {result} ({now_text('%H:%M')})")
+        return
     if from_me and data.startswith("g:"):
         from . import guard
 

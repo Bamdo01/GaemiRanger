@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import activity, ai, alerts, ants, auth, evolve, guard, config, harness, ledger, market, orders, prices, realtime, routines, rules, settings, telegram, views
+from . import activity, ai, alerts, ants, auth, autotrade, evolve, guard, config, harness, ledger, market, orders, prices, realtime, routines, rules, settings, telegram, views
 from .kis import URGENT, KISError, kis
 from .universe import UNIVERSE
 
@@ -33,6 +33,7 @@ async def lifespan(_: FastAPI):
         asyncio.create_task(guard.run_forever()),
         asyncio.create_task(harness.run_forever()),
         asyncio.create_task(routines.run_forever()),
+        asyncio.create_task(autotrade.run_forever()),
     ]
     yield
     for t in tasks:
@@ -927,6 +928,71 @@ async def post_pending_go(pid: str):
 async def post_pending_dismiss(pid: str):
     await rules.dismiss(pid)
     return {"ok": True}
+
+
+# ---------- 실계좌 봇 (autotrade.py): 개미 팀이 사용자 한도 안에서 당일 청산 트레이딩. 켜는 것(자동)만 비밀번호 ----------
+class AutoModeIn(BaseModel):
+    mode: str
+    password: str = ""
+    force: bool = False  # 봇이 산 보유가 있어도 그대로 두고 모드를 바꾼다
+
+
+class AutoLimitsIn(BaseModel):
+    password: str
+    limits: dict
+
+
+class AutoResumeIn(BaseModel):
+    password: str
+
+
+class AutoTeamIn(BaseModel):
+    source: str
+
+
+@app.get("/api/autotrade", dependencies=api)
+async def get_autotrade():
+    return await autotrade.view()
+
+
+@app.get("/api/autotrade/preflight", dependencies=api)
+async def get_autotrade_preflight():
+    return await autotrade.preflight()
+
+
+@app.post("/api/autotrade/mode", dependencies=api + [Depends(need_kis)])
+async def post_autotrade_mode(b: AutoModeIn):
+    return await autotrade.set_mode(b.mode, b.password, b.force)
+
+
+@app.put("/api/autotrade/limits", dependencies=api)
+def put_autotrade_limits(b: AutoLimitsIn):
+    return {"changed": autotrade.set_limits(b.password, b.limits)}
+
+
+@app.put("/api/autotrade/team", dependencies=api)
+def put_autotrade_team(b: AutoTeamIn):
+    return {"team": autotrade.set_team(b.source)}
+
+
+@app.post("/api/autotrade/halt", dependencies=api)
+def post_autotrade_halt():
+    return {"msg": autotrade.halt_now()}
+
+
+@app.post("/api/autotrade/resume", dependencies=api)
+async def post_autotrade_resume(b: AutoResumeIn):
+    return await autotrade.resume(b.password)
+
+
+@app.post("/api/autotrade/flatten", dependencies=api + [Depends(need_kis)])
+async def post_autotrade_flatten():
+    return {"events": await autotrade.flatten()}
+
+
+@app.post("/api/autotrade/decide", dependencies=api + [Depends(need_kis)])
+async def post_autotrade_decide():
+    return await autotrade.decide_now()
 
 
 @app.get("/api/stream", dependencies=api)

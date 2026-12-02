@@ -40,12 +40,12 @@ async def _no_net_async(*a, **k):
 httpx.HTTPTransport.handle_request = _no_net
 httpx.AsyncHTTPTransport.handle_async_request = _no_net_async
 
-from app import activity, ai, alerts, guard, harness, ledger, orders, rules, settings  # noqa: E402
+from app import activity, ai, alerts, autotrade, guard, harness, ledger, orders, rules, settings  # noqa: E402
 
 # 모듈마다 데이터 파일 이름. 시험마다 tmp_path 로 옮긴다
 FILES = [
     (activity, "FILE"), (alerts, "FILE"), (alerts, "SETTINGS"), (alerts, "SEEN"), (guard, "FILE"),
-    (harness, "FILE"), (ledger, "FILE"), (orders, "LOG"), (rules, "FILE"), (rules, "EVENTS"), (settings, "FILE"),
+    (autotrade, "FILE"), (harness, "FILE"), (ledger, "FILE"), (orders, "LOG"), (rules, "FILE"), (rules, "EVENTS"), (settings, "FILE"),
 ]
 
 
@@ -59,10 +59,13 @@ def isolated(tmp_path, monkeypatch):
         if hasattr(mod, name):
             monkeypatch.setattr(mod, name, tmp_path / f"{mod.__name__.split('.')[-1]}_{name}{pathlib.Path(getattr(mod, name)).suffix}")
     harness.data.clear()
+    autotrade.data.clear()
+    autotrade._deciding["on"] = False
     monkeypatch.setattr(ai, "ask_system", _ai_forbidden)
     monkeypatch.setattr(ai, "ask_once", _ai_forbidden, raising=False)
     yield tmp_path
     harness.data.clear()
+    autotrade.data.clear()
 
 
 @pytest.fixture

@@ -895,3 +895,32 @@ button.tb-open:hover { background: rgba(255, 255, 255, 0.04); border-radius: 14p
 .al-row.sel { background: var(--seg); }
 .al-row.sel:hover { background: var(--seg-on); }
 .ants-left .al-line { white-space: nowrap; }
+
+
+/* ---------- 실계좌 봇 카드 (2026-12-02) ---------- */
+.at-card { display: flex; flex-direction: column; gap: 8px; border-color: color-mix(in srgb, var(--dn) 40%, var(--line)); }
+.at-card .card-head { margin-bottom: 0; }
+.at-mode { align-self: flex-start; }
+.at-hint { margin: 0; }
+.at-alert { display: flex; flex-direction: column; gap: 4px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--dn); background: color-mix(in srgb, var(--dn) 10%, transparent); font-size: 13.5px; }
+.at-alert .btn { align-self: flex-start; margin-top: 4px; }
+.hn-state.at-halt { color: var(--dn); background: color-mix(in srgb, var(--dn) 14%, transparent); }
+.at-h { margin: 6px 0 0; font-size: 14px; font-weight: 800; }
+.at-grp { margin: 10px 0 4px; font-size: 12.5px; color: var(--sec); font-weight: 700; }
+.at-sum { margin: 0; }
+.at-pos, .at-orders { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.at-pos > li, .at-orders > li { display: flex; flex-wrap: wrap; gap: 2px 8px; align-items: baseline; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 13px; line-height: 1.45; }
+.at-pos > li:last-child, .at-orders > li:last-child { border-bottom: 0; }
+.at-why { flex-basis: 100%; }
+.at-fail { color: var(--dn); }
+.at-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.at-ask { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-radius: 12px; background: var(--seg); }
+.at-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.at-checks .ok > span { color: var(--up); font-weight: 800; }
+.at-checks .bad > span { color: var(--dn); font-weight: 800; }
+.at-checks .warn > span { color: var(--sec); font-weight: 800; }
+.at-team { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.at-lim-head { margin: 6px 0 0; }
+.at-note { margin-top: 4px; line-height: 1.5; }
+.at-foreign { line-height: 1.5; }
+.at-lim { display: block; font-weight: 500; line-height: 1.35; }

@@ -88,3 +88,20 @@ ssh -i ~/.ssh/LightsailDefaultKey-ap-southeast-2.pem ubuntu@15.135.201.31 "sudo 
 tar -czf dist.tgz -C ../frontend dist && scp -i ~/.ssh/LightsailDefaultKey-ap-southeast-2.pem dist.tgz ubuntu@15.135.201.31:/tmp/
 ssh -i ~/.ssh/LightsailDefaultKey-ap-southeast-2.pem ubuntu@15.135.201.31 "sudo chmod 644 /tmp/dist.tgz && sudo -u gaemi bash -c 'cd /opt/gaemiranger/app && rm -rf frontend/dist && tar -xzf /tmp/dist.tgz -C frontend' && sudo rm /tmp/dist.tgz && sudo systemctl restart gaemiranger"
 ```
+
+## 7. 실계좌 봇 켜고 끄기 (2026-12-02)
+
+개미 팀의 판단을 사용자 한도 안에서 진짜 주문으로 옮기는 봇이다 (당일 청산 트레이딩). 자세한 것은 `docs/pages/autotrade.md`. **서버에는 꺼짐으로 올라간다. 켜는 것은 사용자만 한다.**
+
+켜기 전에:
+1. 설정의 전역 한도를 봇보다 바깥으로: 1회 300,000원, 하루 20번, 하루 2,000,000원쯤 (비밀번호 필요).
+2. 개미 > 계좌 > `실계좌 봇` > `결정 팀` 을 고른다 (가상 계좌의 팀을 그대로 가져온다).
+3. `지켜보기` 로 며칠 본다. 주문 없이 개미가 낼 주문을 가상 장부에 기록한다.
+4. 주문 화면에서 소액 1건을 직접 내서 실전 주문이 되는지 확인한다 (봇은 한 번도 실전 주문을 내 본 적이 없다).
+5. `자동` → 시작 전 점검이 모두 통과하면 비밀번호.
+
+끄기: 카드의 `정지` (새 매수·판단만 멈추고 손절·마감 청산은 계속), 텔레그램 `/정지` · `/청산` · `/상태`, 알림의 [봇 정지] 단추, 설정의 비상 정지(모든 주문을 막음), `전량 청산`.
+
+하지 말 것: 봇이 도는 동안 같은 계좌에서 직접 사고팔기, 돈 넣고 빼기 (손실 한도가 오작동한다. 하려면 먼저 봇을 끄거나 정지했다가 다시 켠다).
+시험: `python check.py` (가짜 증권사·가짜 AI·가짜 시계, 진짜 주문은 한 번도 안 나감).
+

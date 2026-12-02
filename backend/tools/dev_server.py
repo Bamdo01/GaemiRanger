@@ -122,13 +122,13 @@ async def fake_market_poll() -> None:
 
 def apply_idle(live: bool, setter=setattr) -> None:
     """백그라운드 반복 작업을 멈춘다 (실시간 소켓, 감시, 알림, 지킴이, 하네스, 텔레그램). 가짜 모드는 시세 수집도 멈춘다"""
-    from app import alerts, guard, harness, market, prices, realtime, routines, rules, telegram
+    from app import alerts, autotrade, guard, harness, market, prices, realtime, routines, rules, telegram
 
     async def idle(*a, **k):
         while True:
             await asyncio.sleep(3600)
 
-    for mod, name in ((realtime, "kis_forever"), (realtime, "upbit_forever"), (rules, "run_forever"), (alerts, "run_forever"), (guard, "run_forever"), (harness, "run_forever"), (routines, "run_forever"), (telegram, "poll_forever")):
+    for mod, name in ((realtime, "kis_forever"), (realtime, "upbit_forever"), (rules, "run_forever"), (alerts, "run_forever"), (guard, "run_forever"), (harness, "run_forever"), (routines, "run_forever"), (autotrade, "run_forever"), (telegram, "poll_forever")):
         setter(mod, name, idle)
     if not live:
         setter(market, "poll_forever", fake_market_poll)  # 시세·잔고를 5초마다 새로 찍는다 (낡은 값 방지)
@@ -152,6 +152,52 @@ def apply_fakes(live: bool, setter=setattr) -> None:
         setter(harness, "_fx", lambda: 1400.0)
         setter(harness, "_context", fakes.context)
         setter(evolve, "_real_ctx", lambda: "[실제 계좌] 시험 데이터: 삼성전자 48%, 현금 3%")
+
+
+def apply_autotrade_fakes(setter=setattr) -> None:
+    """실계좌 봇 화면용 가짜: 한투 잔고(예시 예수금과 내가 가진 대한항공 1주)와 텔레그램 연결. 주문 길은 apply_safety 가 막아 둔다"""
+    import time
+
+    from app import autotrade, broker, telegram
+
+    async def snap(self):
+        return {"cash": 512_340, "cashTotal": 512_340, "positions": {"003490": {"code": "003490", "name": "대한항공", "qty": 1, "sellable": 1, "avg": 24_000, "price": 23_500}}, "at": time.time()}
+
+    setter(broker.RealBroker, "snapshot", snap)
+    setter(telegram, "configured", lambda: True)  # send 는 apply_safety 가 조용히 만들어 둠
+
+
+def seed_autotrade() -> None:
+    """실계좌 봇 카드의 예시 상태 (자동 운전 중인 것처럼). 시험 서버는 반복 작업을 안 돌려서 이 값이 그대로 보인다"""
+    from app import autotrade, harness, market
+
+    now = datetime.now(market.KST)
+    iso = lambda m: (now - timedelta(minutes=m)).isoformat(timespec="seconds")  # noqa: E731
+    harness.load()
+    autotrade.set_team("paper2")
+    st = autotrade.load()
+    st["mode"] = "live"
+    st["liveDays"] = ["2026-12-01", "2026-12-02"]
+    st["day"] = {"day": now.strftime("%Y-%m-%d"), "start": 512_340, "orders": 4, "buys": 2, "soft": False, "realized": -1_240.0, "closed": 1}
+    st["peak"] = 515_600
+    st["stats"] = {"n": 3, "win": 1, "pnl": -2_100.0}
+    st["last"] = {
+        "at": iso(0), "equity": 511_480, "cash": 363_380, "pnlDay": -860, "dd": 4_120, "kind": "real",
+        "positions": [{"code": "069500", "name": "KODEX 200", "qty": 2, "avg": 74_100, "price": 74_600, "stopPct": 2.0, "targetPct": 3.0, "since": iso(25)}],
+        "foreign": [{"code": "003490", "name": "대한항공", "qty": 1}],
+    }
+    mk = lambda m, side, code, name, qty, price, kind, by, why, **x: {"at": iso(m), "side": side, "code": code, "name": name, "qty": qty, "price": price, "kind": kind, "ok": True, "no": f"F{m}", "msg": "접수", "by": by, "reason": why, "shadow": False, "who": "", **x}  # noqa: E731
+    st["orders"] = [
+        mk(95, "buy", "102110", "TIGER 200", 3, 38_050, "limit", "ai", "장 초반 눌림 뒤 반등 확인", stopPct=1.5, targetPct=2.5),
+        mk(70, "sell", "102110", "TIGER 200", 3, 37_480, "market", "stop", "손절 -1.5% 도달 (진입 38,050원 → 37,480원)"),
+        mk(25, "buy", "069500", "KODEX 200", 2, 74_100, "limit", "ai", "코스피 상승 추세에서 대표 ETF 로 분산", stopPct=2.0, targetPct=3.0),
+        {**mk(24, "buy", "005930", "삼성전자", 1, 194_300, "limit", "ai", "대형주 추가"), "ok": False, "msg": "한도 안에서 살 수 있는 수량이 없음 (1주 194,300원, 가장 좁은 한도 '종목당 한도' 150,000원)"},
+    ]
+    st["decisions"] = [
+        {"at": iso(40), "view": "지수는 강보합, 거래대금이 줄어 추격은 피한다. 보유 없이 지켜본다.", "orders": [], "results": [], "error": "", "manager": "균형 결정자", "limitsIgnored": False},
+        {"at": iso(26), "view": "코스피200 ETF 가 시가 위에서 버틴다. 작은 크기로 진입한다.", "orders": [{"side": "buy", "code": "069500", "amountKrw": 150_000}], "results": ["접수: KODEX 200 2주 매수 (지정가 74,100원, 손절 -2.0% · 목표 +3.0%)"], "error": "", "manager": "균형 결정자", "limitsIgnored": True},
+    ]
+    autotrade._save()
 
 
 def seed() -> None:
@@ -217,10 +263,12 @@ def main(argv: list[str] | None = None) -> None:
     apply_idle(args.live)
     apply_fakes(args.live)
     if not args.live:
+        apply_autotrade_fakes()
         market.indices["sp500"] = {"id": "sp500", "name": "S&P 500", "value": 5100.0, "prev": 5050}
     if not args.no_seed and not args.live:  # --live 에서는 예시 기록을 만들지 않는다 (만드는 데 쓴 별도 이벤트 루프가 한투 연결을 망가뜨림)
         try:
             seed()
+            seed_autotrade()
         except Exception as e:  # noqa: BLE001 - 시드가 깨져도 서버는 띄우되 눈에 띄게 알린다
             print(f"경고: 예시 기록을 만들지 못했습니다 ({e.__class__.__name__}: {e})")
     if not (BACK.parent / "frontend" / "dist").exists():

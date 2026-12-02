@@ -8,6 +8,8 @@
 - 보고: 국내 장 마감 뒤(15:45)와 미국 장 마감 뒤(06:15) 텔레그램
 
 진짜 계좌 주문(orders.py)은 부르지 않는다. 진짜 계좌로 넓히는 것은 가상 성적을 보고 따로 정한다.
+2026-12-02 사용자가 실계좌 봇을 정했다: autotrade.py 가 이 파일의 판단 함수(decide)에 주문 함수(executor)와 자료 함수(context)를 건네 준다.
+이 파일은 여전히 주문 코드를 모른다 (import 도 호출도 없음, tests/test_autotrade.py 가 확인). 실계좌에서는 개미가 한도를 못 바꾼다 (a["real"]).
 
 2026-11-25 자율: 한도·투자 범위·판단 주기는 계좌마다 AI 가 스스로 정한다 (HARD 범위 안).
 코드에 남긴 것은 두 가지: 계좌가 시작 대비 -30% 면 정지, 현금이 마이너스(빚)가 되는 매수 금지.
@@ -387,7 +389,15 @@ SYSTEM = """너는 '개미레인저' 앱의 가상 투자 하네스를 맡은 �
 한도를 바꾸고 싶으면 같은 JSON 에 "limits": {"maxPosPct": 25, "universe": "wide", ...} 와 "limitsWhy": "이유" 를 더한다 (바꿀 것만)."""
 
 
+def _pr(a: dict, key: str, default: str = "") -> str:
+    """계좌에 지시문 덮어쓰기가 있으면 그것을 쓴다 (실계좌 봇 autotrade.py 가 넣는다. 가상 계좌에는 없다)"""
+    return str((a.get("prompt") or {}).get(key) or default)
+
+
 def limits_text(a: dict) -> str:
+    fixed = _pr(a, "limits")
+    if fixed:
+        return fixed
     L = lim(a)
     lo = {k: f"{v[0]}~{v[1]}" for k, v in HARD.items()}
     return (
@@ -501,13 +511,16 @@ def _parse(text: str, need_orders: bool = True) -> dict:
     return d
 
 
-async def decide(a: dict, mkt: str, why: str = "정기") -> dict:
-    """AI 에게 묻고, 주문안을 하나씩 검사해 가상 체결. 판단 기록을 돌려준다"""
+async def decide(a: dict, mkt: str, why: str = "정기", executor=None, context=None) -> dict:
+    """AI 에게 묻고, 주문안을 하나씩 검사해 가상 체결. 판단 기록을 돌려준다.
+
+    executor·context 는 실계좌 봇(autotrade.py)이 넘긴다: 주문안을 어떻게 처리할지(executor)와 AI 에게 보여 줄 자료(context).
+    이 파일은 주문 코드를 모른다. 부르는 쪽이 함수를 건네줄 뿐이다. a["real"] 이면 AI 가 한도를 바꾸려는 말은 무시한다 (한도는 사용자 것)"""
     async with _lock:
         state["running"] = f"{a['id']}:{mkt}"
         rec = {"at": _iso(), "market": mkt, "why": why, "view": "", "orders": [], "results": [], "error": ""}
         try:
-            ctx = await _context(a, mkt)
+            ctx = await (context or _context)(a, mkt)
             team = team_of(a)
             mgr = next((m for m in team if m["role"] == "manager"), None)
             if not mgr:
@@ -520,7 +533,9 @@ async def decide(a: dict, mkt: str, why: str = "정기") -> dict:
                 rec["manager"] = agent_name(mgr)
                 rec["managerId"] = mgr["id"]
             rec["view"] = str(d.get("view") or "")[:400]
-            if isinstance(d.get("limits"), dict):
+            if isinstance(d.get("limits"), dict) and a.get("real"):
+                rec["limitsIgnored"] = True  # 실계좌 한도는 사용자 것: 개미가 바꾸려 해도 읽지 않는다
+            elif isinstance(d.get("limits"), dict):
                 ch = set_limits(a, d["limits"], d.get("limitsWhy") or "", rec.get("manager") or "AI")
                 if ch:
                     rec["limits"] = ch
@@ -534,7 +549,7 @@ async def decide(a: dict, mkt: str, why: str = "정기") -> dict:
                     rec["results"].append("거절: 이번 판단의 시장이 아님")
                     continue
                 rec["orders"].append(o)
-                r = await execute(a, o, "ai")
+                r = await (executor or execute)(a, o, "ai")
                 rec["results"].append(r)
                 if r.startswith("체결"):
                     tr = a["trades"][-1]
@@ -597,20 +612,24 @@ def _agent_system(a: dict, m: dict, mkt: str) -> str:
     role, rdesc = ROLES[m["role"]]
     pname, pdesc = PERSONAS[m["persona"]]
     tname, tdesc = TEMPERS[m["temper"]]
+    intro = _pr(a, "intro", "'{name}' 가상 투자 계좌(진짜 돈이 아님)를 굴리는 팀의 {role}다.").format(name=a["name"], role=role)
     head = (
-        f"너는 '{m.get('name') or role}'라는 개미다. '{a['name']}' 가상 투자 계좌(진짜 돈이 아님)를 굴리는 팀의 {role}다. {rdesc}\n"
+        f"너는 '{m.get('name') or role}'라는 개미다. {intro} {rdesc}\n"
         f"투자관: {pname} — {pdesc}\n성향: {tname} — {tdesc}\n"
         + (ants.profile_text(m) + "\n" if ants.profile_text(m) else "")
-        + 
-        "근거는 주어진 데이터(가격, 오늘 등락률, 알림·뉴스 제목, 보유 현황, 팀원 의견)만 쓴다. 데이터에 없는 뉴스·실적은 지어내지 않는다. 한국어로 짧게.\n"
-        f"이번에 다루는 시장은 {'국내' if mkt == 'kr' else '미국'} 하나뿐이다. 목표는 시장 평균(코스피·S&P500)보다 더 버는 것이다.\n" + limits_text(a)
+        + _pr(a, "basis", "근거는 주어진 데이터(가격, 오늘 등락률, 알림·뉴스 제목, 보유 현황, 팀원 의견)만 쓴다. 데이터에 없는 뉴스·실적은 지어내지 않는다. 한국어로 짧게.")
+        + "\n"
+        + f"이번에 다루는 시장은 {'국내' if mkt == 'kr' else '미국'} 하나뿐이다. "
+        + _pr(a, "goal", "목표는 시장 평균(코스피·S&P500)보다 더 버는 것이다.")
+        + "\n"
+        + limits_text(a)
     )
     ls = lessons_text(a, m["id"])
     if ls:
         head += "\n\n" + ls
     if m["role"] == "manager":
         # 매니저는 단독 AI 와 같은 답 형식 (주문안 JSON, 한도 바꾸기 포함)
-        return head + "\n\n" + SYSTEM[SYSTEM.index("답은 JSON 하나만") :]
+        return head + "\n\n" + _pr(a, "answer", SYSTEM[SYSTEM.index("답은 JSON 하나만") :])
     return head
 
 
@@ -622,7 +641,7 @@ def solo_system(a: dict, m: dict) -> str:
     me = f"\n\n[너] '{m.get('name')}' 개미. 성향 {TEMPERS[m['temper']][0]}, 투자관 {PERSONAS[m['persona']][0]} — {PERSONAS[m['persona']][1]}"
     if ants.profile_text(m):
         me += "\n" + ants.profile_text(m)
-    return SYSTEM + me + "\n\n" + limits_text(a) + ("\n\n" + ls if ls else "")
+    return _pr(a, "system", SYSTEM) + me + "\n\n" + limits_text(a) + ("\n\n" + ls if ls else "")
 
 
 def _say(m: dict, d: dict) -> dict:

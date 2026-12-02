@@ -7,6 +7,7 @@ import AntFace from './AntFace';
 import type { Ant } from './AntsDex';
 import { TeamBuilder, TeamPanel } from './TeamBuilder';
 import { teamError } from './teamRules';
+import AutoTradeCard from './AutoTradeCard';
 
 // 투자 하네스 (2026-11-25): 계좌 하나를 맡아 굴리는 자동매매 틀. 지금은 가상 계좌(1천만 원)만.
 // AI 가 1시간마다 판단하고, 한도는 서버 코드가 강제한다. 진짜 계좌 주문은 하지 않는다.
@@ -65,6 +66,7 @@ export function AccountsTab({ x, reload }: { x: View; reload: () => void }) {
   const [adding, setAdding] = useState(false);
   return (
     <>
+      <AutoTradeCard />
       <div className="m-acct hn-acct" role="group" aria-label="가상 계좌 고르기">
         {x.accounts.map((a) => (
           <button key={a.id} type="button" aria-pressed={a.id === sel.id} onClick={() => pick(a.id)}>
