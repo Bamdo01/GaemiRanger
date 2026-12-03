@@ -1,0 +1,46 @@
+/* 게임 화면 (넓은 화면 전용). 도트 느낌: 각진 모서리, 굵은 테두리, 꿀색 강조 */
+.game { position: fixed; inset: 0; background: #2b2540; overflow: hidden; color: #2b1d2e; font-family: 'Noto Sans KR', system-ui, sans-serif; }
+.g-base { position: absolute; left: 0; top: 0; image-rendering: pixelated; touch-action: manipulation; cursor: pointer; }
+.g-ui { position: absolute; left: 0; top: 0; pointer-events: none; }
+.g-grow { flex: 1; }
+
+.g-hud { position: absolute; left: 12px; right: 12px; top: 10px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; pointer-events: none; }
+.g-hud > * { pointer-events: auto; }
+.g-logo { font-family: Jua, 'Noto Sans KR', sans-serif; font-weight: 400; font-size: 20px; color: #f7eeda; text-shadow: 2px 2px 0 #2b1d2e; margin-right: 4px; }
+.g-chip { background: #fffaf0; color: #2b1d2e; border: 3px solid #2b1d2e; padding: 2px 10px; font-size: 13px; line-height: 1.5; border-radius: 4px; }
+button.g-chip { cursor: pointer; font-family: Jua, 'Noto Sans KR', sans-serif; box-shadow: 0 3px 0 #2b1d2e; }
+button.g-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 #2b1d2e; }
+.g-chip.halt { background: #ffd0cc; border-color: #8e2f2b; color: #5c1612; }
+
+.g-help { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: #fffaf0e6; border: 3px solid #2b1d2e; padding: 2px 12px; font-size: 13px; border-radius: 4px; pointer-events: none; white-space: nowrap; }
+.g-outfit { position: absolute; left: 12px; bottom: 10px; display: flex; gap: 6px; }
+.g-outfit button { width: 30px; height: 30px; border: 3px solid #fffaf0; border-radius: 4px; cursor: pointer; padding: 0; }
+.g-outfit button[aria-pressed='true'] { border-color: #f5b731; }
+
+.g-panel { position: absolute; right: 12px; top: 56px; width: 340px; max-height: calc(100% - 120px); overflow: auto; background: #fffaf0; border: 4px solid #2b1d2e; border-radius: 6px; padding: 14px 16px 16px; box-shadow: 0 5px 0 #2b1d2e; }
+.g-panel h2 { margin: 0 0 4px; font-family: Jua, 'Noto Sans KR', sans-serif; font-weight: 400; font-size: 22px; }
+.g-x { position: absolute; right: 8px; top: 6px; width: 32px; height: 32px; border: 3px solid #2b1d2e; background: #f5b731; font-size: 20px; line-height: 1; cursor: pointer; border-radius: 4px; }
+.g-sec { color: #79634b; font-size: 13px; margin: 4px 0 8px; }
+.g-badge { display: inline-block; background: #f5b731; color: #2b1d2e; border: 2px solid #2b1d2e; padding: 0 6px; font-size: 11px; font-weight: 700; border-radius: 3px; margin-right: 4px; }
+.g-who { display: flex; gap: 12px; align-items: center; margin-bottom: 8px; }
+.g-who img { width: 72px; height: 72px; image-rendering: pixelated; border: 3px solid #2b1d2e; border-radius: 4px; padding: 4px; }
+.g-row { display: grid; grid-template-columns: auto 1fr auto; gap: 8px; align-items: center; margin: 8px 0; font-size: 14px; }
+.g-bar { height: 12px; background: #efe3c6; border: 2px solid #2b1d2e; overflow: hidden; }
+.g-bar i { display: block; height: 100%; background: #f5b731; }
+.g-btn { min-height: 38px; padding: 2px 14px; border: 3px solid #2b1d2e; background: #fffaf0; font-family: Jua, 'Noto Sans KR', sans-serif; font-size: 15px; cursor: pointer; box-shadow: 0 3px 0 #2b1d2e; border-radius: 4px; color: #2b1d2e; }
+.g-btn.p { background: #f5b731; }
+.g-btn:active:not(:disabled) { transform: translateY(2px); box-shadow: 0 1px 0 #2b1d2e; }
+.g-btn:disabled { opacity: 0.5; cursor: default; }
+.g-evs { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.g-note { color: #8e2f2b; font-size: 13px; margin: 6px 0; }
+.g-log p { margin: 3px 0; font-size: 14px; }
+
+/* 사장실 컴퓨터: 지금 웹앱이 모니터 창으로 열린다 */
+.g-win-back { position: absolute; inset: 0; background: #1a1428cc; display: grid; place-items: center; animation: g-fade 0.15s ease-out; }
+.g-win { width: min(1280px, 94vw); height: 90vh; background: #3a3f4d; border: 6px solid #2b2f3a; border-radius: 14px; box-shadow: 0 0 0 4px #14161d, 0 12px 0 #14161d; display: flex; flex-direction: column; overflow: hidden; animation: g-pop 0.18s ease-out; }
+.g-win-bar { display: flex; align-items: center; gap: 10px; padding: 6px 10px; background: #2b2f3a; color: #e8ecf5; font-family: Jua, 'Noto Sans KR', sans-serif; }
+.g-led { width: 10px; height: 10px; background: #4be08a; border-radius: 50%; box-shadow: 0 0 6px #4be08a; }
+.g-win-body { flex: 1; overflow: auto; background: var(--bg, #0b1020); color: var(--ink, #e8ecf5); position: relative; }
+@keyframes g-fade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes g-pop { from { transform: scale(0.92); } to { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .g-win, .g-win-back { animation: none; } }

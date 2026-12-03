@@ -14,6 +14,7 @@ import StockPage, { StockHome } from './StockPage';
 import { useCardTables } from './cardTables';
 import { useIsMobile, usePalette } from './hooks';
 import Icon from './Icon';
+import { NO_GAME_KEY } from './game/prefs';
 
 const MENU: [string, string][] = [
   ['market', '시장'],
@@ -26,7 +27,7 @@ const MENU: [string, string][] = [
   ['settings', '설정'],
 ];
 
-export default function App() {
+export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   const palette = usePalette();
   const { status, live, checked, refresh } = useServer();
   const mode = useMode();
@@ -56,6 +57,11 @@ export default function App() {
           ))}
         </nav>
         <span className="grow" />
+        {!mobile && !embedded && (
+          <a href="#/game" className="btn sm" title="게임 화면으로 보기" onClick={() => localStorage.removeItem(NO_GAME_KEY)}>
+            게임으로 보기
+          </a>
+        )}
         {bot && bot.mode !== 'off' && (
           <Link to="/ants?bot=1" className={`badge bot ${bot.halted ? 'halt' : bot.mode}`} aria-label={`실계좌 봇 ${bot.mode === 'live' ? '자동' : '지켜보기'}${bot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
             봇 {bot.mode === 'live' ? '자동' : '지켜보기'}
