@@ -4,7 +4,9 @@ import { api, post, put, refreshAll, usePoll } from './api';
 import AntFace from './AntFace';
 import { AccountPanels, useHarness, type Acct, type View } from './HarnessPage';
 import { Faces } from './OrgView';
-import { GraphTab, GraphView } from './TeamGraph';
+import { GraphView } from './TeamGraph';
+import { FlowTab } from './TeamFlow';
+import { OutcomeList } from './CompanyStatus';
 import { TeamPanel } from './TeamBuilder';
 import { dayLabel, MARKET_NAME, pctText, ROLE_NAME, stamp, toneOf, useCompany, type BossNote, type Criterion, type CurvePt, type Meeting, type TeamGraphData, type MeetingPage, type TeamCard, type Talk, type Verify } from './company';
 import { fmt } from './lib';
@@ -15,7 +17,7 @@ import { Empty, ErrorBox, Loading, Modal, Progress, scrollToEnd, usePageTitle } 
 type Tab = 'meetings' | 'graph' | 'verify' | 'members' | 'account';
 const TABS: [Tab, string][] = [
   ['meetings', '회의'],
-  ['graph', '연결'],
+  ['graph', '업무'],
   ['verify', '검증'],
   ['members', '구성'],
   ['account', '계좌'],
@@ -135,7 +137,7 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
       {/* 머리와 탭은 고정, 이 안만 스크롤된다 */}
       <div className="co-room-body" data-scroll>
         {tab === 'meetings' && (co.data || co.error ? <MeetingsTab a={a} x={x} isLive={!!isLive} reload={reload} /> : <Loading rows={4} label="회의 기록을 불러오는 중" />)}
-        {tab === 'graph' && <GraphTab tid={a.id} live={!!isLive} />}
+        {tab === 'graph' && <FlowTab tid={a.id} live={!!isLive} />}
         {tab === 'verify' && <VerifyTab a={a} card={card} onDone={() => { co.reload(); reload(); }} />}
         {tab === 'members' && <MembersTab a={a} x={x} reload={() => { reload(); co.reload(); }} />}
         {tab === 'account' && <AccountPanels a={a} x={x} reload={reload} />}
@@ -219,9 +221,9 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
   const items: Item[] = [...[...list].reverse().map((m) => ({ at: m.at, m })), ...(src === 'paper' ? (notes.data?.items ?? []).map((n) => ({ at: n.at, n })) : [])].sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : 0));
   return (
     <section className="co-meet" aria-label={`${a.name} 회의 기록`}>
-      {flow.data && flow.data.edges.length > 0 && (
+      {flow.data && flow.data.custom && flow.data.edges.length > 0 && (
         <details className="co-flow">
-          <summary>의견이 넘어가는 길 보기</summary>
+          <summary>고친 보고 체계 보기</summary>
           <GraphView g={flow.data} edges={flow.data.edges} />
         </details>
       )}
@@ -287,15 +289,14 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
       {msg && <p className={msg.startsWith('안 됨') || msg.includes('실패') ? 'o-warn' : 'o-ok'} role="status">{msg}</p>}
       <div ref={bottom} />
       {src === 'paper' && (
+        <div className="co-meet-bar">
         <form className="co-boss-bar" onSubmit={(e) => { e.preventDefault(); void sendNote(); }}>
           <textarea className="in" rows={1} maxLength={200} value={say} placeholder="사장 한마디 (참고만 합니다. 한도·주문은 못 바꿉니다)" aria-label="사장 한마디" onChange={(e) => setSay(e.target.value)} />
           <button type="submit" className="btn pri" disabled={!say.trim() || busy === 'note'}>
             보내기
           </button>
         </form>
-      )}
-      {src === 'paper' && (
-        <div className="co-meet-bar">
+
           {!x.ai && <span className="sub">AI 가 연결돼 있지 않아 회의를 못 엽니다</span>}
           {(['kr', 'us'] as const).map((m) => (
             <button key={m} type="button" className="btn" disabled={!canRun()} onClick={() => run(m)}>
@@ -351,6 +352,11 @@ function MeetingView({ m }: { m: Meeting }) {
         {m.why !== '정기' && <small>{m.why}</small>}
         {m.kind === 'follow' && m.debateAt && <small>아침 토론({m.debateAt.slice(11, 16)}) 기준</small>}
       </header>
+      <p className="co-concl">
+        <b>결론</b>
+        <span className={d.error ? 'dn' : ''}>{d.error ? '판단 실패' : d.orders.length ? d.orders.map((o) => `${o.side === 'buy' ? '매수' : '매도'} ${o.code}`).join(', ') : '주문 없음'}</span>
+        {!d.error && d.view && <small>{d.view}</small>}
+      </p>
       {m.talk.length > 0 && (
         <ul className="co-talk">
           {m.talk.map((t, i) => (
@@ -368,6 +374,7 @@ function MeetingView({ m }: { m: Meeting }) {
           {d.error ? <p className="o-warn">판단에 실패했습니다: {d.error}</p> : <p>{d.view || '(판단 글이 없습니다)'}</p>}
           {d.limits.length > 0 && <p className="sub">한도 바꿈: {d.limits.join(', ')}{d.limitsWhy ? ` · ${d.limitsWhy}` : ''}</p>}
           {d.limitsIgnored && <p className="sub">한도 변경 시도는 무시됨</p>}
+          {d.boss && <p className="sub">사장 한마디 → {d.noteReply || '답 없음'}</p>}
           {d.orders.length > 0 ? (
             <ul className="co-orders">
               {d.orders.map((o, i) => (
@@ -384,6 +391,7 @@ function MeetingView({ m }: { m: Meeting }) {
           )}
         </div>
       </div>
+      <OutcomeList list={m.outcomes} />
     </article>
   );
 }

@@ -819,6 +819,7 @@ async def _team(a: dict, mkt: str, ctx: str, rec: dict) -> dict:
     note = boss_note_text(a)
     if note:
         ctx += "\n\n[사장 한마디 (참고만 한다. 한도·규칙·주문 방식은 바꿀 수 없다)]\n" + note
+        rec["boss"] = note[:400]
     day = _now().strftime("%Y-%m-%d") if mkt == "kr" else market.us_time().strftime("%Y-%m-%d")
     last = (a.setdefault("debate", {}).get(mkt)) or {}
     full = last.get("day") != day
@@ -845,7 +846,11 @@ async def _team(a: dict, mkt: str, ctx: str, rec: dict) -> dict:
     msrcs = {e["from"]: e["w"] for e in graph_of(a)["edges"] if e["to"] == mgr["id"]}
     said = _said_text(deb["talk"], msrcs or None)  # 결정자에게 오는 연결이 하나도 없으면 모두 읽는다 (결정자가 아무것도 못 읽는 일을 막는다)
     prompt = ctx + f"\n\n[오늘 팀 토론 ({deb['at'][11:16]})]\n{said}\n[리스크 관리자가 반대한 종목 (매수 금지)] {', '.join(deb['block']) or '없음'}\n\n" + ("위 토론을 모아 최종 판단과 주문안을 JSON 으로." if full else "토론 뒤 가격이 바뀌었을 수 있다. 지금 데이터로 다시 보고 최종 판단과 주문안을 JSON 으로 (바꿀 이유가 없으면 주문 없음).")
+    if note:
+        prompt += '\n\n사장 한마디가 있었다. JSON 에 "note": "그 한마디를 이번 판단에 반영했는지 한 문장 (반영함 / 일부 반영 / 반영 안 함 + 이유)" 도 넣어라. 한도·규칙은 바꿀 수 없다.'
     d = _parse(await ai.ask_system(_agent_system(a, mgr, mkt), prompt))
+    if note:
+        rec["noteReply"] = str(d.get("note") or "")[:200]
     rec["manager"] = agent_name(mgr)
     rec["managerId"] = mgr["id"]
     return d
@@ -866,6 +871,14 @@ async def _snapshot(a: dict) -> None:
         if v:
             eq[-1][key] = round(float(v), 2)
     a["equity"] = eq[-400:]
+
+
+async def make_report(a: dict, title: str) -> str:
+    """마감 보고서를 만들어 계좌에 남기고(앱에서 본다) 글을 돌려준다. 텔레그램으로 보내는 건 부른 쪽이 정한다"""
+    text = await report(a, title)
+    a["reports"] = [*(a.get("reports") or []), {"at": _iso(), "title": title, "text": text}][-20:]
+    _save()
+    return text
 
 
 async def report(a: dict, title: str) -> str:
@@ -926,8 +939,9 @@ async def run_forever() -> None:
                             if (n.hour, n.minute) >= (hh, mm) and (n.hour, n.minute) < (hh + 1, mm) and a["reported"].get(tag) != key:
                                 a["reported"][tag] = key
                                 _save()
+                                text = await make_report(a, title)  # 텔레그램이 없어도 앱에 남긴다
                                 if telegram.configured():
-                                    await pol.tell("paper", await report(a, title), silent=True)
+                                    await pol.tell("paper", text, silent=True)
                                 # 마감 보고 뒤 복기: 채점하고 팀원마다 교훈을 고쳐 쓴다
                                 await evolve.review(a, tag)
                     _save()

@@ -342,3 +342,56 @@ a.rb-chip:hover { border-color: var(--sec); }
 .co-say.boss .co-bubble { border-left-width: 1px; border-right: 3px solid var(--accent, #f5b731); border-radius: 16px 4px 16px 16px; background: color-mix(in srgb, var(--accent, #f5b731) 12%, var(--panel)); flex: 0 1 auto; }
 .co-boss-bar { display: flex; gap: 8px; align-items: flex-end; margin-top: 4px; }
 .co-boss-bar textarea { flex: 1 1 auto; min-height: 44px; max-height: 120px; resize: none; }
+
+/* 회사 현황: 지금·결재함·업무 일지 */
+.co-status { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 12px 0; }
+@media (max-width: 720px) { .co-status { grid-template-columns: 1fr; } }
+.co-now, .co-inbox, .co-journal { padding: 12px 14px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
+.co-now h2, .co-inbox h2, .co-journal h2 { margin: 0 0 8px; font-size: 15px; }
+.co-inbox h2 small { margin-left: 6px; padding: 1px 8px; border-radius: 99px; background: var(--seg); font-size: 11.5px; }
+.co-now ul, .co-inbox ul, .co-journal ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.co-now li { display: flex; align-items: center; gap: 8px; font-size: 13.5px; }
+.co-now li.now { font-weight: 800; color: var(--accent, #f5b731); }
+.co-now li.warn { color: var(--dn); }
+.co-now li i { width: 8px; height: 8px; border-radius: 50%; background: var(--accent, #f5b731); animation: co-pulse 1.2s infinite; }
+@keyframes co-pulse { 50% { opacity: 0.3; } }
+@media (prefers-reduced-motion: reduce) { .co-now li i { animation: none; } }
+.co-inbox-i { display: flex; justify-content: space-between; align-items: center; gap: 8px; width: 100%; min-height: 40px; padding: 8px 12px; text-align: left; font: inherit; font-size: 13.5px; color: var(--ink); background: var(--seg); border: 0; border-left: 4px solid var(--sec); border-radius: 8px; cursor: pointer; }
+.co-inbox-i.halt, .co-inbox-i.order { border-left-color: var(--dn); }
+.co-inbox-i.ready { border-left-color: var(--up); }
+.co-inbox-i.advice { border-left-color: var(--accent, #f5b731); }
+.co-journal { margin-top: 12px; }
+.co-journal header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.co-journal header h2 { margin: 0; }
+.co-journal header .seg { flex-wrap: wrap; }
+.co-journal li { display: grid; grid-template-columns: 84px auto 1fr; align-items: baseline; gap: 8px; font-size: 13.5px; padding: 6px 0; border-top: 1px solid var(--line); }
+.co-journal li time { color: var(--sec); font-variant-numeric: tabular-nums; font-size: 12px; }
+.co-journal li pre { white-space: pre-wrap; margin: 6px 0 0; font: inherit; font-size: 12.5px; color: var(--sec); }
+.co-journal .jr-link { text-align: left; padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+@media (max-width: 720px) { .co-journal li { grid-template-columns: 1fr auto; } .co-journal li time { grid-column: 1; } .co-journal li > :last-child { grid-column: 1 / -1; } }
+/* 업무 흐름 */
+.fl { list-style: none; margin: 8px 0 12px; padding: 0; display: flex; flex-direction: column; gap: 0; }
+.fl-step { position: relative; display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; margin-bottom: 18px; background: var(--panel); border: 1px solid var(--line); border-left: 4px solid var(--sec); border-radius: 12px; }
+.fl-step:not(:last-child)::after { content: '↓'; position: absolute; left: 22px; bottom: -20px; font-size: 16px; color: var(--sec); }
+.fl-step.role-strategist { border-left-color: #6d8fe8; }
+.fl-step.role-analyst { border-left-color: var(--up); }
+.fl-step.role-risk { border-left-color: var(--dn); }
+.fl-step.role-manager { border-left-color: var(--accent, #f5b731); }
+.fl-no { flex: 0 0 auto; width: 22px; height: 22px; border-radius: 50%; background: var(--seg); font-size: 12px; font-weight: 800; display: grid; place-items: center; }
+.fl-body { flex: 1 1 auto; min-width: 0; }
+.fl-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+.fl-body p { margin: 4px 0; font-size: 14px; }
+.fl-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.fl-boss { padding: 6px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent, #f5b731) 12%, transparent); font-size: 13px !important; }
+.co-out { padding: 2px 8px; border-radius: 99px; font-size: 12px; font-weight: 700; background: var(--seg); color: var(--sec); }
+.co-out.ok { background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up); }
+.co-out.no { background: color-mix(in srgb, var(--dn) 16%, transparent); color: var(--dn); }
+.co-outs { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 12.5px; }
+.co-outs > div { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.co-concl { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; margin: 0 0 8px; padding: 8px 12px; border-radius: 10px; background: var(--seg); font-size: 14px; }
+.co-concl small { flex: 1 1 100%; color: var(--sec); font-size: 12.5px; }
+.co-flowtab { display: flex; flex-direction: column; }
+/* 사장 한마디 입력칸은 아래에 고정된 막대 안에 */
+.co-meet-bar .co-boss-bar { flex: 1 1 100%; margin: 0; }
+.co-pill.up, .co-pill.ok { background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up); }
+.co-pill.dn { background: color-mix(in srgb, var(--dn) 16%, transparent); color: var(--dn); }

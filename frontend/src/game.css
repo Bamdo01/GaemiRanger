@@ -66,3 +66,8 @@ button.g-chip.btn:hover { border-color: #2b1d2e; background: #fff1cc; }
 button.g-chip.btn.on { background: #f5b731; }
 button.g-chip.btn.halt { background: #ffd0cc; border-color: #8e2f2b; color: #5c1612; }
 .g-ant:disabled { opacity: 0.55; cursor: default; }
+
+.g-now { list-style: none; margin: 0 0 4px; padding: 0; font-size: 13px; }
+.g-now li { margin: 2px 0; } .g-now li.now { font-weight: 700; color: #b8741a; } .g-now li.warn { color: #c0392b; }
+.g-inbox { display: block; width: 100%; text-align: left; margin: 4px 0; padding: 4px 8px; font: inherit; font-size: 13px; background: #fff; color: #2b1d2e; border: 2px solid #2b1d2e; border-left-width: 6px; border-radius: 4px; cursor: pointer; }
+.g-inbox.halt, .g-inbox.order { border-left-color: #c0392b; } .g-inbox.ready { border-left-color: #14804a; } .g-inbox.advice { border-left-color: #f5b731; }

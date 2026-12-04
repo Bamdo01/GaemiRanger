@@ -9,6 +9,7 @@ import { TeamBuilder } from './TeamBuilder';
 import { suggestTeam, teamError } from './teamRules';
 import { pctText, toneOf, stamp, MARKET_NAME, useCompany, type Company, type LiveDept, type Member, type TeamCard } from './company';
 import { fmt } from './lib';
+import { InboxBox, Journal, NowBox } from './CompanyStatus';
 import { ErrorBox, Loading, Progress } from './ui';
 
 // 조직도 (2026-12-03 사용자: 부서·사원 개념. 사원 = 개미, 개미를 모아 팀, 팀은 가상 돈으로 검증하다 쓸만하면 실전 부서로).
@@ -40,6 +41,10 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
   return (
     <div className="co-org">
       <Summary o={o} />
+      <div className="co-status">
+        <NowBox items={o.agenda} />
+        <InboxBox items={o.inbox} />
+      </div>
       <div className="co-cols">
         <div className="co-main">
           <section className="co-dept live" aria-labelledby="h-co-live">
@@ -86,6 +91,7 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
           <HqCard hq={o.hq} accounts={x.accounts.map((a) => ({ id: a.id, name: a.name, cash: a.value.cash }))} ai={o.ai} reload={() => { c.reload(); reload(); }} />
         </aside>
       </div>
+      <Journal />
     </div>
   );
 }

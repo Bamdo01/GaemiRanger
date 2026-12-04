@@ -7,8 +7,9 @@
 """
 
 import asyncio
+import time
 from collections import defaultdict
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 
@@ -160,7 +161,9 @@ def summary(cl: list[dict]) -> dict:
 
 # ---------- 조직도 ----------
 def _member(m: dict) -> dict:
-    return {"id": m["id"], "name": m["name"], "role": m["role"], "temper": m["temper"], "color": m.get("color", 0), "face": m.get("face")}
+    st = (ants.get(m["id"]) or {}).get("stats") or {}  # 복기 때 채점한 성적 (없으면 비어 있음)
+    return {"id": m["id"], "name": m["name"], "role": m["role"], "temper": m["temper"], "color": m.get("color", 0), "face": m.get("face"),
+            "job": harness.ROLES.get(m["role"], ("", ""))[1], "n": st.get("n", 0), "hit": round(st["hit"]) if st.get("n") else None}
 
 
 def _live_team_id() -> str:
@@ -209,6 +212,8 @@ async def overview() -> dict:
         "ants": sum(1 for x in ants.all_() if x["status"] == "active"),  # 쉬는 개미는 빼고. 같은 개미가 여러 팀에 있을 수 있어 '대기 사원' 목록은 두지 않는다
         "hq": evolve.hq_view(),
         "ai": ai.configured(),
+        "agenda": agenda(),
+        "inbox": inbox(),
     }
 
 
@@ -320,7 +325,25 @@ def _talk(s: dict) -> dict:
             "face": ant.get("face"), "text": s.get("text", ""), "stance": s.get("stance"), "picks": s.get("picks") or [], "block": s.get("block") or []}
 
 
-def _meeting(d: dict) -> dict:
+def _outcomes(a: dict | None, d: dict) -> list[dict]:
+    """이 회의에서 나온 판단(의견·제안·반대·매수)의 그 뒤 성적. 채점은 evolve.score 가 실제 가격으로 한다. ret 이 없으면 아직 채점 전"""
+    if not a:
+        return []
+    t0 = d["at"]
+    try:
+        cut = (datetime.fromisoformat(t0) + timedelta(minutes=15)).isoformat(timespec="seconds")
+    except ValueError:
+        return []
+    out = []
+    for c in a.get("calls") or []:
+        if t0 <= c["at"] <= cut:
+            who = ants.get(c["who"]) or {}
+            out.append({"who": c["who"], "name": who.get("name", ""), "kind": c["kind"], "code": c["code"], "cname": c.get("name", ""), "stance": c.get("stance", ""),
+                        "ret": c.get("ret"), "hit": evolve.hit(c) if c.get("ret") is not None else None})
+    return out
+
+
+def _meeting(d: dict, a: dict | None = None) -> dict:
     mgr = ants.get(d.get("managerId", "")) or {}
     orders = []
     for i, o in enumerate(d.get("orders") or []):
@@ -329,16 +352,17 @@ def _meeting(d: dict) -> dict:
     return {
         "id": d["at"], "at": d["at"], "market": d.get("market", "kr"), "why": d.get("why", "정기"),
         "kind": "full" if talk else ("follow" if d.get("debateAt") else "solo"), "debateAt": d.get("debateAt"),
-        "talk": talk, "block": d.get("block") or [],
+        "talk": talk, "block": d.get("block") or [], "outcomes": _outcomes(a, d),
         "decision": {
             "who": d.get("managerId", ""), "name": d.get("manager") or mgr.get("name", ""), "color": mgr.get("color", 0), "face": mgr.get("face"), "temper": mgr.get("temper", "mid"),
-            "view": d.get("view", ""), "error": d.get("error", ""), "orders": orders, "limits": d.get("limits") or [], "limitsWhy": d.get("limitsWhy", ""), "limitsIgnored": bool(d.get("limitsIgnored")),
+            "view": d.get("view", ""), "error": d.get("error", ""), "orders": orders, "boss": d.get("boss", ""), "noteReply": d.get("noteReply", ""), "limits": d.get("limits") or [], "limitsWhy": d.get("limitsWhy", ""), "limitsIgnored": bool(d.get("limitsIgnored")),
         },
     }
 
 
 def meetings(tid: str, before: str = "", limit: int = 10) -> dict:
     """팀 회의 기록 (새것부터). tid 가 'live' 면 실전 부서(봇)의 기록"""
+    a = None
     if tid == "live":
         src = autotrade.load()["decisions"]
     else:
@@ -351,7 +375,7 @@ def meetings(tid: str, before: str = "", limit: int = 10) -> dict:
         rows = [d for d in rows if d["at"] < before]
     limit = max(1, min(limit, 30))
     page = rows[:limit]
-    return {"items": [_meeting(d) for d in page], "next": page[-1]["at"] if page and len(rows) > limit else ""}
+    return {"items": [_meeting(d, a) for d in page], "next": page[-1]["at"] if page and len(rows) > limit else ""}
 
 
 # ---------- 검증 통과 알림 ----------
@@ -508,3 +532,118 @@ def rulebook() -> dict:
         {"id": "mine", "title": "내 매매 규칙", "sub": "내가 만든 손절·익절 규칙", "rows": [row("감시 중", f"{watching}개", "user"), row("확인 대기", f"{len(rv['pending'])}건", "user", "5분 안에 확인하지 않으면 취소")], "to": "/rules?tab=mine"},
     ]
     return {"at": _now().isoformat(timespec="seconds"), "chips": chips, "sections": sections, "who": WHO}
+
+
+# ---------- 회사 현황 (2026-12-04 사용자: 화면만 봐도 회사처럼 돌아가는 게 보여야 한다) ----------
+KR_NAME = {"kr": "국내", "us": "미국"}
+
+
+def _hhmm(ts: float) -> str:
+    return datetime.fromtimestamp(ts, market.KST).strftime("%H:%M")
+
+
+def _running_text() -> str:
+    r = harness.state.get("running") or ""
+    if not r:
+        return ""
+    if r == "hq":
+        return "운용 본부가 회의 중입니다"
+    aid, _, tail = r.partition(":")
+    a = harness.account(aid)
+    name = a["name"] if a else aid
+    return f"{name} 복기 중입니다" if tail == "review" else f"{name} {KR_NAME.get(tail, '')} 회의 중입니다"
+
+
+def agenda() -> list[dict]:
+    """지금 하는 일과 다음 일정 (서버가 실제로 돌리는 일정 그대로: 장이 열린 동안 판단 주기마다, 마감 보고, 주간 본부 회의)"""
+    now = datetime.now(market.KST)
+    out: list[dict] = []
+    run = _running_text()
+    if run:
+        out.append({"tone": "now", "text": run})
+    kr, us = market.kr_session(), market.us_session()
+    out.append({"tone": "", "text": f"국내 {kr['label']} · 미국 {us['label']}"})
+    if ai.configured() and not settings.get("emergency"):
+        for a in harness.load()["accounts"]:
+            if not a.get("enabled"):
+                continue
+            for mkt, sess in (("kr", kr), ("us", us)):
+                if sess["code"] != "regular":
+                    continue
+                n = now if mkt == "kr" else market.us_time()
+                open_min = (n.hour * 60 + n.minute) - (540 if mkt == "kr" else 570)
+                nxt = max(a["lastDecide"].get(mkt, 0) + harness.lim(a)["decideEveryMin"] * 60, time.time() + max(0, 30 - open_min) * 60)
+                out.append({"tone": "", "text": f"{a['name']} 다음 {KR_NAME[mkt]} 회의 {_hhmm(nxt) if nxt > time.time() + 60 else '곧'}"})
+    elif not ai.configured():
+        out.append({"tone": "warn", "text": "AI 가 연결되지 않아 회의를 열지 않습니다"})
+    nxt_rep = None
+    for hh, mm, title in ((15, 45, "국내 장 마감 보고"), (6, 15, "미국 장 마감 보고")):
+        t = now.replace(hour=hh, minute=mm, second=0, microsecond=0)
+        if t <= now:
+            t += timedelta(days=1)
+        if nxt_rep is None or t < nxt_rep[0]:
+            nxt_rep = (t, title)
+    if nxt_rep:
+        out.append({"tone": "", "text": f"{nxt_rep[0]:%m/%d %H:%M} {nxt_rep[1]}"})
+    out.append({"tone": "", "text": f"운용 본부 회의 {evolve.hq_view()['next'][5:16].replace('T', ' ')}"})
+    st = autotrade.load()
+    if st["mode"] != "off":
+        out.append({"tone": "warn" if st["halt"] else "", "text": f"실계좌 봇 {autotrade.MODES[st['mode']]}" + (f" · 정지: {st['halt']['why']}" if st["halt"] else "")})
+    return out
+
+
+def inbox() -> list[dict]:
+    """사장이 봐야 할 것 한곳에 (확인할 주문, 정지, 검증 통과, 본부 조언). to 는 화면 주소"""
+    out: list[dict] = []
+    pend = len(rules.view()["pending"])
+    if pend:
+        out.append({"kind": "order", "text": f"확인을 기다리는 주문 {pend}건", "to": "/rules?tab=mine"})
+    st = autotrade.load()
+    if st["halt"]:
+        out.append({"kind": "halt", "text": f"실계좌 봇 정지: {st['halt']['why']}", "to": "/ants?bot=1"})
+    live_id = _live_team_id()
+    for a in harness.load()["accounts"]:
+        if a["id"] == live_id:
+            continue
+        if a.get("halted"):
+            out.append({"kind": "halt", "text": f"{a['name']} 정지: {a['halted']}", "to": f"/ants/team/{a['id']}?tab=verify"})
+        elif a.get("readyAt"):
+            out.append({"kind": "ready", "text": f"{a['name']} 이(가) 검증 기준을 모두 채웠습니다. 실전에 보낼지는 직접 정하세요", "to": f"/ants/team/{a['id']}?tab=verify"})
+    runs = evolve.hq_view()["runs"]
+    if runs and runs[0].get("real") and runs[0]["at"] >= (datetime.now(market.KST) - timedelta(days=7)).isoformat(timespec="seconds"):
+        for x in runs[0]["real"][:3]:
+            out.append({"kind": "advice", "text": f"본부 조언: {x}", "to": "/ants"})
+    return out
+
+
+HR_WORDS = ("개미", "휴직", "해체", "새 팀", "교체")
+
+
+def journal(limit: int = 60) -> list[dict]:
+    """업무 일지: 회의·매매·마감 보고·복기·본부 결정·인사를 시간순으로 한 줄씩 (이미 쌓인 기록을 합칠 뿐 새로 만들지 않는다)"""
+    rows: list[dict] = []
+    d = harness.load()
+    for a in d["accounts"]:
+        for r in (a.get("decisions") or [])[-40:]:
+            n = len(r.get("orders") or [])
+            text = f"{KR_NAME.get(r.get('market'), '')} 회의: " + (f"판단 실패 ({r['error'][:60]})" if r.get("error") else (r.get("view") or "(글 없음)")[:120]) + (f" · 주문 {n}건" if n else "")
+            rows.append({"at": r["at"], "kind": "meeting", "team": a["name"], "tid": a["id"], "text": text, "detail": ""})
+        for t in (a.get("trades") or [])[-40:]:
+            stop = t.get("by") == "stop" or "손절" in str(t.get("reason", ""))
+            side = "손절" if stop else ("매수" if t["side"] == "buy" else "매도")
+            rows.append({"at": t["at"], "kind": "trade", "team": a["name"], "tid": a["id"], "text": f"{side} {t.get('name') or t['code']} {t['qty']}주" + (f" · {t['reason'][:80]}" if t.get("reason") else ""), "detail": ""})
+        for r in (a.get("reports") or [])[-10:]:
+            rows.append({"at": r["at"], "kind": "report", "team": a["name"], "tid": a["id"], "text": r["title"], "detail": r["text"]})
+    for x in ants.all_():
+        for lg in (x.get("log") or [])[-10:]:
+            if lg.get("added") or lg.get("removed") or lg.get("note"):
+                rows.append({"at": lg["at"], "kind": "review", "team": "", "tid": "", "text": f"{x['name']} 복기: " + (lg.get("note") or f"교훈 +{len(lg.get('added') or [])} -{len(lg.get('removed') or [])}")[:120], "detail": ""})
+    hq = evolve.hq_view()
+    for r in hq["runs"]:
+        rows.append({"at": r["at"], "kind": "hq", "team": "운용 본부", "tid": "", "text": f"본부 회의: {r.get('view') or '(글 없음)'}"[:140], "detail": ""})
+        for act in r.get("actions") or []:
+            rows.append({"at": r["at"], "kind": "hr" if any(w in act for w in HR_WORDS) else "hq", "team": "운용 본부", "tid": "", "text": str(act)[:140], "detail": ""})
+    for r in hq["retired"]:
+        rows.append({"at": r["at"], "kind": "hr", "team": "운용 본부", "tid": "", "text": f"팀 해체: {r['name']} ({r['pnlPct']:+.1f}%) {r.get('reason', '')}"[:140], "detail": ""})
+    rows.sort(key=lambda x: x["at"], reverse=True)
+    return rows[: max(1, min(limit, 200))]

@@ -6,7 +6,7 @@ import { useHoldings, useMarket } from './hooks';
 import { fmt, signPct, tone } from './lib';
 import { useMode, useServer, useStream, usePoll } from './api';
 import { COL, portraitUrl, SEAT } from './game/art';
-import { createGame, setTvBars, type GTeam, type LogLine, type Target } from './game/engine';
+import { createGame, setTvBars, setTvText, type GTeam, type LogLine, type Target } from './game/engine';
 import { assignRooms, HOMES, SLOTS, swapIn } from './game/rooms';
 import { NO_GAME_KEY } from './game/prefs';
 import { pctText, ROLE_NAME, stamp, TRUST_NAME, useCompany, type Member, type Meeting, type MeetingPage, type TeamGraphData } from './company';
@@ -27,15 +27,22 @@ export default function GameRoot() {
 }
 
 /** 게임에 나오는 팀 한 곳. 실전 팀은 봇의 진짜 기록(미국·국내 회의, 오늘 손익)을 쓴다 */
-type Entry = { key: string; link: string; name: string; live: boolean; members: Member[]; enabled: boolean; halted: boolean; pnl: string; tone: 'up' | 'dn' | ''; sub: string };
+type Entry = { base: string; key: string; link: string; name: string; live: boolean; members: Member[]; enabled: boolean; halted: boolean; pnl: string; tone: 'up' | 'dn' | ''; sub: string };
 const money = (n: number) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(Math.round(n)).toLocaleString('ko-KR')}원`;
 const toneOf = (v: number | null | undefined) => (!v ? '' : v > 0 ? 'up' : 'dn');
-const toG = (e: Entry): GTeam => ({
+const JOB: Record<string, string> = { strategist: '시장 보는 중', analyst: '종목 찾는 중', risk: '위험 검토 중', manager: '결재 대기' };
+/** 명패 둘째 줄: 손익과 다음 회의 시각 (서버 일정 그대로) */
+const plateOf = (e: Entry, agenda: { text: string }[] | undefined) => {
+  const m = (agenda ?? []).map((x) => x.text).find((x) => x.startsWith(`${e.base} 다음`))?.match(/다음 (\S+) 회의 (\S+)/);
+  return [e.pnl, m ? `다음 ${m[2]}` : ''].filter(Boolean).join(' · ');
+};
+const toG = (e: Entry, agenda: { text: string }[] | undefined): GTeam => ({
   id: e.key,
   name: e.name,
+  plate: plateOf(e, agenda),
   halted: !!e.halted,
   on: e.enabled && !e.halted,
-  members: e.members.slice(0, HOMES.length).map((m) => ({ id: m.id, n: m.name, s: SEATOF[m.role] ?? 'find', c: ((m.color % 8) + 8) % 8 })),
+  members: e.members.slice(0, HOMES.length).map((m) => ({ id: m.id, n: m.name, s: SEATOF[m.role] ?? 'find', c: ((m.color % 8) + 8) % 8, job: JOB[m.role] })),
 });
 
 function GamePage() {
@@ -63,8 +70,8 @@ function GamePage() {
     const out = (co.data?.teams ?? []).map<Entry>((t) => {
       const live = t.stage === 'live' && !!lv;
       if (live && lv)
-        return { key: 'live', link: t.id, name: `${t.name} (실전)`, live: true, members: lv.members, enabled: lv.mode !== 'off', halted: !!lv.halt, pnl: lv.pnlDay == null ? '' : `오늘 ${money(lv.pnlDay)}`, tone: toneOf(lv.pnlDay), sub: `실전 · ${lv.modeName}` };
-      return { key: t.id, link: t.id, name: t.name, live: false, members: t.members, enabled: t.enabled, halted: !!t.halted, pnl: pctText(t.m.pnlPct), tone: toneOf(t.m.pnlPct), sub: '모의' };
+        return { base: t.name, key: 'live', link: t.id, name: `${t.name} (실전)`, live: true, members: lv.members, enabled: lv.mode !== 'off', halted: !!lv.halt, pnl: lv.pnlDay == null ? '' : `오늘 ${money(lv.pnlDay)}`, tone: toneOf(lv.pnlDay), sub: `실전 · ${lv.modeName}` };
+      return { base: t.name, key: t.id, link: t.id, name: t.name, live: false, members: t.members, enabled: t.enabled, halted: !!t.halted, pnl: pctText(t.m.pnlPct), tone: toneOf(t.m.pnlPct), sub: '모의' };
     });
     return out.sort((a, b) => Number(b.live) - Number(a.live));
   }, [co.data]);
@@ -77,7 +84,7 @@ function GamePage() {
   });
   const roomKeys = useMemo(() => assignRooms(entries.map((e) => e.key), saved), [entries, saved]);
   const slots = roomKeys.map((k) => entries.find((e) => e.key === k)!);
-  const gteams = useMemo(() => slots.map(toG), [slots]);
+  const gteams = useMemo(() => slots.map((e) => toG(e, co.data?.agenda)), [slots, co.data?.agenda]);
   const moveIn = (key: string) => {
     const next = swapIn(roomKeys, key);
     localStorage.setItem(ROOMS_KEY, JSON.stringify(next));
@@ -116,7 +123,9 @@ function GamePage() {
     window.dispatchEvent(new Event('resize'));
   }, [side]);
   useEffect(() => {
-    setTvBars(mk.indices.slice(0, 8).map((i) => (i.prev ? ((i.value - i.prev) / i.prev) * 100 : 0)));
+    const pct = (i: { prev: number; value: number }) => (i.prev ? ((i.value - i.prev) / i.prev) * 100 : 0);
+    setTvBars(mk.indices.slice(0, 8).map(pct));
+    setTvText(mk.indices.slice(0, 3).map((i) => `${i.name} ${signPct(pct(i))}`).join(' · '));
   }, [mk.indices]);
 
   // 진짜 회의가 새로 생기면 개미들이 탁자에서 다시 말하고, 사장은 컴퓨터로 걸어간다
@@ -130,7 +139,9 @@ function GamePage() {
 
   const play = useCallback((slot: number, m: Meeting, edges: TeamGraphData['edges']) => {
     const lines = [...m.talk.map((t) => ({ id: t.who, text: t.text })), { id: m.decision.who, text: m.decision.view || '' }].filter((l) => l.text);
-    return game.current?.replay(slot, lines, edges) ?? false;
+    const d = m.decision;
+    const report = d.error ? '판단에 실패했습니다' : `${d.orders.length ? d.orders.map((o) => `${o.side === 'buy' ? '매수' : '매도'} ${o.code}`).join(', ') : '주문 없음'}. ${d.view}`;
+    return game.current?.replay(slot, lines, edges, `사장님, 결과 보고: ${report}`) ?? false;
   }, []);
 
   useEffect(() => {
@@ -265,7 +276,29 @@ function GamePage() {
       </button>
       {side && (
         <aside className="g-side" aria-label="회사 현황">
-          <h2>주식</h2>
+          {(co.data?.agenda?.length ?? 0) > 0 && (
+            <>
+              <h2>지금</h2>
+              <ul className="g-now">
+                {co.data?.agenda?.map((x, i) => (
+                  <li key={i} className={x.tone}>
+                    {x.text}
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          <h2 style={{ marginTop: 8 }}>결재함 {co.data?.inbox?.length ? `(${co.data.inbox.length})` : ''}</h2>
+          {co.data?.inbox?.length ? (
+            co.data.inbox.map((x, i) => (
+              <button key={i} type="button" className={`g-inbox ${x.kind}`} onClick={() => visit(x.to)}>
+                {x.text}
+              </button>
+            ))
+          ) : (
+            <div className="g-sec">사장이 지금 할 일은 없습니다</div>
+          )}
+          <h2 style={{ marginTop: 8 }}>주식</h2>
           <div className="g-sec">국내 {mk.status.kr.label} · 미국 {mk.status.us.label}</div>
           <div className="g-mk">
             {mk.indices.slice(0, 4).map((i) => {
@@ -403,7 +436,8 @@ function AntPanel({ e, idx, m, onSay }: { e: Entry; idx: number; m: Meeting | nu
           </div>
         </div>
       </div>
-      <p className="g-sec">성격: {mem.temper}</p>
+      <p className="g-sec">{mem.job}</p>
+      <p className="g-sec">성격: {mem.temper} · 판단 성적: {mem.hit == null ? '채점 전' : `${mem.n}번 중 ${mem.hit}% 맞음`}</p>
       {said ? (
         <>
           <p className="g-sec">마지막 회의에서 ({m ? stamp(m.at) : ''})</p>
@@ -442,7 +476,7 @@ function ShelfPanel({ e: team, g, onEdit }: { e: Entry; g: TeamGraphData | null;
       )}
       {g?.editable && (
         <button type="button" className="g-btn p" onClick={onEdit}>
-          연결 고치기
+          보고 체계 보기·고치기
         </button>
       )}
     </div>

@@ -3,12 +3,16 @@ import { HOMES, MEET, ROOM_X, SLOTS } from './rooms';
 import { COL, NX, NY, P, SEAT, WALL, antSprite, bossSprite, box3, disc, hash, lerp, line, poly, shade, type Col, type Ctx, type Pt } from './art';
 
 // 실제 팀 한 곳: 서버 /api/company 에서 온 값을 그대로 담는다
-export type GMember = { id: string; n: string; s: string; c: number };
-export type GTeam = { id: string; name: string; members: GMember[]; halted: boolean; on: boolean };
+export type GMember = { id: string; n: string; s: string; c: number; job?: string };
+export type GTeam = { id: string; name: string; plate: string; members: GMember[]; halted: boolean; on: boolean };
 const FLOORS: [string, string][] = [['#e9c98f', '#dcb97c'], ['#cfd8a8', '#bfca97']];
 export { SLOTS };
 /** 사무실 TV 에 걸리는 지수 등락률(%). 비어 있으면 빈 화면 */
 let TV_BARS: number[] = [];
+let TV_TEXT = '';
+export const setTvText = (t: string) => {
+  TV_TEXT = t;
+};
 export const setTvBars = (v: number[]) => {
   TV_BARS = v.slice(0, 8);
 };
@@ -364,7 +368,7 @@ function drawWall(g: Ctx, w: Wall) {
 }
 
 // ---------- 게임 ----------
-type Ant = { id: string; team: number; idx: number; n: string; s: string; c: number; sp: HTMLCanvasElement[]; x: number; y: number; path: Pt[]; home: Pt; say: string; work: boolean; halted: boolean };
+type Ant = { id: string; team: number; idx: number; n: string; s: string; c: number; sp: HTMLCanvasElement[]; x: number; y: number; path: Pt[]; home: Pt; say: string; work: boolean; halted: boolean; job: string };
 type Hot = { target: Target; stand: Pt; at: Pt; label: string; box: [number, number, number, number] | null };
 type Meet = { phase: 'idle' | 'go' | 'talk' | 'back'; log: LogLine[]; line: [Ant, Ant] | null; timer: number };
 
@@ -392,10 +396,11 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
           prev.n = m.n;
           prev.work = t.on;
           prev.halted = t.halted;
+          prev.job = m.job ?? '';
           ants.push(prev);
           return;
         }
-        ants.push({ id: m.id, team, idx, n: m.n, s: m.s, c: m.c, sp: [0, 1, 2].map((f) => antSprite({ s: m.s, c: m.c }, f)), x: hx + 0.5, y: hy + 0.5, path: [], home: [hx, hy], say: '', work: t.on, halted: t.halted });
+        ants.push({ id: m.id, team, idx, n: m.n, s: m.s, c: m.c, sp: [0, 1, 2].map((f) => antSprite({ s: m.s, c: m.c }, f)), x: hx + 0.5, y: hy + 0.5, path: [], home: [hx, hy], say: '', work: t.on, halted: t.halted, job: m.job ?? '' });
       }),
     );
   }
@@ -459,7 +464,7 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
   };
   const teamAnts = (team: number) => ants.filter((a) => a.team === team);
   const brief = (t: string) => (t.length > 70 ? t.slice(0, 68) + '…' : t);
-  function replay(team: number, lines: Line[], edges: Edge[]): boolean {
+  function replay(team: number, lines: Line[], edges: Edge[], report = ''): boolean {
     const m = meet[team];
     const mine = teamAnts(team);
     if (m.phase !== 'idle' || !mine.length || !lines.length) return false;
@@ -480,7 +485,8 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
         if (j >= lines.length) {
           m.line = null;
           m.phase = 'back';
-          mine.forEach((a) => (a.path = bfs(cellOf(a), a.home, true) ?? []));
+          const mgr = report ? mine.find((x) => x.s === 'go') : undefined;
+          mine.forEach((a) => (a.path = a === mgr ? [] : bfs(cellOf(a), a.home, true) ?? []));
           hooks.onLog(team, m.log, m.phase);
           const back = () => {
             if (mine.some((a) => a.path.length)) return later(back, 200);
@@ -491,7 +497,19 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
             });
             hooks.onLog(team, m.log, m.phase);
           };
-          return back();
+          if (!mgr) return back();
+          // 결정자는 결과를 들고 사장실로 보고하러 간다
+          mgr.path = bfs(cellOf(mgr), BOSS_FRONT, true) ?? [];
+          const arrive = (): void => {
+            if (mgr.path.length) return later(arrive, 200);
+            mgr.say = brief(report);
+            later(() => {
+              mgr.say = '';
+              mgr.path = bfs(cellOf(mgr), mgr.home, true) ?? [];
+              back();
+            }, 4200);
+          };
+          return arrive();
         }
         const L = lines[j++];
         const a = mine.find((x) => x.id === L.id);
@@ -543,6 +561,7 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
   let roamT = 3;
   let speed = 5;
   const PC_STAND: Pt = [4, 3];
+  const BOSS_FRONT: Pt = [3, 4];
   const ROAM: Pt[] = [[2, 6], [4, 5], [3, 10], [11, 10], [19, 10], [12, 6], [20, 6], [5, 9]];
   function goPc(cb: () => void): boolean {
     const p = bfs(cellOf(me), PC_STAND, false);
@@ -695,6 +714,23 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
       const p = P(x, wz, 40);
       tag(text, p[0], p[1]);
     }
+    teams.forEach((t, i) => {
+      if (!t.plate) return;
+      const p = P(ROOM_X[i] + 3, 0, 40);
+      tag(t.plate, p[0], p[1] + 8, '#fff7e2');
+    });
+    if (TV_TEXT) {
+      const p = P(8.5, 8.6, 38);
+      tag(TV_TEXT, p[0], p[1], '#cfeeff');
+    }
+    // 가만히 있는 팀은 한 번에 한 마리씩 지금 하는 일을 말풍선 없이 작게 보여 준다
+    teams.forEach((t, ti) => {
+      const mine = ants.filter((a) => a.team === ti && a.job && a.work && !a.say && !a.path.length);
+      if (!mine.length || meet[ti].phase !== 'idle') return;
+      const a = mine[Math.floor(tt / 3) % mine.length];
+      const [sx, sy] = P(a.x, a.y);
+      tag(a.job, sx, sy - 24, '#fff7e2');
+    });
     ants.forEach((a) => {
       if (a.say) bubble(a);
       else if (a.halted && !a.path.length) {

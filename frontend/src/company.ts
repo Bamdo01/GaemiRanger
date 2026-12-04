@@ -3,7 +3,7 @@ import { usePoll, useServer } from './api';
 import type { Hq } from './HarnessParts';
 
 // 회사 (2026-12-03): 사원(개미) → 팀(개미 모임 + 가상 계좌) → 부서(모의 부서 / 실전 부서). 서버 company.py 와 같은 모양.
-export type Member = { id: string; name: string; role: string; temper: string; color: number; face?: { acc?: string; mood?: string } | null };
+export type Member = { id: string; name: string; role: string; temper: string; color: number; face?: { acc?: string; mood?: string } | null; job?: string; n?: number; hit?: number | null };
 export type CheckSum = { passed: number; total: number; ready: boolean; unmet: string[] };
 export type TeamMetrics = { days: number; ret: number | null; mdd: number | null; worst: number | null; winRate: number | null; sells: number; trades: number; vs: number | null; total: number; start: number; pnl: number; pnlPct: number };
 export type TeamCard = {
@@ -34,7 +34,10 @@ export type LiveDept = {
   stats: { n: number; win: number; pnl: number };
   liveDays: number;
 };
-export type Company = { live: LiveDept | null; botMode: 'off' | 'watch' | 'live'; botModeName: string; teams: TeamCard[]; ants: number; hq: Hq; ai: boolean };
+export type AgendaItem = { tone: '' | 'now' | 'warn'; text: string };
+export type InboxItem = { kind: 'order' | 'halt' | 'ready' | 'advice'; text: string; to: string };
+export type JournalRow = { at: string; kind: 'meeting' | 'trade' | 'report' | 'review' | 'hq' | 'hr'; team: string; tid: string; text: string; detail: string };
+export type Company = { agenda?: AgendaItem[]; inbox?: InboxItem[]; live: LiveDept | null; botMode: 'off' | 'watch' | 'live'; botModeName: string; teams: TeamCard[]; ants: number; hq: Hq; ai: boolean };
 
 export type Criterion = { key: string; label: string; need: string; have: string; state: 'ok' | 'no' | 'wait'; note: string };
 export type CurvePt = { day: string; idx: number; value: number; kospi: number | null; sp500: number | null };
@@ -50,6 +53,7 @@ export type Verify = {
 
 export type Talk = { who: string; name: string; role: string; persona: string; temper: string; color: number; face?: { acc?: string; mood?: string } | null; text: string; stance?: string | null; picks: { side?: string; code?: string; reason?: string }[]; block: string[] };
 export type MOrder = { side?: string; code?: string; market?: string; amountKrw?: number; qty?: number | string; reason: string; result: string };
+export type Outcome = { who: string; name: string; kind: 'buy' | 'sell' | 'block' | 'stance'; code: string; cname: string; stance: string; ret: number | null; hit: boolean | null };
 export type Meeting = {
   id: string;
   at: string;
@@ -59,7 +63,8 @@ export type Meeting = {
   debateAt?: string | null;
   talk: Talk[];
   block: string[];
-  decision: { who: string; name: string; color: number; face?: { acc?: string; mood?: string } | null; temper: string; view: string; error: string; orders: MOrder[]; limits: string[]; limitsWhy: string; limitsIgnored: boolean };
+  outcomes?: Outcome[];
+  decision: { boss?: string; noteReply?: string; who: string; name: string; color: number; face?: { acc?: string; mood?: string } | null; temper: string; view: string; error: string; orders: MOrder[]; limits: string[]; limitsWhy: string; limitsIgnored: boolean };
 };
 export type MeetingPage = { items: Meeting[]; next: string };
 
