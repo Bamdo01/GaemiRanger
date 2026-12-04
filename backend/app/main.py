@@ -1033,6 +1033,34 @@ def get_team_meetings(tid: str, before: str = "", limit: int = 10):
     return company.meetings(tid, before, limit)
 
 
+class GraphIn(BaseModel):
+    edges: list[dict] | None = None  # None 이면 기본 연결로 되돌림
+
+
+@app.get("/api/teams/{tid}/graph", dependencies=api)
+def get_team_graph(tid: str):
+    return company.graph(tid)
+
+
+@app.put("/api/teams/{tid}/graph", dependencies=api)
+def put_team_graph(tid: str, b: GraphIn):
+    return company.set_graph(tid, b.edges)
+
+
+class NoteIn(BaseModel):
+    text: str
+
+
+@app.get("/api/teams/{tid}/notes", dependencies=api)
+def get_team_notes(tid: str):
+    return company.notes(tid)
+
+
+@app.post("/api/teams/{tid}/notes", dependencies=api)
+def post_team_note(tid: str, b: NoteIn):
+    return company.add_note(tid, b.text)
+
+
 @app.put("/api/teams/{tid}/name", dependencies=api)
 def put_team_name(tid: str, b: TeamName):
     return {"name": company.rename(tid, b.name)}

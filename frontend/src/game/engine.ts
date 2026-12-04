@@ -1,28 +1,17 @@
 // 개미 회사 게임 엔진: 아이소메트릭 도트 사무실, 사장 걷기, 개미 회의 (사장방 컴퓨터는 화면에서 연다)
-import { COL, NX, NY, P, SEAT, WALL, antSprite, bossSprite, box3, disc, hash, lerp, line, poly, shade, unP, type Col, type Ctx, type Pt } from './art';
+import { COL, NX, NY, P, SEAT, WALL, antSprite, bossSprite, box3, disc, hash, lerp, line, poly, shade, type Col, type Ctx, type Pt } from './art';
 
-export type TeamDef = { n: string; floor: [string, string]; ev: string[]; m: [string, string, number][]; e: [number, number][]; pnl: string };
-// 예시 팀입니다. 실제 팀 장부·사원 기능이 붙기 전까지 화면에 "예시"라고 표시한다
-export const TEAMS: TeamDef[] = [
-  { n: '번개 팀', floor: ['#e9c98f', '#dcb97c'], ev: ['drop', 'jump', 'stop', 'goal'], m: [['번개', 'find', 1], ['돋보기', 'dig', 5], ['브레이크', 'no', 0], ['대장', 'go', 6]], e: [[0, 1], [1, 2], [1, 3], [2, 3]], pnl: '+0.6%' },
-  { n: '느긋한 팀', floor: ['#cfd8a8', '#bfca97'], ev: ['news', 'dart'], m: [['느긋이', 'find', 3], ['꼼꼼이', 'dig', 4], ['브레이크', 'no', 0], ['대장', 'go', 6]], e: [[0, 1], [1, 2], [2, 3]], pnl: '-0.3%' },
-];
-export const EV: Record<string, string> = { drop: '급락', jump: '급등', news: '뉴스', dart: '공시', stop: '손절', goal: '목표 도달' };
-const SAY: Record<string, string[]> = {
-  drop: ['삼성전자가 10분에 -3%야.', '지수는 -0.4%뿐이야. 이유가 있어.', '이유 모르면 사지 마.', '반대 받아들여. 오늘은 안 산다.'],
-  jump: ['한화에어로가 +5%야.', '거래대금이 평소 3배야.', '이미 올랐어. 사도 절반만.', '절반만 산다. 주문안 올려.'],
-  news: ['반도체 수출 뉴스가 떴어.', '숫자는 예상과 비슷해.', '제목만 보고 사는 건 반대.', '지켜본다. 주문 없음.'],
-  dart: ['보유 종목 공시가 나왔어.', '자사주 매입인데 작아.', '하루짜리 재료일 수 있어.', '그대로 간다.'],
-  stop: ['손절선 -2%에 닿았어.', '진입이 늦었어.', '오늘은 크기를 줄이자.', '다음 매수는 절반.'],
-  goal: ['목표 +3%에 도착했어.', '들어간 이유가 맞았어.', '이겼다고 또 사지 말자.', '30분 쉬고 본다.'],
-};
-const ORD = ['find', 'dig', 'no', 'go'];
-export const HELLO = ['오늘은 조심해서 갈게요.', '사장님, 반대 의견도 들어 주세요.', '기록을 보고 판단했어요.', '걱정 마세요. 한도 안에서만요.'];
+// 실제 팀 한 곳: 서버 /api/company 에서 온 값을 그대로 담는다
+export type GMember = { id: string; n: string; s: string; c: number };
+export type GTeam = { id: string; name: string; members: GMember[]; pnl: string; halted: boolean };
+const FLOORS: [string, string][] = [['#e9c98f', '#dcb97c'], ['#cfd8a8', '#bfca97']];
+export const SLOTS = 2; // 지금 지도에 팀 방이 둘이다
+export type Line = { id: string; text: string };
+export type Edge = { from: string; to: string };
 
 export type Target = { t: 'pc' } | { t: 'table'; team: number } | { t: 'shelf'; team: number } | { t: 'ant'; team: number; idx: number };
 export type LogLine = [string, string];
 export type Hooks = {
-  onPrompt: (text: string | null) => void;
   onInteract: (t: Target) => void;
   onLog: (team: number, log: LogLine[], phase: string) => void;
 };
@@ -108,7 +97,7 @@ function zoneFloor(x: number, y: number): [string, string] {
   if (x === 8 || x === 16) return y <= 7 ? ['#9a6a3a', '#8a5a2c'] : ['#e8e2d4', '#d9d2c1'];
   if (y >= 7) return ['#e8e2d4', '#d9d2c1'];
   if (x < 8) return ['#c79a63', '#b98a55'];
-  return x < 16 ? TEAMS[0].floor : TEAMS[1].floor;
+  return x < 16 ? FLOORS[0] : FLOORS[1];
 }
 function bakeWorld(): HTMLCanvasElement {
   const c = document.createElement('canvas');
@@ -373,7 +362,7 @@ function drawWall(g: Ctx, w: Wall) {
 }
 
 // ---------- 게임 ----------
-type Ant = { team: number; idx: number; n: string; s: string; c: number; sp: HTMLCanvasElement[]; x: number; y: number; path: Pt[]; home: Pt; say: string };
+type Ant = { id: string; team: number; idx: number; n: string; s: string; c: number; sp: HTMLCanvasElement[]; x: number; y: number; path: Pt[]; home: Pt; say: string };
 type Hot = { target: Target; stand: Pt; at: Pt; label: string; box: [number, number, number, number] | null };
 type Meet = { phase: 'idle' | 'go' | 'talk' | 'back'; log: LogLine[]; line: [Ant, Ant] | null; timer: number };
 
@@ -385,14 +374,26 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
   let outfit = '#2980b9';
   let meSp = [0, 1, 2].map((f) => bossSprite(outfit, f));
   const me = { x: 4.5, y: 4.5, path: [] as Pt[], moving: false };
-  const ants: Ant[] = [];
-  const meet: Meet[] = TEAMS.map(() => ({ phase: 'idle', log: [], line: null, timer: 0 }));
-  TEAMS.forEach((t, team) =>
-    t.m.forEach(([n, s, c], idx) => {
-      const hx0 = ROOM_X[team] + DESK_REL[idx];
-      ants.push({ team, idx, n, s, c, sp: [0, 1, 2].map((f) => antSprite({ s, c }, f)), x: hx0 + 0.5, y: 0.5, path: [], home: [hx0, 0], say: '' });
-    }),
-  );
+  let ants: Ant[] = [];
+  let teams: GTeam[] = [];
+  const meet: Meet[] = Array.from({ length: SLOTS }, () => ({ phase: 'idle', log: [], line: null, timer: 0 }));
+  function setTeams(list: GTeam[]) {
+    teams = list.slice(0, SLOTS);
+    const old = new Map(ants.map((a) => [a.id, a]));
+    ants = [];
+    teams.forEach((t, team) =>
+      t.members.slice(0, 4).forEach((m, idx) => {
+        const hx0 = ROOM_X[team] + DESK_REL[idx];
+        const prev = old.get(m.id);
+        if (prev && prev.team === team && prev.idx === idx) {
+          prev.n = m.n;
+          ants.push(prev);
+          return;
+        }
+        ants.push({ id: m.id, team, idx, n: m.n, s: m.s, c: m.c, sp: [0, 1, 2].map((f) => antSprite({ s: m.s, c: m.c }, f)), x: hx0 + 0.5, y: 0.5, path: [], home: [hx0, 0], say: '' });
+      }),
+    );
+  }
   const hots: Hot[] = [];
   F.forEach((f) => {
     if (f.tag === 'bdesk') hots.push({ target: { t: 'pc' }, stand: [4, 3], at: [4, 2], label: '컴퓨터 열기', box: bboxOf(f) });
@@ -425,10 +426,6 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     }
     return out.slice(1).map(([x, y]) => [x + 0.5, y + 0.5] as Pt);
   }
-  const blockedFor = (x: number, y: number) => {
-    const r = 0.2;
-    return [[x - r, y - r], [x + r, y - r], [x - r, y + r], [x + r, y + r]].some(([px, py]) => !free(Math.floor(px), Math.floor(py), false));
-  };
   const stepTo = (e: { x: number; y: number; path: Pt[] }, dt: number, v: number) => {
     if (!e.path.length) return false;
     const [tx, ty] = e.path[0];
@@ -446,7 +443,7 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     return true;
   };
 
-  // 회의: 이벤트를 받으면 그 팀 개미들이 탁자로 걸어가 차례로 말하고 돌아간다 (예시 대사)
+  // 회의 재생: 서버에 남은 진짜 회의 말을 개미들이 탁자에서 차례로 말한다
   const timers = new Set<number>();
   const later = (fn: () => void, ms: number) => {
     const id = window.setTimeout(() => {
@@ -456,14 +453,13 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     timers.add(id);
   };
   const teamAnts = (team: number) => ants.filter((a) => a.team === team);
-  function fire(team: number, k: string): string {
-    const t = TEAMS[team];
+  const brief = (t: string) => (t.length > 70 ? t.slice(0, 68) + '…' : t);
+  function replay(team: number, lines: Line[], edges: Edge[]): boolean {
     const m = meet[team];
-    if (m.phase !== 'idle') return '회의 중입니다';
-    if (!t.ev.includes(k)) return `${t.n}은 ${EV[k]}에 반응하지 않습니다`;
-    m.log = [[EV[k], `${t.n} 회의 시작`]];
-    m.phase = 'go';
     const mine = teamAnts(team);
+    if (m.phase !== 'idle' || !mine.length || !lines.length) return false;
+    m.log = [];
+    m.phase = 'go';
     mine.forEach((a, i) => {
       a.say = '';
       a.path = bfs(cellOf(a), [ROOM_X[team] + MEET_REL[i][0], MEET_REL[i][1]], true) ?? [];
@@ -473,13 +469,11 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
       if (m.phase !== 'go') return;
       if (mine.some((a) => a.path.length)) return later(wait, 200);
       m.phase = 'talk';
-      const seq = mine.map((_, i) => i).sort((a, b) => ORD.indexOf(mine[a].s) - ORD.indexOf(mine[b].s));
       let j = 0;
-      const next = () => {
+      const next = (): void => {
         mine.forEach((a) => (a.say = ''));
-        if (j >= seq.length) {
+        if (j >= lines.length) {
           m.line = null;
-          m.log = [...m.log, ['→', '사장에게 주문안을 올립니다 (예시)']];
           m.phase = 'back';
           mine.forEach((a) => (a.path = bfs(cellOf(a), a.home, true) ?? []));
           hooks.onLog(team, m.log, m.phase);
@@ -494,26 +488,25 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
           };
           return back();
         }
-        const i = seq[j];
-        const ed = t.e.find((e) => e[0] === i);
-        mine[i].say = SAY[k][ORD.indexOf(mine[i].s)];
-        m.line = ed ? [mine[i], mine[ed[1]]] : null;
-        m.log = [...m.log, [mine[i].n, mine[i].say]];
+        const L = lines[j++];
+        const a = mine.find((x) => x.id === L.id);
+        if (!a) return next();
+        a.say = brief(L.text);
+        const ed = edges.find((e) => e.from === L.id);
+        const to = ed ? mine.find((x) => x.id === ed.to) : undefined;
+        m.line = to ? [a, to] : null;
+        m.log = [...m.log, [a.n, L.text]];
         hooks.onLog(team, m.log, m.phase);
-        j++;
-        later(next, 2100);
+        later(next, Math.min(5000, 1800 + L.text.length * 40));
       };
       next();
     };
     wait();
-    return '';
+    return true;
   }
 
   // 화면
-  let VW = 480, VH = 270, Z = 3, DPR = 1, camx = 0, camy = 0, tt = 0, last = 0, raf = 0, paused = false;
-  let pend: Target | null = null;
-  let prompt: Hot | { label: string; target: Target; at: Pt } | null = null;
-  const keys = new Set<string>();
+  let VW = 480, VH = 270, Z = 3, DPR = 1, camx = 0, camy = 0, tt = 0, last = 0, raf = 0;
   function resize(cssW: number, cssH: number, dpr: number) {
     DPR = dpr;
     Z = Math.max(2, Math.round(Math.min(cssW / 420, cssH / 250)));
@@ -539,48 +532,20 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     X.fillRect(sx - 4, sy + 1, 8, 1);
     X.globalAlpha = 1;
   };
-  const nearestHot = () => {
-    let best: Hot | { label: string; target: Target; at: Pt } | null = null;
-    let bd = 1.9;
-    for (const h of hots) {
-      const d = Math.hypot(h.stand[0] + 0.5 - me.x, h.stand[1] + 0.5 - me.y);
-      if (d < bd) {
-        bd = d;
-        best = h;
-      }
-    }
-    for (const a of ants) {
-      const d = Math.hypot(a.x - me.x, a.y - me.y) + 0.3;
-      if (d < bd) {
-        bd = d;
-        best = { label: `${a.n}에게 말 걸기`, target: { t: 'ant', team: a.team, idx: a.idx }, at: [a.x, a.y] };
-      }
-    }
-    return best;
-  };
-  function interact(t?: Target) {
-    const tg = t ?? prompt?.target;
-    if (tg) hooks.onInteract(tg);
+  // 사장은 사용자가 움직이지 않는다. 컴퓨터를 쓸 일이 생기면 스스로 걸어간다.
+  let onArrive: (() => void) | null = null;
+  const PC_STAND: Pt = [4, 3];
+  function goPc(cb: () => void): boolean {
+    const p = bfs(cellOf(me), PC_STAND, false);
+    if (!p || !p.length) return false;
+    me.path = p;
+    onArrive = cb;
+    return true;
   }
-  function walkTo(c: Pt) {
-    const p = bfs(cellOf(me), c, false);
-    if (p) me.path = p;
-    return !!p;
-  }
-  function near(tx: number, ty: number): Pt | null {
-    let b: Pt | null = null;
-    let bd = 1e9;
-    for (let dx = -1; dx <= 2; dx++)
-      for (let dy = -1; dy <= 2; dy++) {
-        const x = tx + dx, y = ty + dy;
-        if (!free(x, y, false)) continue;
-        const d = Math.hypot(x - tx, y - ty) + Math.hypot(x + 0.5 - me.x, y + 0.5 - me.y) * 0.1;
-        if (d < bd) {
-          bd = d;
-          b = [x, y];
-        }
-      }
-    return b;
+  const atPc = () => Math.hypot(PC_STAND[0] + 0.5 - me.x, PC_STAND[1] + 0.5 - me.y) < 0.6;
+  function cancelWalk() {
+    me.path = [];
+    onArrive = null;
   }
   function click(e: PointerEvent) {
     const r = cv.getBoundingClientRect();
@@ -588,55 +553,13 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     const wy = ((e.clientY - r.top) / r.height) * VH + camy;
     for (const a of ants) {
       const [sx, sy] = P(a.x, a.y);
-      if (Math.abs(wx - sx) < 11 && wy > sy - 23 && wy < sy + 4) {
-        const c = near(Math.floor(a.x), Math.floor(a.y));
-        pend = { t: 'ant', team: a.team, idx: a.idx };
-        if (!(c && walkTo(c))) {
-          const p = pend;
-          pend = null;
-          hooks.onInteract(p);
-        }
-        return;
-      }
+      if (Math.abs(wx - sx) < 11 && wy > sy - 23 && wy < sy + 4) return hooks.onInteract({ t: 'ant', team: a.team, idx: a.idx });
     }
     for (const h of hots) {
       const bb = h.box!;
-      if (wx >= bb[0] && wx <= bb[2] && wy >= bb[1] - 6 && wy <= bb[3]) {
-        pend = h.target;
-        if (!walkTo(h.stand)) {
-          const p = pend;
-          pend = null;
-          hooks.onInteract(p);
-        }
-        return;
-      }
-    }
-    pend = null;
-    const [gx, gy] = unP(wx, wy);
-    const c: Pt = [Math.floor(gx), Math.floor(gy)];
-    if (free(c[0], c[1], false)) walkTo(c);
-  }
-  const KEYMAP: Record<string, string> = { ArrowLeft: 'l', a: 'l', A: 'l', ArrowRight: 'r', d: 'r', D: 'r', ArrowUp: 'u', w: 'u', W: 'u', ArrowDown: 'd', s: 'd', S: 'd' };
-  function onKeyDown(e: KeyboardEvent) {
-    if (paused) return;
-    const tgt = e.target as HTMLElement | null;
-    if (tgt && /INPUT|TEXTAREA|SELECT/.test(tgt.tagName)) return;
-    if (KEYMAP[e.key]) {
-      e.preventDefault();
-      keys.add(KEYMAP[e.key]);
-      me.path = [];
-      pend = null;
-    } else if (e.key === 'e' || e.key === 'E' || e.key === 'Enter' || e.key === ' ') {
-      if (prompt) {
-        e.preventDefault();
-        interact();
-      }
+      if (wx >= bb[0] && wx <= bb[2] && wy >= bb[1] - 6 && wy <= bb[3]) return hooks.onInteract(h.target);
     }
   }
-  function onKeyUp(e: KeyboardEvent) {
-    if (KEYMAP[e.key]) keys.delete(KEYMAP[e.key]);
-  }
-  const clearKeys = () => keys.clear();
 
   const tag = (text: string, sx: number, sy: number, accent = '#f5b731') => {
     const s = Z * DPR;
@@ -752,7 +675,7 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     U.setTransform(1, 0, 0, 1, 0, 0);
     U.clearRect(0, 0, ui.width, ui.height);
     const s = Z * DPR;
-    for (const [text, x, wz] of [['사장실', 4, 0], ['번개 팀', 12, 0], ['느긋한 팀', 20, 0]] as [string, number, number][]) {
+    for (const [text, x, wz] of [['사장실', 4, 0], ...teams.map((t, i) => [t.name, ROOM_X[i] + 3, 0] as [string, number, number])] as [string, number, number][]) {
       const p = P(x, wz, 40);
       tag(text, p[0], p[1]);
     }
@@ -770,67 +693,35 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
       U.fillStyle = '#fff7e2';
       U.fillText('나', (sx - camx) * s, (sy - 19 - camy) * s);
     }
-    if (prompt && !paused) {
-      const p = P(prompt.at[0], prompt.at[1], 36);
-      tag(`E  ${prompt.label}`, p[0], p[1] - 4, '#fff7e2');
-    }
   }
   function loop(ts: number) {
     const dt = Math.min(0.1, (ts - last) / 1000 || 0);
     last = ts;
     tt += dt;
-    // 사장 이동: 방향키·WASD(화면 방향) 또는 클릭 경로
+    // 사장은 컴퓨터로 걸어갈 때만 움직인다
     me.moving = false;
-    if (!paused) {
-      let sx = 0, sy = 0;
-      if (keys.has('l')) sx -= 1;
-      if (keys.has('r')) sx += 1;
-      if (keys.has('u')) sy -= 1;
-      if (keys.has('d')) sy += 1;
-      if (sx || sy) {
-        const gx = sx + sy, gy = -sx + sy;
-        const n = Math.hypot(gx, gy) || 1;
-        const v = 3.6 * dt;
-        const nx = me.x + (gx / n) * v;
-        const ny = me.y + (gy / n) * v;
-        if (!blockedFor(nx, me.y)) me.x = nx;
-        if (!blockedFor(me.x, ny)) me.y = ny;
-        me.moving = true;
-      } else if (me.path.length) {
-        const was = me.path.length;
-        me.moving = stepTo(me, dt, 3.6);
-        if (was && !me.path.length && pend) {
-          const p = pend;
-          pend = null;
-          hooks.onInteract(p);
-        }
+    if (me.path.length) {
+      me.moving = stepTo(me, dt, 5);
+      if (!me.path.length && onArrive) {
+        const cb = onArrive;
+        onArrive = null;
+        cb();
       }
     }
     ants.forEach((a) => stepTo(a, dt, 2.8));
-    const hot = paused ? null : nearestHot();
-    if ((hot?.label ?? null) !== (prompt?.label ?? null)) hooks.onPrompt(hot?.label ?? null);
-    prompt = hot;
     render();
     raf = requestAnimationFrame(loop);
   }
   cv.addEventListener('pointerdown', click);
-  addEventListener('keydown', onKeyDown);
-  addEventListener('keyup', onKeyUp);
-  addEventListener('blur', clearKeys);
   raf = requestAnimationFrame(loop);
 
   return {
     resize,
-    fire,
-    interact,
-    setPaused(p: boolean) {
-      paused = p;
-      if (p) keys.clear();
-    },
-    setOutfit(c: string) {
-      outfit = c;
-      meSp = [0, 1, 2].map((f) => bossSprite(outfit, f));
-    },
+    setTeams,
+    replay,
+    goPc,
+    atPc,
+    cancelWalk,
     say(team: number, idx: number, text: string) {
       const a = ants.find((x) => x.team === team && x.idx === idx);
       if (!a) return;
@@ -845,9 +736,6 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
       cancelAnimationFrame(raf);
       timers.forEach((t) => clearTimeout(t));
       cv.removeEventListener('pointerdown', click);
-      removeEventListener('keydown', onKeyDown);
-      removeEventListener('keyup', onKeyUp);
-      removeEventListener('blur', clearKeys);
     },
   };
 }

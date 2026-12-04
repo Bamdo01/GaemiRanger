@@ -258,6 +258,61 @@ def promote(aid: str, password: str = "") -> dict:
     return {"team": team, "mode": autotrade.load()["mode"]}
 
 
+# ---------- 팀 연결 (그래프) ----------
+def _graph_team(tid: str) -> tuple[dict, bool]:
+    """연결을 볼 팀. 'live' 는 실전 부서가 보낸 원래 팀 (실전 봇은 아직 연결을 쓰지 않고 기본 순서) → 고칠 수 없음"""
+    if tid == "live":
+        src = autotrade.load()["teamFrom"]
+        a = harness.account(src) if src else None
+        if not a:
+            raise HTTPException(404, "실전 부서가 없습니다")
+        return {"id": "live", "name": a["name"], "team": autotrade.load()["team"]}, False
+    a = harness.account(tid)
+    if not a:
+        raise HTTPException(404, "없는 팀입니다")
+    return a, True
+
+
+def graph(tid: str) -> dict:
+    a, editable = _graph_team(tid)
+    g = harness.graph_of(a)
+    team = harness.team_of(a)
+    order = [m["id"] for m in harness.speak_order(a)] + [m["id"] for m in team if m["role"] == "manager"]
+    return {"id": tid, "name": a["name"], "editable": editable, "custom": g["custom"], "edges": g["edges"], "order": order, "nodes": [_member(m) for m in team],
+            "note": "" if editable else "실전 봇은 아직 연결을 쓰지 않고 기본 순서로 회의합니다 (연결을 고친 팀을 실전 부서로 보내도 그대로입니다)"}
+
+
+def set_graph(tid: str, edges: object | None) -> dict:
+    a, editable = _graph_team(tid)
+    if not editable:
+        raise HTTPException(400, "실전 부서의 연결은 고칠 수 없습니다. 모의 팀에서 고치세요")
+    try:
+        harness.set_graph(a, edges)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    activity.log("harness", f"팀 연결 {'기본으로' if edges is None else '고침'}: {a['name']}")
+    return graph(tid)
+
+
+def notes(tid: str) -> dict:
+    a = harness.account(tid)
+    if not a:
+        raise HTTPException(404, "없는 팀입니다")
+    return {"items": list(a.get("bossNotes") or [])[-30:], "hours": harness.NOTE_HOURS}
+
+
+def add_note(tid: str, text: str) -> dict:
+    a = harness.account(tid)
+    if not a:
+        raise HTTPException(404, "없는 팀입니다")
+    try:
+        n = harness.add_boss_note(a, text)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    activity.log("harness", f"사장 한마디: {a['name']}")
+    return n
+
+
 # ---------- 회의록: 개미들의 대화 ----------
 def _talk(s: dict) -> dict:
     ant = ants.get(s.get("id", "")) or {}

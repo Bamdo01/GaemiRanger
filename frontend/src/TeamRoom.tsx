@@ -4,16 +4,18 @@ import { api, post, put, refreshAll, usePoll } from './api';
 import AntFace from './AntFace';
 import { AccountPanels, useHarness, type Acct, type View } from './HarnessPage';
 import { Faces } from './OrgView';
+import { GraphTab, GraphView } from './TeamGraph';
 import { TeamPanel } from './TeamBuilder';
-import { dayLabel, MARKET_NAME, pctText, ROLE_NAME, stamp, toneOf, useCompany, type Criterion, type CurvePt, type Meeting, type MeetingPage, type TeamCard, type Talk, type Verify } from './company';
+import { dayLabel, MARKET_NAME, pctText, ROLE_NAME, stamp, toneOf, useCompany, type BossNote, type Criterion, type CurvePt, type Meeting, type TeamGraphData, type MeetingPage, type TeamCard, type Talk, type Verify } from './company';
 import { fmt } from './lib';
 import Icon from './Icon';
 import { Empty, ErrorBox, Loading, Modal, Progress, scrollToEnd, usePageTitle } from './ui';
 
 // 팀 방 (2026-12-03): 팀 하나의 회의(개미들의 대화) · 검증(성적과 점검표, 실전 부서로 보내기) · 구성 · 계좌
-type Tab = 'meetings' | 'verify' | 'members' | 'account';
+type Tab = 'meetings' | 'graph' | 'verify' | 'members' | 'account';
 const TABS: [Tab, string][] = [
   ['meetings', '회의'],
+  ['graph', '연결'],
   ['verify', '검증'],
   ['members', '구성'],
   ['account', '계좌'],
@@ -133,6 +135,7 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
       {/* 머리와 탭은 고정, 이 안만 스크롤된다 */}
       <div className="co-room-body" data-scroll>
         {tab === 'meetings' && (co.data || co.error ? <MeetingsTab a={a} x={x} isLive={!!isLive} reload={reload} /> : <Loading rows={4} label="회의 기록을 불러오는 중" />)}
+        {tab === 'graph' && <GraphTab tid={a.id} live={!!isLive} />}
         {tab === 'verify' && <VerifyTab a={a} card={card} onDone={() => { co.reload(); reload(); }} />}
         {tab === 'members' && <MembersTab a={a} x={x} reload={() => { reload(); co.reload(); }} />}
         {tab === 'account' && <AccountPanels a={a} x={x} reload={reload} />}
@@ -152,6 +155,10 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
   const [older, setOlder] = useState<{ key: string; items: Meeting[]; next: string | null }>({ key, items: [], next: null });
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
+  const [nv, setNv] = useState(0);
+  const [say, setSay] = useState('');
+  const notes = usePoll<{ items: BossNote[]; hours: number }>(src === 'paper' ? `/api/teams/${a.id}/notes?v=${nv}` : null, 30_000);
+  const flow = usePoll<TeamGraphData>(`/api/teams/${key}/graph`, 60_000);
   const bottom = useRef<HTMLDivElement>(null);
   const scrolled = useRef('');
   const mine = older.key === key ? older : { key, items: [], next: null };
@@ -190,10 +197,34 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
       setBusy('');
     }
   };
+  const sendNote = async () => {
+    const t = say.trim();
+    if (!t) return;
+    setBusy('note');
+    try {
+      await post(`/api/teams/${a.id}/notes`, { text: t });
+      setSay('');
+      setNv((n) => n + 1);
+      setMsg(`한마디를 남겼습니다. 다음 회의에서 개미들이 읽습니다 (${notes.data?.hours ?? 36}시간 안)`);
+      scrollToEnd(bottom.current);
+    } catch (e) {
+      setMsg(err(e));
+    } finally {
+      setBusy('');
+    }
+  };
   const canRun = () => !busy && !x.running && x.ai; // 장이 닫혀 있어도 열 수 있다 (주문만 거절됨)
   let lastDay = '';
+  type Item = { at: string; m?: Meeting; n?: BossNote };
+  const items: Item[] = [...[...list].reverse().map((m) => ({ at: m.at, m })), ...(src === 'paper' ? (notes.data?.items ?? []).map((n) => ({ at: n.at, n })) : [])].sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : 0));
   return (
     <section className="co-meet" aria-label={`${a.name} 회의 기록`}>
+      {flow.data && flow.data.edges.length > 0 && (
+        <details className="co-flow">
+          <summary>의견이 넘어가는 길 보기</summary>
+          <GraphView g={flow.data} edges={flow.data.edges} />
+        </details>
+      )}
       {isLive && (
         <div className="seg co-src" role="group" aria-label="어느 회의를 볼까요">
           <button type="button" aria-pressed={src === 'live'} onClick={() => setSrc('live')}>
@@ -216,14 +247,26 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
             </button>
           )}
           <ol className="co-meetings">
-            {[...list].reverse().map((m) => {
-              const d = m.at.slice(0, 10);
+            {items.map((it) => {
+              const d = it.at.slice(0, 10);
               const head = d !== lastDay;
               lastDay = d;
               return (
-                <li key={m.id}>
-                  {head && <div className="co-day">{dayLabel(m.at)}</div>}
-                  <MeetingView m={m} />
+                <li key={it.m ? it.m.id : `n${it.at}`}>
+                  {head && <div className="co-day">{dayLabel(it.at)}</div>}
+                  {it.m ? (
+                    <MeetingView m={it.m} />
+                  ) : (
+                    <div className="co-say boss">
+                      <div className="co-bubble">
+                        <div className="co-bubble-head">
+                          <b>사장</b>
+                          <small>{it.at.slice(11, 16)}</small>
+                        </div>
+                        <p>{it.n?.text}</p>
+                      </div>
+                    </div>
+                  )}
                 </li>
               );
             })}
@@ -232,6 +275,14 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
       )}
       {msg && <p className={msg.startsWith('안 됨') || msg.includes('실패') ? 'o-warn' : 'o-ok'} role="status">{msg}</p>}
       <div ref={bottom} />
+      {src === 'paper' && (
+        <form className="co-boss-bar" onSubmit={(e) => { e.preventDefault(); void sendNote(); }}>
+          <textarea className="in" rows={1} maxLength={200} value={say} placeholder="사장 한마디 (참고만 합니다. 한도·주문은 못 바꿉니다)" aria-label="사장 한마디" onChange={(e) => setSay(e.target.value)} />
+          <button type="submit" className="btn pri" disabled={!say.trim() || busy === 'note'}>
+            보내기
+          </button>
+        </form>
+      )}
       {src === 'paper' && (
         <div className="co-meet-bar">
           {!x.ai && <span className="sub">AI 가 연결돼 있지 않아 회의를 못 엽니다</span>}

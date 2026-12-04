@@ -1,15 +1,18 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import App from './App';
 import Login from './Login';
-import { useMode, useServer, useStream } from './api';
+import { useMode, useServer, useStream, usePoll } from './api';
 import { COL, portraitUrl, SEAT } from './game/art';
-import { createGame, EV, HELLO, TEAMS, type LogLine, type Target } from './game/engine';
+import { createGame, SLOTS, type GTeam, type LogLine, type Target } from './game/engine';
 import { NO_GAME_KEY } from './game/prefs';
+import { pctText, ROLE_NAME, stamp, TRUST_NAME, useCompany, type Meeting, type MeetingPage, type TeamCard, type TeamGraphData } from './company';
 import './game.css';
 
 type Game = ReturnType<typeof createGame>;
-const OUT = ['#2980b9', '#c0392b', '#27ae60', '#8e44ad'];
+const SIDE_KEY = 'gaemi.gameSide';
+const SEATOF: Record<string, string> = { strategist: 'find', analyst: 'dig', risk: 'no', manager: 'go' };
+const MENU: [string, string][] = [['시세', '/market'], ['자산', '/assets'], ['주문', '/order'], ['개미', '/ants'], ['규칙', '/rules'], ['기록', '/log'], ['설정', '/settings']];
 
 /** 게임 화면 (넓은 화면 전용). 로그인 전에는 로그인 화면만 보여 준다 */
 export default function GameRoot() {
@@ -19,33 +22,44 @@ export default function GameRoot() {
   return <GamePage />;
 }
 
+const toG = (t: TeamCard): GTeam => ({
+  id: t.id,
+  name: t.name,
+  halted: !!t.halted,
+  pnl: pctText(t.m.pnlPct),
+  members: t.members.slice(0, 4).map((m) => ({ id: m.id, n: m.name, s: SEATOF[m.role] ?? 'find', c: ((m.color % 8) + 8) % 8 })),
+});
+
 function GamePage() {
   const { status } = useServer();
   const mode = useMode();
   const { rulesPending } = useStream();
+  const co = useCompany();
   const cvRef = useRef<HTMLCanvasElement>(null);
   const uiRef = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
   const [panel, setPanel] = useState<Target | null>(null);
-  const [pc, setPc] = useState<string | null>(null); // 컴퓨터 창이 열려 있으면 그 안의 첫 주소
+  const [pc, setPc] = useState<string | null>(null);
+  const [walk, setWalk] = useState('');
+  const [toast, setToast] = useState<{ text: string; to: string } | null>(null);
+  const [side, setSide] = useState(() => localStorage.getItem(SIDE_KEY) !== '0');
   const [logs, setLogs] = useState<Record<number, { log: LogLine[]; phase: string }>>({});
-  const [note, setNote] = useState('');
-  const [outfit, setOutfit] = useState(OUT[0]);
+  const walkTo = useRef('');
+
+  const cards = useMemo(() => (co.data?.teams ?? []).slice(0, SLOTS), [co.data]);
+  const gteams = useMemo(() => cards.map(toG), [cards]);
+  const more = Math.max(0, (co.data?.teams.length ?? 0) - SLOTS);
 
   const onInteract = useCallback((t: Target) => {
-    setNote('');
-    if (t.t === 'pc') setPc('/market');
+    if (t.t === 'pc') visit('/market');
     else setPanel(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     const cv = cvRef.current!;
     const ui = uiRef.current!;
-    const g = createGame(cv, ui, {
-      onPrompt: () => undefined,
-      onInteract,
-      onLog: (team, log, phase) => setLogs((l) => ({ ...l, [team]: { log, phase } })),
-    });
+    const g = createGame(cv, ui, { onInteract, onLog: (team, log, phase) => setLogs((l) => ({ ...l, [team]: { log, phase } })) });
     game.current = g;
     const fit = () => g.resize(window.innerWidth, window.innerHeight, window.devicePixelRatio || 1);
     fit();
@@ -58,8 +72,67 @@ function GamePage() {
   }, [onInteract]);
 
   useEffect(() => {
-    game.current?.setPaused(pc !== null);
-  }, [pc]);
+    game.current?.setTeams(gteams);
+  }, [gteams]);
+
+  // 진짜 회의가 새로 생기면 개미들이 탁자에서 다시 말하고, 사장은 컴퓨터로 걸어간다
+  const m0 = usePoll<MeetingPage>(cards[0] ? `/api/teams/${encodeURIComponent(cards[0].id)}/meetings` : null, 20_000);
+  const m1 = usePoll<MeetingPage>(cards[1] ? `/api/teams/${encodeURIComponent(cards[1].id)}/meetings` : null, 20_000);
+  const g0 = usePoll<TeamGraphData>(cards[0] ? `/api/teams/${encodeURIComponent(cards[0].id)}/graph` : null, 60_000);
+  const g1 = usePoll<TeamGraphData>(cards[1] ? `/api/teams/${encodeURIComponent(cards[1].id)}/graph` : null, 60_000);
+  const latest = [m0.data?.items[0] ?? null, m1.data?.items[0] ?? null];
+  const graphs = [g0.data, g1.data];
+  const seen = useRef<Record<number, string>>({});
+
+  const play = useCallback((slot: number, m: Meeting, edges: TeamGraphData['edges']) => {
+    const lines = [...m.talk.map((t) => ({ id: t.who, text: t.text })), { id: m.decision.who, text: m.decision.view || '' }].filter((l) => l.text);
+    return game.current?.replay(slot, lines, edges) ?? false;
+  }, []);
+
+  useEffect(() => {
+    latest.forEach((m, slot) => {
+      if (!m || !gteams[slot]) return;
+      const key = `${gteams[slot].id}:${m.id}`;
+      if (!(slot in seen.current)) {
+        seen.current[slot] = key;
+        return;
+      }
+      if (seen.current[slot] === key) return;
+      seen.current[slot] = key;
+      play(slot, m, graphs[slot]?.edges ?? []);
+      const to = `/ants/team/${encodeURIComponent(gteams[slot].id)}`;
+      setToast({ text: `${gteams[slot].name} 새 회의`, to });
+      if (!pc) game.current?.goPc(() => undefined);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [m0.data, m1.data]);
+
+  // 사장이 컴퓨터까지 걸어간 뒤 웹 화면을 연다. 걷는 중에 또 누르면 바로 연다.
+  function visit(path: string) {
+    const g = game.current;
+    if (!g || pc !== null || g.atPc()) {
+      g?.cancelWalk();
+      setWalk('');
+      setPc(path);
+      return;
+    }
+    if (walkTo.current) {
+      g.cancelWalk();
+      walkTo.current = '';
+      setWalk('');
+      setPc(path);
+      return;
+    }
+    walkTo.current = path;
+    setWalk(path);
+    setToast(null);
+    if (!g.goPc(() => { const p = walkTo.current; walkTo.current = ''; setWalk(''); setPc(p); })) {
+      walkTo.current = '';
+      setWalk('');
+      setPc(path);
+    }
+  }
+
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
@@ -77,6 +150,18 @@ function GamePage() {
     localStorage.setItem(NO_GAME_KEY, '1');
     window.location.hash = '#/market';
   };
+  const openNow = (p: string) => {
+    game.current?.cancelWalk();
+    walkTo.current = '';
+    setWalk('');
+    setPc(p);
+  };
+  const toggleSide = () => {
+    setSide((v) => {
+      localStorage.setItem(SIDE_KEY, v ? '0' : '1');
+      return !v;
+    });
+  };
   const logOf = (team: number) => logs[team] ?? { log: [], phase: 'idle' };
 
   return (
@@ -87,63 +172,105 @@ function GamePage() {
         <b className="g-logo">개미레인저</b>
         <span className="g-chip">{status.server ? (status.kis?.configured ? `${mode.name} · 한투 연결` : '예시 데이터') : '예시 데이터 (서버 없음)'}</span>
         {bot && bot.mode !== 'off' && (
-          <button type="button" className={`g-chip btn ${bot.halted ? 'halt' : ''}`} onClick={() => setPc('/ants?bot=1')}>
+          <button type="button" className={`g-chip btn ${bot.halted ? 'halt' : ''}`} onClick={() => openNow('/ants?bot=1')}>
             봇 {bot.mode === 'live' ? '자동' : '지켜보기'}
             {bot.halted ? ' · 정지' : ''}
           </button>
         )}
         {usBot && usBot.mode !== 'off' && (
-          <button type="button" className={`g-chip btn ${usBot.halted ? 'halt' : ''}`} onClick={() => setPc('/ants?bot=us')}>
+          <button type="button" className={`g-chip btn ${usBot.halted ? 'halt' : ''}`} onClick={() => openNow('/ants?bot=us')}>
             미국 봇 {usBot.mode === 'live' ? '자동' : '지켜보기'}
             {usBot.halted ? ' · 정지' : ''}
           </button>
         )}
         {emergency && (
-          <button type="button" className="g-chip btn halt" onClick={() => setPc('/settings')}>
+          <button type="button" className="g-chip btn halt" onClick={() => openNow('/settings')}>
             비상 정지 중
           </button>
         )}
         {rulesPending > 0 && (
-          <button type="button" className="g-chip btn halt" onClick={() => setPc('/rules?tab=mine')}>
+          <button type="button" className="g-chip btn halt" onClick={() => openNow('/rules?tab=mine')}>
             확인 기다리는 주문 {rulesPending}건
           </button>
         )}
         <span className="g-grow" />
+        {MENU.map(([n, p]) => (
+          <button key={p} type="button" className={`g-chip btn ${walk === p ? 'on' : ''}`} onClick={() => visit(p)}>
+            {n}
+          </button>
+        ))}
         <button type="button" className="g-chip btn" onClick={toWeb}>
           웹앱으로 보기
         </button>
       </div>
-      <div className="g-help">방향키·WASD 걷기 · E 상호작용 · 바닥·물건 클릭 이동 · Esc 닫기</div>
-      <div className="g-outfit" aria-label="내 옷 색">
-        {OUT.map((c) => (
-          <button
-            key={c}
-            type="button"
-            aria-label="옷 색"
-            aria-pressed={c === outfit}
-            style={{ background: c }}
-            onClick={() => {
-              setOutfit(c);
-              game.current?.setOutfit(c);
-            }}
-          />
-        ))}
-      </div>
+      {walk && <div className="g-help">사장이 컴퓨터로 걸어갑니다 · 한 번 더 누르면 바로 엽니다</div>}
+      {toast && !walk && (
+        <div className="g-toast" role="status">
+          {toast.text}
+          <button type="button" className="g-chip btn" onClick={() => { openNow(toast.to); setToast(null); }}>
+            열기
+          </button>
+          <button type="button" className="g-chip btn" aria-label="닫기" onClick={() => setToast(null)}>
+            ×
+          </button>
+        </div>
+      )}
 
-      {panel && (
+      <button type="button" className="g-side-tog" aria-expanded={side} onClick={toggleSide}>
+        {side ? '현황 숨기기' : '현황 보기'}
+      </button>
+      {side && (
+        <aside className="g-side" aria-label="회사 현황">
+          <h2>우리 회사</h2>
+          {!cards.length && <p className="g-sec">{status.server ? '아직 팀이 없습니다. 개미 메뉴에서 만들 수 있습니다.' : '서버가 없어 팀을 못 봅니다.'}</p>}
+          {cards.map((t, i) => (
+            <section key={t.id} className="g-team">
+              <div className="g-team-head">
+                <b>{t.name}</b>
+                <span className={`g-pnl ${t.m.pnlPct > 0 ? 'up' : t.m.pnlPct < 0 ? 'dn' : ''}`}>{pctText(t.m.pnlPct)}</span>
+              </div>
+              <div className="g-sec">
+                {t.stage === 'live' ? '실전' : '모의'} · {t.halted ? '멈춤' : t.enabled ? '일하는 중' : '쉬는 중'}
+                {latest[i] ? ` · 마지막 회의 ${stamp(latest[i]!.at)}` : ''}
+              </div>
+              <div className="g-ppl">
+                {t.members.map((m, k) => (
+                  <button key={m.id} type="button" className="g-ant" title={`${m.name} · ${ROLE_NAME[m.role] ?? m.role}`} onClick={() => setPanel({ t: 'ant', team: i, idx: k })}>
+                    <img alt="" src={portraitUrl({ s: SEATOF[m.role] ?? 'find', c: ((m.color % 8) + 8) % 8 })} />
+                    <span>{m.name}</span>
+                  </button>
+                ))}
+              </div>
+              <div className="g-row2">
+                <button type="button" className="g-btn" onClick={() => setPanel({ t: 'table', team: i })}>
+                  회의
+                </button>
+                <button type="button" className="g-btn" onClick={() => setPanel({ t: 'shelf', team: i })}>
+                  연결
+                </button>
+                <button type="button" className="g-btn" onClick={() => visit(`/ants/team/${encodeURIComponent(t.id)}`)}>
+                  팀 화면
+                </button>
+              </div>
+            </section>
+          ))}
+          {more > 0 && <p className="g-sec">팀 {more}개는 이 사무실에 방이 없어 안 보입니다. 개미 메뉴에서 보세요.</p>}
+        </aside>
+      )}
+
+      {panel && cards[panel.t === 'pc' ? 0 : panel.team] && (
         <aside className="g-panel" role="dialog" aria-label="안내 창">
           <button type="button" className="g-x" onClick={() => setPanel(null)} aria-label="닫기">
             ×
           </button>
-          {panel.t === 'ant' && <AntPanel team={panel.team} idx={panel.idx} onHello={(text) => game.current?.say(panel.team, panel.idx, text)} />}
-          {panel.t === 'shelf' && <ShelfPanel team={panel.team} />}
+          {panel.t === 'ant' && <AntPanel card={cards[panel.team]} idx={panel.idx} m={latest[panel.team]} onSay={(t) => game.current?.say(panel.team, panel.idx, t)} />}
+          {panel.t === 'shelf' && <ShelfPanel card={cards[panel.team]} g={graphs[panel.team]} onEdit={() => visit(`/ants/team/${encodeURIComponent(cards[panel.team].id)}?tab=graph`)} />}
           {panel.t === 'table' && (
             <TablePanel
-              team={panel.team}
-              log={logOf(panel.team).log}
+              card={cards[panel.team]}
+              m={latest[panel.team]}
               phase={logOf(panel.team).phase}
-              note={note}
-              onFire={(k) => setNote(game.current?.fire(panel.team, k) ?? '')}
+              onPlay={() => latest[panel.team] && play(panel.team, latest[panel.team]!, graphs[panel.team]?.edges ?? [])}
             />
           )}
         </aside>
@@ -173,85 +300,95 @@ function GamePage() {
   );
 }
 
-const Badge = () => <span className="g-badge">예시</span>;
-
-function AntPanel({ team, idx, onHello }: { team: number; idx: number; onHello: (t: string) => void }) {
-  const t = TEAMS[team];
-  const [n, s, c] = t.m[idx];
+function AntPanel({ card, idx, m, onSay }: { card: TeamCard; idx: number; m: Meeting | null; onSay: (t: string) => void }) {
+  const mem = card.members[idx];
+  if (!mem) return null;
+  const c = ((mem.color % 8) + 8) % 8;
+  const s = SEATOF[mem.role] ?? 'find';
+  const said = m?.talk.find((t) => t.who === mem.id)?.text ?? (m?.decision.who === mem.id ? m.decision.view : '');
   return (
     <div>
       <div className="g-who">
         <img alt="" src={portraitUrl({ s, c })} style={{ background: COL[c] + '33' }} />
         <div>
-          <h2>{n}</h2>
+          <h2>{mem.name}</h2>
           <div className="g-sec">
-            {SEAT[s]} · {t.n}
+            {ROLE_NAME[mem.role] ?? SEAT[s]} · {card.name}
           </div>
         </div>
       </div>
-      <div className="g-row">
-        <span>맞힘</span>
-        <div className="g-bar">
-          <i style={{ width: `${40 + c * 5}%` }} />
-        </div>
-        <b>{40 + c * 5}%</b>
-      </div>
-      <p className="g-sec">
-        <Badge /> 예시 성적입니다. 실제 사원 기능이 붙으면 진짜 기록으로 바뀝니다.
-      </p>
-      <button type="button" className="g-btn p" onClick={() => onHello(HELLO[Math.floor(Math.random() * HELLO.length)])}>
-        말 걸기
-      </button>
-    </div>
-  );
-}
-
-function ShelfPanel({ team }: { team: number }) {
-  const t = TEAMS[team];
-  return (
-    <div>
-      <h2>누가 누구에게 넘기나</h2>
-      <p className="g-sec">
-        <Badge /> {t.n}
-      </p>
-      {t.e.map(([a, b]) => (
-        <div className="g-row" key={`${a}-${b}`}>
-          <span>
-            {t.m[a][0]} → {t.m[b][0]}
-          </span>
-          <div className="g-bar">
-            <i style={{ width: `${50 + ((a + b) % 3) * 20}%` }} />
-          </div>
-          <span className="g-sec">믿음</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function TablePanel({ team, log, phase, note, onFire }: { team: number; log: LogLine[]; phase: string; note: string; onFire: (k: string) => void }) {
-  const t = TEAMS[team];
-  return (
-    <div>
-      <h2>{t.n} 회의</h2>
-      <p className="g-sec">
-        <Badge /> 이벤트를 누르면 개미들이 탁자로 와서 예시 대사로 회의합니다.
-      </p>
-      <div className="g-evs">
-        {Object.entries(EV).map(([k, v]) => (
-          <button key={k} type="button" className="g-btn" disabled={phase !== 'idle'} onClick={() => onFire(k)}>
-            {v}
+      <p className="g-sec">성격: {mem.temper}</p>
+      {said ? (
+        <>
+          <p className="g-sec">마지막 회의에서 ({m ? stamp(m.at) : ''})</p>
+          <p>{said}</p>
+          <button type="button" className="g-btn p" onClick={() => onSay(said.length > 70 ? said.slice(0, 68) + '…' : said)}>
+            다시 말하게 하기
           </button>
-        ))}
-      </div>
-      {note && <p className="g-note">{note}</p>}
-      <div className="g-log" aria-live="polite">
-        {log.length ? log.map((l, i) => (
-          <p key={i}>
-            <b>{l[0]}</b> {l[1]}
+        </>
+      ) : (
+        <p className="g-sec">아직 회의에서 한 말이 없습니다.</p>
+      )}
+    </div>
+  );
+}
+
+function ShelfPanel({ card, g, onEdit }: { card: TeamCard; g: TeamGraphData | null; onEdit: () => void }) {
+  const nm = (id: string) => card.members.find((m) => m.id === id)?.name ?? id;
+  return (
+    <div>
+      <h2>누가 누구 의견을 보나</h2>
+      <p className="g-sec">{card.name}{g && !g.custom ? ' · 기본 순서' : ''}</p>
+      {g?.edges.length ? (
+        g.edges.map((e) => (
+          <div className="g-row" key={`${e.from}-${e.to}`}>
+            <span>
+              {nm(e.from)} → {nm(e.to)}
+            </span>
+            <div className="g-bar">
+              <i style={{ width: `${e.w * 33}%` }} />
+            </div>
+            <span className="g-sec">{TRUST_NAME[e.w]}</span>
+          </div>
+        ))
+      ) : (
+        <p className="g-sec">{g ? '서로 보지 않고 각자 의견을 냅니다.' : '불러오는 중…'}</p>
+      )}
+      {g?.editable && (
+        <button type="button" className="g-btn p" onClick={onEdit}>
+          연결 고치기
+        </button>
+      )}
+    </div>
+  );
+}
+
+function TablePanel({ card, m, phase, onPlay }: { card: TeamCard; m: Meeting | null; phase: string; onPlay: () => void }) {
+  return (
+    <div>
+      <h2>{card.name} 회의</h2>
+      {m ? (
+        <>
+          <p className="g-sec">
+            {stamp(m.at)} · {m.why}
           </p>
-        )) : <span className="g-sec">아직 회의가 없습니다</span>}
-      </div>
+          <button type="button" className="g-btn p" disabled={phase !== 'idle'} onClick={onPlay}>
+            {phase === 'idle' ? '다시 보기' : '회의 중…'}
+          </button>
+          <div className="g-log" aria-live="polite">
+            {m.talk.map((t, i) => (
+              <p key={i}>
+                <b>{t.name}</b> {t.text}
+              </p>
+            ))}
+            <p>
+              <b>{m.decision.name}</b> {m.decision.view}
+            </p>
+          </div>
+        </>
+      ) : (
+        <p className="g-sec">아직 회의가 없습니다.</p>
+      )}
     </div>
   );
 }

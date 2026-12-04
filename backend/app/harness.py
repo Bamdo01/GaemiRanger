@@ -187,6 +187,146 @@ def team_of(a: dict) -> list[dict]:
     return ants.members(a)
 
 
+# ---------- 팀 연결 (그래프): 누가 누구에게 의견을 넘기나 (2026-12-04) ----------
+# 연결 한 줄 = 보내는 개미의 의견을 받는 개미가 읽는다. w 는 믿음 (1 낮음, 2 보통, 3 높음). 연결이 없으면 읽지 못해 혼자 판단한다 (서로 휩쓸리는 것을 막는 길).
+# 최종 결정자는 항상 마지막, 위험 관리자의 반대(매수 금지)와 한도는 연결과 상관없이 그대로다. 연결을 안 고친 팀은 예전과 똑같이 앞 사람 의견을 모두 읽는다.
+SPEAK_ROLES = ("strategist", "analyst", "risk")
+
+
+def _speak_default(team: list[dict]) -> list[dict]:
+    return [m for role in SPEAK_ROLES for m in team if m["role"] == role]
+
+
+def default_edges(team: list[dict]) -> list[dict]:
+    """기본 연결: 말하는 순서에서 앞사람 → 뒷사람 모두, 그리고 모두 → 최종 결정자"""
+    order = _speak_default(team)
+    mgr = [m for m in team if m["role"] == "manager"]
+    edges = [{"from": order[i]["id"], "to": order[j]["id"], "w": 2} for i in range(len(order)) for j in range(i + 1, len(order))]
+    for m in order:
+        for g in mgr:
+            edges.append({"from": m["id"], "to": g["id"], "w": 2})
+    return edges
+
+
+def _topo(ids: list[str], edges: list[dict]) -> list[str] | None:
+    """위상 정렬 (같은 단계는 원래 순서). 되돌아가는 연결이 있으면 None"""
+    indeg = {i: 0 for i in ids}
+    for e in edges:
+        indeg[e["to"]] += 1
+    out, left = [], list(ids)
+    while left:
+        nxt = next((i for i in left if indeg[i] == 0), None)
+        if nxt is None:
+            return None
+        left.remove(nxt)
+        out.append(nxt)
+        for e in edges:
+            if e["from"] == nxt:
+                indeg[e["to"]] -= 1
+    return out
+
+
+def graph_of(a: dict) -> dict:
+    """팀의 연결. 고친 적 없으면 기본. 없어진 개미가 낀 연결은 뺀다"""
+    team = team_of(a)
+    ids = {m["id"] for m in team}
+    custom = a.get("graph")
+    if custom is not None:
+        edges = [e for e in custom.get("edges", []) if e["from"] in ids and e["to"] in ids]
+        return {"edges": edges, "custom": True}
+    return {"edges": default_edges(team), "custom": False}
+
+
+def speak_order(a: dict) -> list[dict]:
+    """토론 순서: 연결의 위상 순서 (연결이 꼬이면 기본 역할 순서)"""
+    team = team_of(a)
+    base = _speak_default(team)
+    g = graph_of(a)
+    if not g["custom"]:
+        return base
+    ids = [m["id"] for m in base]
+    topo = _topo(ids, [e for e in g["edges"] if e["from"] in ids and e["to"] in ids])
+    by = {m["id"]: m for m in base}
+    return [by[i] for i in topo] if topo else base
+
+
+def check_graph(team: list[dict], raw: object) -> list[dict]:
+    """연결 검사: 팀 안의 개미끼리, 자기 자신·중복·결정자에서 나가는 연결 없음, 되돌아가지 않음, w 1~3"""
+    if not isinstance(raw, list):
+        raise ValueError("연결 목록이 올바르지 않습니다")
+    ids = {m["id"] for m in team}
+    mgr = {m["id"] for m in team if m["role"] == "manager"}
+    out, seen = [], set()
+    for e in raw[:60]:
+        if not isinstance(e, dict):
+            raise ValueError("연결 모양이 올바르지 않습니다")
+        f, t, w = str(e.get("from", "")), str(e.get("to", "")), e.get("w", 2)
+        if f not in ids or t not in ids:
+            raise ValueError("팀에 없는 개미가 연결에 있습니다")
+        if f == t:
+            raise ValueError("자기 자신에게는 넘길 수 없습니다")
+        if f in mgr:
+            raise ValueError("최종 결정자는 마지막에 판단하므로 다른 개미에게 넘길 수 없습니다")
+        if w not in (1, 2, 3):
+            raise ValueError("믿음은 1(낮음)·2(보통)·3(높음)만 됩니다")
+        if (f, t) in seen:
+            raise ValueError("같은 연결이 두 번 있습니다")
+        seen.add((f, t))
+        out.append({"from": f, "to": t, "w": w})
+    order_ids = [m["id"] for m in _speak_default(team)]
+    if _topo(order_ids, [e for e in out if e["from"] in order_ids and e["to"] in order_ids]) is None:
+        raise ValueError("서로 되돌아가는 연결은 만들 수 없습니다 (순서가 정해지지 않습니다)")
+    return out
+
+
+def set_graph(a: dict, raw: object | None) -> dict:
+    """연결을 저장한다. None 이면 기본으로 되돌림. 주문·한도와 무관하므로 비밀번호는 필요 없다"""
+    if raw is None:
+        a.pop("graph", None)
+    else:
+        a["graph"] = {"edges": check_graph(team_of(a), raw), "at": _iso()}
+    _save()
+    return graph_of(a)
+
+
+def _said_text(talk: list[dict], srcs: dict[str, int] | None) -> str:
+    """앞선 의견 중 읽을 수 있는 것만 (srcs: 보낸 개미 → 믿음). None 이면 모두. 믿음이 보통이 아니면 이름 옆에 표시"""
+    lines = []
+    for s in talk:
+        if srcs is not None and s["id"] not in srcs:
+            continue
+        tag = {1: " [믿음 낮음]", 3: " [믿음 높음]"}.get((srcs or {}).get(s["id"], 2), "")
+        lines.append(f"- {s['name']}{tag}: {s['text']}" + (f" (후보: {', '.join(p.get('side', '') + ' ' + str(p.get('code', '')) for p in s['picks'])})" if s["picks"] else ""))
+    return "\n".join(lines)
+
+
+# ---------- 사장 한마디 (2026-12-04): 팀 대화에 사장이 끼어든다. 참고만 되고 한도·규칙·주문은 바꾸지 못한다 ----------
+NOTE_HOURS = 36
+
+
+def add_boss_note(a: dict, text: str) -> dict:
+    t = " ".join((text or "").split())[:200]
+    if not t:
+        raise ValueError("한마디를 써 주세요")
+    note = {"at": _iso(), "text": t}
+    a["bossNotes"] = [*(a.get("bossNotes") or []), note][-30:]
+    _save()
+    return note
+
+
+def boss_note_text(a: dict) -> str:
+    """회의에 같이 보여 줄 사장 한마디 (최근 NOTE_HOURS 시간 안의 것만, 최대 3개)"""
+    cut = _now() - timedelta(hours=NOTE_HOURS)
+    out = []
+    for n in a.get("bossNotes") or []:
+        try:
+            if datetime.fromisoformat(n["at"]) >= cut:
+                out.append(f"- {n['at'][5:16].replace('T', ' ')} {n['text']}")
+        except (KeyError, ValueError):
+            continue
+    return "\n".join(out[-3:])
+
+
 def _save() -> None:
     try:
         tmp = FILE.with_suffix(".tmp")
@@ -653,19 +793,23 @@ def _say(m: dict, d: dict) -> dict:
 async def _team(a: dict, mkt: str, ctx: str, rec: dict) -> dict:
     """장마다 하루 첫 판단은 팀 전체 토론 (전략가 → 분석가 → 리스크 → 매니저), 그 뒤 매시간은 매니저만 그 토론을 보고 판단"""
     team = team_of(a)
+    note = boss_note_text(a)
+    if note:
+        ctx += "\n\n[사장 한마디 (참고만 한다. 한도·규칙·주문 방식은 바꿀 수 없다)]\n" + note
     day = _now().strftime("%Y-%m-%d") if mkt == "kr" else market.us_time().strftime("%Y-%m-%d")
     last = (a.setdefault("debate", {}).get(mkt)) or {}
     full = last.get("day") != day
     if full:
         talk: list[dict] = []
-        for role in ("strategist", "analyst", "risk"):
-            for m in [x for x in team if x["role"] == role]:
-                said = "\n".join(f"- {s['name']}: {s['text']}" + (f" (후보: {', '.join(p.get('side', '') + ' ' + str(p.get('code', '')) for p in s['picks'])})" if s["picks"] else "") for s in talk)
-                prompt = ctx + ("\n\n[앞선 팀원 의견]\n" + said if said else "") + "\n\n" + ASK[role]
-                try:
-                    talk.append(_say(m, _parse(await ai.ask_system(_agent_system(a, m, mkt), prompt), need_orders=False)))
-                except Exception as e:  # noqa: BLE001 - 한 명이 실패해도 토론은 계속
-                    talk.append({**_say(m, {}), "text": f"(의견을 받지 못함: {e.__class__.__name__})"})
+        edges = graph_of(a)["edges"]
+        for m in speak_order(a):
+            srcs = {e["from"]: e["w"] for e in edges if e["to"] == m["id"]}
+            said = _said_text(talk, srcs)
+            prompt = ctx + ("\n\n[앞선 팀원 의견]\n" + said if said else "") + "\n\n" + ASK[m["role"]]
+            try:
+                talk.append(_say(m, _parse(await ai.ask_system(_agent_system(a, m, mkt), prompt), need_orders=False)))
+            except Exception as e:  # noqa: BLE001 - 한 명이 실패해도 토론은 계속
+                talk.append({**_say(m, {}), "text": f"(의견을 받지 못함: {e.__class__.__name__})"})
         block = sorted({c for s in talk if s["role"] == "risk" for c in s["block"]})
         a["debate"][mkt] = {"day": day, "at": _iso(), "talk": talk, "block": block}
         rec["debate"] = talk
@@ -674,8 +818,9 @@ async def _team(a: dict, mkt: str, ctx: str, rec: dict) -> dict:
     else:
         rec["debateAt"] = last.get("at")
     deb = a["debate"][mkt]
-    said = "\n".join(f"- {s['name']}: {s['text']}" + (f" (후보: {', '.join(p.get('side', '') + ' ' + str(p.get('code', '')) for p in s['picks'])})" if s["picks"] else "") for s in deb["talk"])
     mgr = next(m for m in team if m["role"] == "manager")
+    msrcs = {e["from"]: e["w"] for e in graph_of(a)["edges"] if e["to"] == mgr["id"]}
+    said = _said_text(deb["talk"], msrcs or None)  # 결정자에게 오는 연결이 하나도 없으면 모두 읽는다 (결정자가 아무것도 못 읽는 일을 막는다)
     prompt = ctx + f"\n\n[오늘 팀 토론 ({deb['at'][11:16]})]\n{said}\n[리스크 관리자가 반대한 종목 (매수 금지)] {', '.join(deb['block']) or '없음'}\n\n" + ("위 토론을 모아 최종 판단과 주문안을 JSON 으로." if full else "토론 뒤 가격이 바뀌었을 수 있다. 지금 데이터로 다시 보고 최종 판단과 주문안을 JSON 으로 (바꿀 이유가 없으면 주문 없음).")
     d = _parse(await ai.ask_system(_agent_system(a, mgr, mkt), prompt))
     rec["manager"] = agent_name(mgr)
