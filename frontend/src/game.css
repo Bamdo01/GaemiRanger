@@ -58,3 +58,4 @@ button.g-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 #2b1d2e; 
 .g-row2 { display: flex; gap: 6px; } .g-row2 .g-btn { min-height: 32px; padding: 0 10px; font-size: 13px; flex: 1; }
 .g-toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: #fffaf0; border: 3px solid #2b1d2e; border-radius: 4px; padding: 4px 10px; font-size: 14px; }
 .g-chip.on { background: #f5b731; }
+.g-mk > div { display: flex; justify-content: space-between; font-size: 13px; margin: 2px 0; }

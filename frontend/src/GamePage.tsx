@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { MemoryRouter } from 'react-router-dom';
 import App from './App';
 import Login from './Login';
+import { useHoldings, useMarket } from './hooks';
+import { fmt, signPct, tone } from './lib';
 import { useMode, useServer, useStream, usePoll } from './api';
 import { COL, portraitUrl, SEAT } from './game/art';
 import { createGame, SLOTS, type GTeam, type LogLine, type Target } from './game/engine';
@@ -35,6 +37,10 @@ function GamePage() {
   const mode = useMode();
   const { rulesPending } = useStream();
   const co = useCompany();
+  const mk = useMarket();
+  const hold = useHoldings();
+  const mine = hold.holdings.filter((h) => h.price && h.prev).map((h) => ({ n: h.name ?? h.code, v: h.qty * (h.price as number), p: (((h.price as number) - (h.prev as number)) / (h.prev as number)) * 100 })).sort((a, b) => b.v - a.v).slice(0, 5);
+  const day = hold.holdings.reduce((a, h) => a + (h.price && h.prev ? h.qty * (h.price - h.prev) : 0), 0);
   const cvRef = useRef<HTMLCanvasElement>(null);
   const uiRef = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
@@ -221,7 +227,38 @@ function GamePage() {
       </button>
       {side && (
         <aside className="g-side" aria-label="회사 현황">
-          <h2>우리 회사</h2>
+          <h2>주식</h2>
+          <div className="g-sec">국내 {mk.status.kr.label} · 미국 {mk.status.us.label}</div>
+          <div className="g-mk">
+            {mk.indices.slice(0, 4).map((i) => {
+              const p = i.prev ? ((i.value - i.prev) / i.prev) * 100 : 0;
+              return (
+                <div key={i.id}>
+                  <span>{i.name}</span>
+                  <b className={`g-pnl ${p > 0 ? 'up' : p < 0 ? 'dn' : ''}`}>{signPct(p)}</b>
+                </div>
+              );
+            })}
+          </div>
+          {mine.length > 0 && (
+            <>
+              <div className="g-sec">
+                내 주식 · 오늘 <b className={`g-pnl ${tone(day) === 'up' ? 'up' : tone(day) === 'dn' ? 'dn' : ''}`}>{day > 0 ? '+' : day < 0 ? '-' : ''}{fmt(Math.abs(day))}원</b>
+              </div>
+              <div className="g-mk">
+                {mine.map((h) => (
+                  <div key={h.n}>
+                    <span>{h.n}</span>
+                    <b className={`g-pnl ${h.p > 0 ? 'up' : h.p < 0 ? 'dn' : ''}`}>{signPct(h.p)}</b>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
+          <button type="button" className="g-btn" onClick={() => visit('/market')}>
+            시세 화면
+          </button>
+          <h2 style={{ marginTop: 10 }}>우리 회사</h2>
           {!cards.length && <p className="g-sec">{status.server ? '아직 팀이 없습니다. 개미 메뉴에서 만들 수 있습니다.' : '서버가 없어 팀을 못 봅니다.'}</p>}
           {cards.map((t, i) => (
             <section key={t.id} className="g-team">
