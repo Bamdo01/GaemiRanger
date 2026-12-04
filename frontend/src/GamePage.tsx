@@ -6,13 +6,15 @@ import { useHoldings, useMarket } from './hooks';
 import { fmt, signPct, tone } from './lib';
 import { useMode, useServer, useStream, usePoll } from './api';
 import { COL, portraitUrl, SEAT } from './game/art';
-import { createGame, SLOTS, type GTeam, type LogLine, type Target } from './game/engine';
+import { createGame, setTvBars, type GTeam, type LogLine, type Target } from './game/engine';
+import { assignRooms, HOMES, SLOTS, swapIn } from './game/rooms';
 import { NO_GAME_KEY } from './game/prefs';
-import { pctText, ROLE_NAME, stamp, TRUST_NAME, useCompany, type Meeting, type MeetingPage, type TeamCard, type TeamGraphData } from './company';
+import { pctText, ROLE_NAME, stamp, TRUST_NAME, useCompany, type Member, type Meeting, type MeetingPage, type TeamGraphData } from './company';
 import './game.css';
 
 type Game = ReturnType<typeof createGame>;
 const SIDE_KEY = 'gaemi.gameSide';
+const ROOMS_KEY = 'gaemi.gameRooms';
 const SEATOF: Record<string, string> = { strategist: 'find', analyst: 'dig', risk: 'no', manager: 'go' };
 const MENU: [string, string][] = [['시세', '/market'], ['자산', '/assets'], ['주문', '/order'], ['개미', '/ants'], ['규칙', '/rules'], ['기록', '/log'], ['설정', '/settings']];
 
@@ -24,12 +26,16 @@ export default function GameRoot() {
   return <GamePage />;
 }
 
-const toG = (t: TeamCard): GTeam => ({
-  id: t.id,
-  name: t.name,
-  halted: !!t.halted,
-  pnl: pctText(t.m.pnlPct),
-  members: t.members.slice(0, 4).map((m) => ({ id: m.id, n: m.name, s: SEATOF[m.role] ?? 'find', c: ((m.color % 8) + 8) % 8 })),
+/** 게임에 나오는 팀 한 곳. 실전 팀은 봇의 진짜 기록(미국·국내 회의, 오늘 손익)을 쓴다 */
+type Entry = { key: string; link: string; name: string; live: boolean; members: Member[]; enabled: boolean; halted: boolean; pnl: string; tone: 'up' | 'dn' | ''; sub: string };
+const money = (n: number) => `${n > 0 ? '+' : n < 0 ? '-' : ''}${Math.abs(Math.round(n)).toLocaleString('ko-KR')}원`;
+const toneOf = (v: number | null | undefined) => (!v ? '' : v > 0 ? 'up' : 'dn');
+const toG = (e: Entry): GTeam => ({
+  id: e.key,
+  name: e.name,
+  halted: !!e.halted,
+  on: e.enabled && !e.halted,
+  members: e.members.slice(0, HOMES.length).map((m) => ({ id: m.id, n: m.name, s: SEATOF[m.role] ?? 'find', c: ((m.color % 8) + 8) % 8 })),
 });
 
 function GamePage() {
@@ -52,9 +58,31 @@ function GamePage() {
   const [logs, setLogs] = useState<Record<number, { log: LogLine[]; phase: string }>>({});
   const walkTo = useRef('');
 
-  const cards = useMemo(() => (co.data?.teams ?? []).slice(0, SLOTS), [co.data]);
-  const gteams = useMemo(() => cards.map(toG), [cards]);
-  const more = Math.max(0, (co.data?.teams.length ?? 0) - SLOTS);
+  const entries = useMemo<Entry[]>(() => {
+    const lv = co.data?.live;
+    const out = (co.data?.teams ?? []).map<Entry>((t) => {
+      const live = t.stage === 'live' && !!lv;
+      if (live && lv)
+        return { key: 'live', link: t.id, name: `${t.name} (실전)`, live: true, members: lv.members, enabled: lv.mode !== 'off', halted: !!lv.halt, pnl: lv.pnlDay == null ? '' : `오늘 ${money(lv.pnlDay)}`, tone: toneOf(lv.pnlDay), sub: `실전 · ${lv.modeName}` };
+      return { key: t.id, link: t.id, name: t.name, live: false, members: t.members, enabled: t.enabled, halted: !!t.halted, pnl: pctText(t.m.pnlPct), tone: toneOf(t.m.pnlPct), sub: '모의' };
+    });
+    return out.sort((a, b) => Number(b.live) - Number(a.live));
+  }, [co.data]);
+  const [saved, setSaved] = useState<string[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(ROOMS_KEY) ?? '[]');
+    } catch {
+      return [];
+    }
+  });
+  const roomKeys = useMemo(() => assignRooms(entries.map((e) => e.key), saved), [entries, saved]);
+  const slots = roomKeys.map((k) => entries.find((e) => e.key === k)!);
+  const gteams = useMemo(() => slots.map(toG), [slots]);
+  const moveIn = (key: string) => {
+    const next = swapIn(roomKeys, key);
+    localStorage.setItem(ROOMS_KEY, JSON.stringify(next));
+    setSaved(next);
+  };
 
   const onInteract = useCallback((t: Target) => {
     if (t.t === 'pc') visit('/market');
@@ -80,12 +108,22 @@ function GamePage() {
   useEffect(() => {
     game.current?.setTeams(gteams);
   }, [gteams]);
+  useEffect(() => {
+    game.current?.setBusy(pc !== null || walk !== '');
+  }, [pc, walk]);
+  useEffect(() => {
+    game.current?.setInset(side ? 304 : 0);
+    window.dispatchEvent(new Event('resize'));
+  }, [side]);
+  useEffect(() => {
+    setTvBars(mk.indices.slice(0, 8).map((i) => (i.prev ? ((i.value - i.prev) / i.prev) * 100 : 0)));
+  }, [mk.indices]);
 
   // 진짜 회의가 새로 생기면 개미들이 탁자에서 다시 말하고, 사장은 컴퓨터로 걸어간다
-  const m0 = usePoll<MeetingPage>(cards[0] ? `/api/teams/${encodeURIComponent(cards[0].id)}/meetings` : null, 20_000);
-  const m1 = usePoll<MeetingPage>(cards[1] ? `/api/teams/${encodeURIComponent(cards[1].id)}/meetings` : null, 20_000);
-  const g0 = usePoll<TeamGraphData>(cards[0] ? `/api/teams/${encodeURIComponent(cards[0].id)}/graph` : null, 60_000);
-  const g1 = usePoll<TeamGraphData>(cards[1] ? `/api/teams/${encodeURIComponent(cards[1].id)}/graph` : null, 60_000);
+  const m0 = usePoll<MeetingPage>(slots[0] ? `/api/teams/${encodeURIComponent(slots[0].key)}/meetings` : null, 20_000);
+  const m1 = usePoll<MeetingPage>(slots[1] ? `/api/teams/${encodeURIComponent(slots[1].key)}/meetings` : null, 20_000);
+  const g0 = usePoll<TeamGraphData>(slots[0] ? `/api/teams/${encodeURIComponent(slots[0].key)}/graph` : null, 60_000);
+  const g1 = usePoll<TeamGraphData>(slots[1] ? `/api/teams/${encodeURIComponent(slots[1].key)}/graph` : null, 60_000);
   const latest = [m0.data?.items[0] ?? null, m1.data?.items[0] ?? null];
   const graphs = [g0.data, g1.data];
   const seen = useRef<Record<number, string>>({});
@@ -106,8 +144,8 @@ function GamePage() {
       if (seen.current[slot] === key) return;
       seen.current[slot] = key;
       play(slot, m, graphs[slot]?.edges ?? []);
-      const to = `/ants/team/${encodeURIComponent(gteams[slot].id)}`;
-      setToast({ text: `${gteams[slot].name} 새 회의`, to });
+      const to = `/ants/team/${encodeURIComponent(slots[slot].link)}`;
+      setToast({ text: `${slots[slot].name} 새 회의`, to });
       if (!pc) game.current?.goPc(() => undefined);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -259,52 +297,63 @@ function GamePage() {
             시세 화면
           </button>
           <h2 style={{ marginTop: 10 }}>우리 회사</h2>
-          {!cards.length && <p className="g-sec">{status.server ? '아직 팀이 없습니다. 개미 메뉴에서 만들 수 있습니다.' : '서버가 없어 팀을 못 봅니다.'}</p>}
-          {cards.map((t, i) => (
-            <section key={t.id} className="g-team">
-              <div className="g-team-head">
-                <b>{t.name}</b>
-                <span className={`g-pnl ${t.m.pnlPct > 0 ? 'up' : t.m.pnlPct < 0 ? 'dn' : ''}`}>{pctText(t.m.pnlPct)}</span>
-              </div>
-              <div className="g-sec">
-                {t.stage === 'live' ? '실전' : '모의'} · {t.halted ? '멈춤' : t.enabled ? '일하는 중' : '쉬는 중'}
-                {latest[i] ? ` · 마지막 회의 ${stamp(latest[i]!.at)}` : ''}
-              </div>
-              <div className="g-ppl">
-                {t.members.map((m, k) => (
-                  <button key={m.id} type="button" className="g-ant" title={`${m.name} · ${ROLE_NAME[m.role] ?? m.role}`} onClick={() => setPanel({ t: 'ant', team: i, idx: k })}>
-                    <img alt="" src={portraitUrl({ s: SEATOF[m.role] ?? 'find', c: ((m.color % 8) + 8) % 8 })} />
-                    <span>{m.name}</span>
+          {!entries.length && <p className="g-sec">{status.server ? '아직 팀이 없습니다. 개미 메뉴에서 만들 수 있습니다.' : '서버가 없어 팀을 못 봅니다.'}</p>}
+          {entries.map((t) => {
+            const i = roomKeys.indexOf(t.key);
+            return (
+              <section key={t.key} className="g-team">
+                <div className="g-team-head">
+                  <b>{t.name}</b>
+                  <span className={`g-pnl ${t.tone}`}>{t.pnl}</span>
+                </div>
+                <div className="g-sec">
+                  {t.sub} · {t.halted ? '멈춤' : t.enabled ? '일하는 중' : '쉬는 중'}
+                  {i >= 0 && latest[i] ? ` · 마지막 회의 ${stamp(latest[i]!.at)}` : ''}
+                </div>
+                <div className="g-ppl">
+                  {t.members.map((m, k) => (
+                    <button key={m.id} type="button" className="g-ant" title={`${m.name} · ${ROLE_NAME[m.role] ?? m.role}`} disabled={i < 0 || k >= HOMES.length} onClick={() => setPanel({ t: 'ant', team: i, idx: k })}>
+                      <img alt="" src={portraitUrl({ s: SEATOF[m.role] ?? 'find', c: ((m.color % 8) + 8) % 8 })} />
+                      <span>{m.name}</span>
+                    </button>
+                  ))}
+                </div>
+                <div className="g-row2">
+                  {i >= 0 ? (
+                    <>
+                      <button type="button" className="g-btn" onClick={() => setPanel({ t: 'table', team: i })}>
+                        회의
+                      </button>
+                      <button type="button" className="g-btn" onClick={() => setPanel({ t: 'shelf', team: i })}>
+                        연결
+                      </button>
+                    </>
+                  ) : (
+                    <button type="button" className="g-btn" onClick={() => moveIn(t.key)}>
+                      사무실 방으로 부르기
+                    </button>
+                  )}
+                  <button type="button" className="g-btn" onClick={() => visit(`/ants/team/${encodeURIComponent(t.link)}`)}>
+                    팀 화면
                   </button>
-                ))}
-              </div>
-              <div className="g-row2">
-                <button type="button" className="g-btn" onClick={() => setPanel({ t: 'table', team: i })}>
-                  회의
-                </button>
-                <button type="button" className="g-btn" onClick={() => setPanel({ t: 'shelf', team: i })}>
-                  연결
-                </button>
-                <button type="button" className="g-btn" onClick={() => visit(`/ants/team/${encodeURIComponent(t.id)}`)}>
-                  팀 화면
-                </button>
-              </div>
-            </section>
-          ))}
-          {more > 0 && <p className="g-sec">팀 {more}개는 이 사무실에 방이 없어 안 보입니다. 개미 메뉴에서 보세요.</p>}
+                </div>
+              </section>
+            );
+          })}
+          {entries.length > SLOTS && <p className="g-sec">사무실 방은 둘이라 나머지 팀은 "방으로 부르기"로 바꿔 들입니다.</p>}
         </aside>
       )}
 
-      {panel && cards[panel.t === 'pc' ? 0 : panel.team] && (
+      {panel && slots[panel.t === 'pc' ? 0 : panel.team] && (
         <aside className="g-panel" role="dialog" aria-label="안내 창">
           <button type="button" className="g-x" onClick={() => setPanel(null)} aria-label="닫기">
             ×
           </button>
-          {panel.t === 'ant' && <AntPanel card={cards[panel.team]} idx={panel.idx} m={latest[panel.team]} onSay={(t) => game.current?.say(panel.team, panel.idx, t)} />}
-          {panel.t === 'shelf' && <ShelfPanel card={cards[panel.team]} g={graphs[panel.team]} onEdit={() => visit(`/ants/team/${encodeURIComponent(cards[panel.team].id)}?tab=graph`)} />}
+          {panel.t === 'ant' && <AntPanel e={slots[panel.team]} idx={panel.idx} m={latest[panel.team]} onSay={(t) => game.current?.say(panel.team, panel.idx, t)} />}
+          {panel.t === 'shelf' && <ShelfPanel e={slots[panel.team]} g={graphs[panel.team]} onEdit={() => visit(`/ants/team/${encodeURIComponent(slots[panel.team].link)}?tab=graph`)} />}
           {panel.t === 'table' && (
             <TablePanel
-              card={cards[panel.team]}
+              e={slots[panel.team]}
               m={latest[panel.team]}
               phase={logOf(panel.team).phase}
               onPlay={() => latest[panel.team] && play(panel.team, latest[panel.team]!, graphs[panel.team]?.edges ?? [])}
@@ -337,8 +386,8 @@ function GamePage() {
   );
 }
 
-function AntPanel({ card, idx, m, onSay }: { card: TeamCard; idx: number; m: Meeting | null; onSay: (t: string) => void }) {
-  const mem = card.members[idx];
+function AntPanel({ e, idx, m, onSay }: { e: Entry; idx: number; m: Meeting | null; onSay: (t: string) => void }) {
+  const mem = e.members[idx];
   if (!mem) return null;
   const c = ((mem.color % 8) + 8) % 8;
   const s = SEATOF[mem.role] ?? 'find';
@@ -350,7 +399,7 @@ function AntPanel({ card, idx, m, onSay }: { card: TeamCard; idx: number; m: Mee
         <div>
           <h2>{mem.name}</h2>
           <div className="g-sec">
-            {ROLE_NAME[mem.role] ?? SEAT[s]} · {card.name}
+            {ROLE_NAME[mem.role] ?? SEAT[s]} · {e.name}
           </div>
         </div>
       </div>
@@ -370,12 +419,12 @@ function AntPanel({ card, idx, m, onSay }: { card: TeamCard; idx: number; m: Mee
   );
 }
 
-function ShelfPanel({ card, g, onEdit }: { card: TeamCard; g: TeamGraphData | null; onEdit: () => void }) {
-  const nm = (id: string) => card.members.find((m) => m.id === id)?.name ?? id;
+function ShelfPanel({ e: team, g, onEdit }: { e: Entry; g: TeamGraphData | null; onEdit: () => void }) {
+  const nm = (id: string) => team.members.find((m) => m.id === id)?.name ?? id;
   return (
     <div>
       <h2>누가 누구 의견을 보나</h2>
-      <p className="g-sec">{card.name}{g && !g.custom ? ' · 기본 순서' : ''}</p>
+      <p className="g-sec">{team.name}{g && !g.custom ? ' · 기본 순서' : ''}</p>
       {g?.edges.length ? (
         g.edges.map((e) => (
           <div className="g-row" key={`${e.from}-${e.to}`}>
@@ -400,10 +449,10 @@ function ShelfPanel({ card, g, onEdit }: { card: TeamCard; g: TeamGraphData | nu
   );
 }
 
-function TablePanel({ card, m, phase, onPlay }: { card: TeamCard; m: Meeting | null; phase: string; onPlay: () => void }) {
+function TablePanel({ e, m, phase, onPlay }: { e: Entry; m: Meeting | null; phase: string; onPlay: () => void }) {
   return (
     <div>
-      <h2>{card.name} 회의</h2>
+      <h2>{e.name} 회의</h2>
       {m ? (
         <>
           <p className="g-sec">

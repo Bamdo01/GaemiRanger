@@ -1,11 +1,17 @@
 // 개미 회사 게임 엔진: 아이소메트릭 도트 사무실, 사장 걷기, 개미 회의 (사장방 컴퓨터는 화면에서 연다)
+import { HOMES, MEET, ROOM_X, SLOTS } from './rooms';
 import { COL, NX, NY, P, SEAT, WALL, antSprite, bossSprite, box3, disc, hash, lerp, line, poly, shade, type Col, type Ctx, type Pt } from './art';
 
 // 실제 팀 한 곳: 서버 /api/company 에서 온 값을 그대로 담는다
 export type GMember = { id: string; n: string; s: string; c: number };
-export type GTeam = { id: string; name: string; members: GMember[]; pnl: string; halted: boolean };
+export type GTeam = { id: string; name: string; members: GMember[]; halted: boolean; on: boolean };
 const FLOORS: [string, string][] = [['#e9c98f', '#dcb97c'], ['#cfd8a8', '#bfca97']];
-export const SLOTS = 2; // 지금 지도에 팀 방이 둘이다
+export { SLOTS };
+/** 사무실 TV 에 걸리는 지수 등락률(%). 비어 있으면 빈 화면 */
+let TV_BARS: number[] = [];
+export const setTvBars = (v: number[]) => {
+  TV_BARS = v.slice(0, 8);
+};
 export type Line = { id: string; text: string };
 export type Edge = { from: string; to: string };
 
@@ -17,9 +23,7 @@ export type Hooks = {
 };
 
 // ---------- 지도 ----------
-const ROOM_X = [9, 17]; // 팀 방 왼쪽 칸
 const DESK_REL = [0, 2, 4, 6];
-const MEET_REL: Pt[] = [[1, 3], [4, 3], [2, 2], [3, 5]];
 const DOORS = new Set([3, 4, 11, 12, 19, 20]);
 const POSTS = new Set([2, 5, 10, 13, 18, 21]);
 
@@ -329,17 +333,15 @@ function drawFurn(g: Ctx, b: Furn, i: number, tt: number) {
     box3(g, x, y, w, d, h, { t: '#3a3f4d', l: '#262a35', r: '#1d2029', o: '#0f1117', hi: '#59607a' });
     const yy = y + d;
     poly(g, [P(x + 0.15, yy, 6), P(x + w - 0.15, yy, 6), P(x + w - 0.15, yy, h - 3), P(x + 0.15, yy, h - 3)], '#0f2236');
-    // 전광판: 막대가 올라가면 초록, 내려가면 빨강
-    for (let k = 0; k < 14; k++) {
-      const u = x + 0.3 + k * 0.19;
-      const v1 = 3 + Math.round(Math.sin(tt * 0.7 + k * 0.9) * 4 + 6);
-      const prev = 3 + Math.round(Math.sin(tt * 0.7 + (k - 1) * 0.9) * 4 + 6);
-      const col = v1 >= prev ? '#4be08a' : '#ff6b6b';
+    // 전광판: 오늘 지수 등락 (오르면 초록, 내리면 빨강). 시세가 없으면 빈 화면
+    TV_BARS.forEach((p, k) => {
+      const u = x + 0.35 + k * 0.3;
+      const hgt = Math.min(14, 2 + Math.round(Math.abs(p) * 5));
       const a = P(u, yy, 8);
-      const e = P(u, yy, 8 + v1);
-      g.fillStyle = col;
-      g.fillRect(a[0], e[1], 2, Math.max(1, a[1] - e[1]));
-    }
+      const e = P(u, yy, 8 + hgt);
+      g.fillStyle = p > 0 ? '#4be08a' : p < 0 ? '#ff6b6b' : '#9aa3b8';
+      g.fillRect(a[0], e[1], 3, Math.max(1, a[1] - e[1]));
+    });
     const lg = P(x + w / 2, yy, h - 1);
     g.fillStyle = '#f5b731';
     g.fillRect(lg[0] - 6, lg[1], 12, 1);
@@ -362,7 +364,7 @@ function drawWall(g: Ctx, w: Wall) {
 }
 
 // ---------- 게임 ----------
-type Ant = { id: string; team: number; idx: number; n: string; s: string; c: number; sp: HTMLCanvasElement[]; x: number; y: number; path: Pt[]; home: Pt; say: string };
+type Ant = { id: string; team: number; idx: number; n: string; s: string; c: number; sp: HTMLCanvasElement[]; x: number; y: number; path: Pt[]; home: Pt; say: string; work: boolean; halted: boolean };
 type Hot = { target: Target; stand: Pt; at: Pt; label: string; box: [number, number, number, number] | null };
 type Meet = { phase: 'idle' | 'go' | 'talk' | 'back'; log: LogLine[]; line: [Ant, Ant] | null; timer: number };
 
@@ -373,7 +375,7 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
   const world = bakeWorld();
   let outfit = '#2980b9';
   let meSp = [0, 1, 2].map((f) => bossSprite(outfit, f));
-  const me = { x: 4.5, y: 4.5, path: [] as Pt[], moving: false };
+  const me = { x: 2.5, y: 4.5, path: [] as Pt[], moving: false };
   let ants: Ant[] = [];
   let teams: GTeam[] = [];
   const meet: Meet[] = Array.from({ length: SLOTS }, () => ({ phase: 'idle', log: [], line: null, timer: 0 }));
@@ -382,15 +384,18 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     const old = new Map(ants.map((a) => [a.id, a]));
     ants = [];
     teams.forEach((t, team) =>
-      t.members.slice(0, 4).forEach((m, idx) => {
-        const hx0 = ROOM_X[team] + DESK_REL[idx];
+      t.members.slice(0, HOMES.length).forEach((m, idx) => {
+        const hx = ROOM_X[team] + HOMES[idx][0];
+        const hy = HOMES[idx][1];
         const prev = old.get(m.id);
         if (prev && prev.team === team && prev.idx === idx) {
           prev.n = m.n;
+          prev.work = t.on;
+          prev.halted = t.halted;
           ants.push(prev);
           return;
         }
-        ants.push({ id: m.id, team, idx, n: m.n, s: m.s, c: m.c, sp: [0, 1, 2].map((f) => antSprite({ s: m.s, c: m.c }, f)), x: hx0 + 0.5, y: 0.5, path: [], home: [hx0, 0], say: '' });
+        ants.push({ id: m.id, team, idx, n: m.n, s: m.s, c: m.c, sp: [0, 1, 2].map((f) => antSprite({ s: m.s, c: m.c }, f)), x: hx + 0.5, y: hy + 0.5, path: [], home: [hx, hy], say: '', work: t.on, halted: t.halted });
       }),
     );
   }
@@ -462,7 +467,7 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     m.phase = 'go';
     mine.forEach((a, i) => {
       a.say = '';
-      a.path = bfs(cellOf(a), [ROOM_X[team] + MEET_REL[i][0], MEET_REL[i][1]], true) ?? [];
+      a.path = bfs(cellOf(a), [ROOM_X[team] + MEET[i % MEET.length][0], MEET[i % MEET.length][1]], true) ?? [];
     });
     hooks.onLog(team, m.log, m.phase);
     const wait = () => {
@@ -482,7 +487,7 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
             m.phase = 'idle';
             mine.forEach((a) => {
               a.x = a.home[0] + 0.5;
-              a.y = 0.5;
+              a.y = a.home[1] + 0.5;
             });
             hooks.onLog(team, m.log, m.phase);
           };
@@ -506,10 +511,10 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
   }
 
   // 화면
-  let VW = 480, VH = 270, Z = 3, DPR = 1, camx = 0, camy = 0, tt = 0, last = 0, raf = 0;
+  let inset = 0, VW = 480, VH = 270, Z = 3, DPR = 1, camx = 0, camy = 0, tt = 0, last = 0, raf = 0;
   function resize(cssW: number, cssH: number, dpr: number) {
     DPR = dpr;
-    Z = Math.max(2, Math.round(Math.min(cssW / 420, cssH / 250)));
+    Z = Math.max(2, Math.floor(Math.min(cssW / WW, cssH / WH))); // 사무실 전체가 들어가는 가장 큰 배율 (작은 화면은 2배 + 따라가기)
     VW = Math.ceil(cssW / Z);
     VH = Math.ceil(cssH / Z);
     cv.width = VW;
@@ -532,13 +537,18 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     X.fillRect(sx - 4, sy + 1, 8, 1);
     X.globalAlpha = 1;
   };
-  // 사장은 사용자가 움직이지 않는다. 컴퓨터를 쓸 일이 생기면 스스로 걸어간다.
+  // 사장은 사용자가 움직이지 않는다. 컴퓨터를 쓸 일이 생기면 스스로 걸어가고, 한가하면 사무실을 돌아다닌다.
   let onArrive: (() => void) | null = null;
+  let busy = false;
+  let roamT = 3;
+  let speed = 5;
   const PC_STAND: Pt = [4, 3];
+  const ROAM: Pt[] = [[2, 6], [4, 5], [3, 10], [11, 10], [19, 10], [12, 6], [20, 6], [5, 9]];
   function goPc(cb: () => void): boolean {
     const p = bfs(cellOf(me), PC_STAND, false);
     if (!p || !p.length) return false;
     me.path = p;
+    speed = Math.max(5, p.length / 1.8); // 어디서 출발해도 2초 안에 도착
     onArrive = cb;
     return true;
   }
@@ -610,17 +620,23 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     ls.forEach((l, i) => U.fillText(l, bx + pad, by + pad + i * lh));
   };
 
-  function drawChar(sps: HTMLCanvasElement[], e: { x: number; y: number }, moving: boolean) {
+  function drawChar(sps: HTMLCanvasElement[], e: { x: number; y: number }, moving: boolean, nod = 0) {
     const [sx, sy] = P(e.x, e.y);
     const f = moving ? [0, 1, 0, 2][Math.floor(tt * 8) % 4] : 0;
-    const bob = moving && f === 0 ? 1 : 0;
+    const bob = (moving && f === 0 ? 1 : 0) + nod;
     const sp = sps[f];
     X.drawImage(sp, sx - 8, sy - sp.height + 1 - bob);
   }
   function render() {
-    // 카메라: 사장을 부드럽게 따라간다
-    const [mx, my] = P(me.x, me.y, 8);
-    const tx = WW <= VW ? (WW - VW) / 2 : Math.max(0, Math.min(WW - VW, mx - VW / 2));
+    // 카메라: 회의가 있으면 그 방, 아니면 사장을 따라간다. 사무실 전체가 들어오면 가운데에 둔다
+    const ins = inset / Z;
+    const vw = VW - ins;
+    let fx: Pt = [me.x, me.y];
+    meet.forEach((m, t) => {
+      if (m.phase !== 'idle') fx = [ROOM_X[t] + 3, 4];
+    });
+    const [mx, my] = P(fx[0], fx[1], 8);
+    const tx = WW <= vw ? -(ins + (vw - WW) / 2) : Math.max(-ins, Math.min(WW - VW, mx - ins - vw / 2));
     const ty = WH <= VH ? (WH - VH) / 2 : Math.max(0, Math.min(WH - VH, my - VH / 2));
     camx += (tx - camx) * 0.15;
     camy += (ty - camy) * 0.15;
@@ -650,7 +666,7 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     const ents: { d: number; f: () => void }[] = [
       ...F.map((b, i) => ({ d: b.x + b.w / 2 + b.y + b.d / 2, f: () => drawFurn(X, b, i, tt) })),
       ...walls.map((w) => ({ d: w.x + w.w / 2 + w.y + w.d / 2, f: () => drawWall(X, w) })),
-      ...ants.map((a) => ({ d: a.x + a.y + 0.01, f: () => drawChar(a.sp, a, a.path.length > 0) })),
+      ...ants.map((a) => ({ d: a.x + a.y + 0.01, f: () => drawChar(a.sp, a, a.path.length > 0, a.work && !a.say && !a.path.length && meet[a.team].phase === 'idle' ? (Math.floor(tt * 1.4 + a.idx * 0.7) % 2 ? 1 : 0) : 0) })),
       { d: me.x + me.y + 0.02, f: () => drawChar(meSp, me, me.moving) },
     ];
     ents.sort((a, b) => a.d - b.d).forEach((e) => e.f());
@@ -681,6 +697,14 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     }
     ants.forEach((a) => {
       if (a.say) bubble(a);
+      else if (a.halted && !a.path.length) {
+        const [sx, sy] = P(a.x, a.y);
+        U.font = `700 ${10 * DPR}px "Noto Sans KR", sans-serif`;
+        U.textAlign = 'left';
+        U.textBaseline = 'bottom';
+        U.fillStyle = '#fff7e2';
+        U.fillText(Math.floor(tt * 0.8) % 2 ? 'Zz' : 'zZ', (sx + 4 - camx) * s, (sy - 20 - camy) * s);
+      }
     });
     {
       const [sx, sy] = P(me.x, me.y);
@@ -701,11 +725,23 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
     // 사장은 컴퓨터로 걸어갈 때만 움직인다
     me.moving = false;
     if (me.path.length) {
-      me.moving = stepTo(me, dt, 5);
+      me.moving = stepTo(me, dt, speed);
       if (!me.path.length && onArrive) {
         const cb = onArrive;
         onArrive = null;
         cb();
+      }
+    }
+    if (!me.path.length && !onArrive && !busy) {
+      roamT -= dt;
+      if (roamT <= 0) {
+        roamT = 5 + Math.random() * 7;
+        const c = ROAM[Math.floor(Math.random() * ROAM.length)];
+        const p = bfs(cellOf(me), c, false);
+        if (p && p.length) {
+          me.path = p;
+          speed = 2.4;
+        }
       }
     }
     ants.forEach((a) => stepTo(a, dt, 2.8));
@@ -718,6 +754,12 @@ export function createGame(cv: HTMLCanvasElement, ui: HTMLCanvasElement, hooks: 
   return {
     resize,
     setTeams,
+    setBusy(b: boolean) {
+      busy = b;
+    },
+    setInset(px: number) {
+      inset = px;
+    },
     replay,
     goPc,
     atPc,

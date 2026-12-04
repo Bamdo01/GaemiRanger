@@ -1057,8 +1057,12 @@ def get_team_notes(tid: str):
 
 
 @app.post("/api/teams/{tid}/notes", dependencies=api)
-def post_team_note(tid: str, b: NoteIn):
-    return company.add_note(tid, b.text)
+async def post_team_note(tid: str, b: NoteIn):
+    n = company.add_note(tid, b.text)
+    a = harness.account(tid)
+    if a:
+        await harness.reply_boss_note(a, n)  # 결정자 개미의 답 (AI 가 있을 때만). n 에 reply 가 붙는다
+    return n
 
 
 @app.put("/api/teams/{tid}/name", dependencies=api)

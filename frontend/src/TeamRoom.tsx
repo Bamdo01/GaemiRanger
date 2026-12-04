@@ -267,6 +267,17 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
                       </div>
                     </div>
                   )}
+                  {!it.m && it.n?.reply && (
+                    <div className="co-say">
+                      <div className="co-bubble">
+                        <div className="co-bubble-head">
+                          <b>{it.n.reply.name}</b>
+                          <small>{it.n.reply.at.slice(11, 16)}</small>
+                        </div>
+                        <p>{it.n.reply.text}</p>
+                      </div>
+                    </div>
+                  )}
                 </li>
               );
             })}

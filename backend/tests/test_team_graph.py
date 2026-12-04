@@ -171,3 +171,40 @@ def test_notes_api(client):
     assert client.get(f"/api/teams/{tid}/notes").json()["items"][-1]["text"] == "조심해서"
     assert client.post(f"/api/teams/{tid}/notes", json={"text": " "}).status_code == 400
     assert client.get("/api/teams/없는팀/notes").status_code == 404
+
+
+def test_manager_replies_to_boss_note(monkeypatch):
+    a = team_a()
+    seen: list[str] = []
+    monkeypatch.setattr(ai, "configured", lambda: True)
+    monkeypatch.setattr(ai, "ask_system", make_ai(None, None, [lambda s, p: (seen.append(s) or "알겠습니다. 방어주 위주로 보겠지만 한도는 그대로입니다.") if "[사장 답장]" in s else None]))
+    n = harness.add_boss_note(a, "방어주만 보자")
+    r = run(harness.reply_boss_note(a, n))
+    mgr = next(m for m in harness.team_of(a) if m["role"] == "manager")
+    assert r and r["who"] == mgr["id"] and "한도" in r["text"]
+    assert a["bossNotes"][-1]["reply"]["text"] == r["text"]
+    assert f"'{harness.agent_name(mgr)}'" in seen[0]
+
+
+def test_note_is_kept_when_ai_fails_or_missing(monkeypatch):
+    a = team_a()
+    n = harness.add_boss_note(a, "조심해서")
+    monkeypatch.setattr(ai, "configured", lambda: False)
+    assert run(harness.reply_boss_note(a, n)) is None
+
+    async def boom(*_a, **_k):
+        raise RuntimeError("한도")
+
+    monkeypatch.setattr(ai, "configured", lambda: True)
+    monkeypatch.setattr(ai, "ask_system", boom)
+    assert run(harness.reply_boss_note(a, n)) is None
+    assert "reply" not in a["bossNotes"][-1] and a["bossNotes"][-1]["text"] == "조심해서"
+
+
+def test_notes_api_returns_reply(client, monkeypatch):
+    monkeypatch.setattr(ai, "configured", lambda: True)
+    monkeypatch.setattr(ai, "ask_system", make_ai(None, None, [lambda s, p: "받았습니다." if "[사장 답장]" in s else None]))
+    tid = next(t["id"] for t in client.get("/api/company").json()["teams"] if len(t["members"]) > 1)
+    r = client.post(f"/api/teams/{tid}/notes", json={"text": "조심해서"}).json()
+    assert r["reply"]["text"] == "받았습니다."
+    assert client.get(f"/api/teams/{tid}/notes").json()["items"][-1]["reply"]["name"]

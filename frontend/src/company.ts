@@ -86,7 +86,7 @@ export const MARKET_NAME: Record<string, string> = { kr: '국내', us: '미국' 
 // 팀 연결 (그래프, 2026-12-04): 보내는 개미의 의견을 받는 개미가 읽는다. w = 믿음 (1 낮음 · 2 보통 · 3 높음)
 export type GEdge = { from: string; to: string; w: 1 | 2 | 3 };
 export type TeamGraphData = { id: string; name: string; editable: boolean; custom: boolean; edges: GEdge[]; order: string[]; nodes: Member[]; note: string };
-export type BossNote = { at: string; text: string };
+export type BossNote = { at: string; text: string; reply?: { who: string; name: string; text: string; at: string } };
 export const TRUST_NAME: Record<number, string> = { 1: '믿음 낮음', 2: '믿음 보통', 3: '믿음 높음' };
 
 /** 회사 한 번에 받기 (조직도). 20초마다, 실시간 알림이 오면 바로 */

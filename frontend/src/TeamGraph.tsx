@@ -26,7 +26,8 @@ function layout(g: TeamGraphData): { pos: Record<string, Pos>; H: number } {
     (layers[l] ||= []).push(id);
   });
   const pos: Record<string, Pos> = {};
-  layers.forEach((ids, l) => ids?.forEach((id, i) => (pos[id] = { x: (W * (i + 1)) / (ids.length + 1), y: 40 + l * ROW, layer: l })));
+  // 한 줄에 한 명뿐이면 좌우로 번갈아 놓아 선이 한 줄로 겹치지 않게 한다
+  layers.forEach((ids, l) => ids?.forEach((id, i) => (pos[id] = { x: ids.length === 1 ? (l % 2 === 0 ? W * 0.3 : W * 0.7) : (W * (i + 1)) / (ids.length + 1), y: 40 + l * ROW, layer: l })));
   return { pos, H: 40 + Math.max(0, layers.length - 1) * ROW + 52 };
 }
 
@@ -47,19 +48,27 @@ export function GraphView({ g, edges, active, picked, onNode, onEdge }: { g: Tea
           const a = pos[e.from];
           const b = pos[e.to];
           if (!a || !b) return null;
-          const dx = b.x - a.x;
-          const dy = b.y - a.y;
-          const d = Math.hypot(dx, dy) || 1;
-          const sx = a.x + (dx / d) * (R + 2);
-          const sy = a.y + (dy / d) * (R + 2);
-          const ex = b.x - (dx / d) * (R + 6);
-          const ey = b.y - (dy / d) * (R + 6);
+          const k = Math.abs(b.layer - a.layer);
+          // 같은 세로줄에서 여러 층을 건너뛰는 선은 바깥으로 휘어 다른 개미를 가리지 않는다
+          const bend = k >= 2 && Math.abs(a.x - b.x) < R * 1.5 ? (a.x < W / 2 ? -1 : 1) * (46 + 14 * (k - 2)) : 0;
+          const cx = (a.x + b.x) / 2 + bend;
+          const cy = (a.y + b.y) / 2;
+          const norm = (x: number, y: number): [number, number] => {
+            const d = Math.hypot(x, y) || 1;
+            return [x / d, y / d];
+          };
+          const [ux, uy] = norm(cx - a.x, cy - a.y);
+          const [vx, vy] = norm(b.x - cx, b.y - cy);
+          const sx = a.x + ux * (R + 2);
+          const sy = a.y + uy * (R + 2);
+          const ex = b.x - vx * (R + 6);
+          const ey = b.y - vy * (R + 6);
           const hot = active && (e.from === active || e.to === active);
-          const mx = (sx + ex) / 2;
-          const my = (sy + ey) / 2;
+          const mx = 0.25 * sx + 0.5 * cx + 0.25 * ex;
+          const my = 0.25 * sy + 0.5 * cy + 0.25 * ey;
           return (
             <g key={`${e.from}-${e.to}`}>
-              <line x1={sx} y1={sy} x2={ex} y2={ey} className={`tg-edge w${e.w}${hot ? ' hot' : ''}`} markerEnd={`url(#tg-a${e.w})`} />
+              <path d={`M${sx} ${sy} Q${cx} ${cy} ${ex} ${ey}`} fill="none" className={`tg-edge w${e.w}${hot ? ' hot' : ''}`} markerEnd={`url(#tg-a${e.w})`} />
               {onEdge && (
                 <g className="tg-hit" onClick={() => onEdge(e)} role="button" aria-label={`${name(e.from)}에서 ${name(e.to)}로, ${TRUST_NAME[e.w]}. 누르면 바뀝니다`}>
                   <circle cx={mx} cy={my} r="14" />
@@ -107,7 +116,8 @@ export function GraphTab({ tid, live }: { tid: string; live: boolean }) {
   const [busy, setBusy] = useState(false);
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
-  useEffect(() => setDraft(null), [d.data?.edges, key]);
+  const sig = JSON.stringify(d.data?.edges ?? null);
+  useEffect(() => setDraft(null), [sig, key]); // 60초마다 새로 받아도 내용이 같으면 고치던 것을 지우지 않는다
   if (!d.data) return d.error ? <ErrorBox msg={d.error} /> : <Loading rows={4} label="연결을 불러오는 중" />;
   const g = d.data;
   const edges = draft ?? g.edges;
@@ -151,10 +161,10 @@ export function GraphTab({ tid, live }: { tid: string; live: boolean }) {
   };
   return (
     <section className="co-graph" aria-label="팀 연결">
-      <p className="sub">선은 "이 개미의 의견을 저 개미가 읽는다"입니다. 굵을수록 믿음이 높고, 선이 없으면 읽지 않고 혼자 판단합니다. 위험 관리자의 매수 반대와 한도는 연결과 상관없이 그대로입니다.</p>
+      <p className="sub">화살표 = 의견을 넘김 · 굵을수록 믿음 높음 · 선이 없으면 혼자 판단 (매수 반대와 한도는 그대로)</p>
       {g.note && <p className="sub">{g.note}</p>}
       <GraphView g={g} edges={edges} picked={picked} onNode={can ? onNode : undefined} onEdge={can ? cycle : undefined} />
-      {can && <p className="sub">개미 둘을 차례로 누르면 연결이 생기고, 선 가운데 단추를 누르면 믿음이 바뀌다가 지워집니다.</p>}
+      {can && <p className="sub">개미 둘을 차례로 누르면 연결 · 선 가운데 단추로 믿음 변경·삭제</p>}
       <ul className="tg-list">
         {edges.length === 0 && <li className="sub">연결이 없습니다. 모두 혼자 판단하고, 결정자는 모두의 의견을 읽습니다.</li>}
         {edges.map((e) => (

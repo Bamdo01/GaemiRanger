@@ -51,7 +51,7 @@ button.g-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 #2b1d2e; 
 .g-side h2 { margin: 0 0 6px; font-family: Jua, 'Noto Sans KR', sans-serif; font-weight: 400; font-size: 18px; }
 .g-team { border-top: 2px dashed #2b1d2e55; padding: 8px 0; }
 .g-team-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
-.g-pnl.up { color: #b3261e; } .g-pnl.dn { color: #1d5fb3; }
+.g-pnl.up { color: #14804a; } .g-pnl.dn { color: #c0392b; }
 .g-ppl { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; }
 .g-ant { display: flex; align-items: center; gap: 4px; border: 2px solid #2b1d2e; background: #fff; border-radius: 4px; padding: 0 6px 0 2px; font-size: 12px; cursor: pointer; color: #2b1d2e; }
 .g-ant img { width: 24px; height: 24px; image-rendering: pixelated; }
@@ -59,3 +59,10 @@ button.g-chip:active { transform: translateY(2px); box-shadow: 0 1px 0 #2b1d2e; 
 .g-toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px; background: #fffaf0; border: 3px solid #2b1d2e; border-radius: 4px; padding: 4px 10px; font-size: 14px; }
 .g-chip.on { background: #f5b731; }
 .g-mk > div { display: flex; justify-content: space-between; font-size: 13px; margin: 2px 0; }
+
+/* 웹앱의 .btn(어두운 바탕) 스타일이 게임 단추를 덮어서 글자가 안 보이던 것을 고친다 */
+button.g-chip.btn { background: #fffaf0; color: #2b1d2e; border: 3px solid #2b1d2e; height: auto; padding: 2px 10px; border-radius: 4px; font-weight: 400; }
+button.g-chip.btn:hover { border-color: #2b1d2e; background: #fff1cc; }
+button.g-chip.btn.on { background: #f5b731; }
+button.g-chip.btn.halt { background: #ffd0cc; border-color: #8e2f2b; color: #5c1612; }
+.g-ant:disabled { opacity: 0.55; cursor: default; }
