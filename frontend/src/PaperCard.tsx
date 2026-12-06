@@ -20,10 +20,10 @@ export default function PaperCard() {
     <section className="card paper-card" aria-labelledby="h-paper">
       <div className="card-head">
         <h2 id="h-paper">
-          모의 부서
+          모의 팀 (가상 돈)
         </h2>
         <Link to="/ants" className="link">
-          조직도 →
+          팀 →
         </Link>
       </div>
       <p className="paper-sum">

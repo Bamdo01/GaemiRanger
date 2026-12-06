@@ -258,7 +258,7 @@ def verify(aid: str) -> dict:
         "promote": {
             "live": aid == live_id, "mode": st["mode"], "modeName": autotrade.MODES[st["mode"]], "needPassword": st["mode"] == "live" or autotrade_us.load()["mode"] == "live",
             "liveTeam": live_a["name"] if live_a else None, "since": st.get("teamAt", ""), "hasHalt": bool(st["halt"]),
-            "style": "모의 팀은 1시간마다 판단하고 며칠 들고 가는 방식이고, 실전 봇은 15분마다 판단하고 하루 안에 모두 정리하는 방식이라 성적이 그대로 이어지지 않습니다. 실전 부서로 보낸 뒤 '지켜보기'에서 실전 방식으로 한 번 더 확인하세요.",
+            "style": "모의 팀은 1시간마다 판단하고 며칠 들고 가는 방식이고, 실전 봇은 15분마다 판단하고 하루 안에 모두 정리하는 방식이라 성적이 그대로 이어지지 않습니다. 실전으로 바꾼 뒤 '지켜보기'에서 실전 방식으로 한 번 더 확인하세요.",
         },
     }
 
@@ -283,8 +283,27 @@ def promote(aid: str, password: str = "") -> dict:
         raise HTTPException(404, "없는 팀입니다")
     team = autotrade.set_team(aid, password)
     autotrade_us.set_team(aid, password)  # 국내·미국은 한 팀이 맡는다 (2026-12-07 사용자)
-    activity.log("autotrade", f"실전 부서로 보냄: {a['name']}")
+    activity.log("autotrade", f"실전으로 바꿈: {a['name']}")
     return {"team": team, "mode": autotrade.load()["mode"]}
+
+
+def demote(aid: str) -> dict:
+    """실전 팀을 모의로 돌린다 = 국내·미국 봇의 결정 팀을 비운다. 두 봇 모두 꺼져 있어야 한다 (2026-12-07 사용자: 모의·실전은 팀 설정)"""
+    a = harness.account(aid)
+    if not a:
+        raise HTTPException(404, "없는 팀입니다")
+    if _live_team_id() != aid and autotrade_us.load()["teamFrom"] != aid:
+        raise HTTPException(400, "이 팀은 이미 모의입니다")
+    kr, us = autotrade.load(), autotrade_us.load()
+    on = [n for n, s in (("국내", kr), ("미국", us)) if s["mode"] != "off" and s["teamFrom"] == aid]
+    if on:
+        raise HTTPException(409, f"{'·'.join(on)} 봇이 켜져 있습니다. 먼저 꺼짐으로 돌리세요")
+    if kr["teamFrom"] == aid:
+        autotrade.clear_team()
+    if us["teamFrom"] == aid:
+        autotrade_us.clear_team()
+    activity.log("autotrade", f"모의로 돌림: {a['name']}")
+    return {"ok": True}
 
 
 # ---------- 팀 연결 (그래프) ----------
@@ -294,7 +313,7 @@ def _graph_team(tid: str) -> tuple[dict, bool]:
         src = autotrade.load()["teamFrom"]
         a = harness.account(src) if src else None
         if not a:
-            raise HTTPException(404, "실전 부서가 없습니다")
+            raise HTTPException(404, "실전 팀이 없습니다")
         return {"id": "live", "name": a["name"], "team": autotrade.load()["team"]}, False
     a = harness.account(tid)
     if not a:
@@ -308,13 +327,13 @@ def graph(tid: str) -> dict:
     team = harness.team_of(a)
     order = [m["id"] for m in harness.speak_order(a)] + [m["id"] for m in team if m["role"] == "manager"]
     return {"id": tid, "name": a["name"], "editable": editable, "custom": g["custom"], "edges": g["edges"], "order": order, "nodes": [_member(m) for m in team],
-            "note": "" if editable else "실전 봇은 아직 연결을 쓰지 않고 기본 순서로 회의합니다 (연결을 고친 팀을 실전 부서로 보내도 그대로입니다)"}
+            "note": "" if editable else "실전 봇은 아직 연결을 쓰지 않고 기본 순서로 회의합니다 (연결을 고친 팀을 실전으로 바꿔도 그대로입니다)"}
 
 
 def set_graph(tid: str, edges: object | None) -> dict:
     a, editable = _graph_team(tid)
     if not editable:
-        raise HTTPException(400, "실전 부서의 연결은 고칠 수 없습니다. 모의 팀에서 고치세요")
+        raise HTTPException(400, "실전 팀의 연결은 고칠 수 없습니다. 모의 팀에서 고치세요")
     try:
         harness.set_graph(a, edges)
     except ValueError as e:

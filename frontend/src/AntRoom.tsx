@@ -75,13 +75,13 @@ export function AntRoomView({ x, a, reload, embedded = false }: { x: View; a: An
     <div className={`ar ${tab === 'feed' ? 'ar-chat' : ''} ${embedded ? 'ar-embedded' : ''}`}>
       <div className="ar-top">
         {embedded && fromTeam && (
-          <Link to={`/ants/team/${fromTeam.id}?tab=members`} className="ar-from">
+          <Link to={`/ants/team/${fromTeam.id}?tab=settings`} className="ar-from">
             ← {fromTeam.name}
           </Link>
         )}
         <header className="ar-head">
           {!embedded && (
-            <Link to={fromTeam ? `/ants/team/${fromTeam.id}?tab=members` : '/ants?tab=people'} className="ar-back" aria-label={fromTeam ? `${fromTeam.name} 팀으로` : '사원 목록으로'}>
+            <Link to={fromTeam ? `/ants/team/${fromTeam.id}?tab=settings` : '/ants?tab=people'} className="ar-back" aria-label={fromTeam ? `${fromTeam.name} 팀으로` : '사원 목록으로'}>
               <Icon name="back" />
             </Link>
           )}

@@ -864,6 +864,16 @@ def set_team(from_id: str, password: str = "") -> list[dict]:
     return [{"id": m["id"], "name": harness.agent_name(m), "role": m["role"]} for m in harness.team_of({"team": st["team"]})]
 
 
+def clear_team() -> None:
+    """맡은 팀을 비운다 (팀을 모의로 돌릴 때). 봇이 꺼져 있을 때만 (2026-12-07): 도는 중에 판단할 팀이 사라지지 않게"""
+    st = load()
+    if st["mode"] != "off":
+        raise HTTPException(409, "봇이 켜져 있습니다. 먼저 꺼짐으로 돌리세요")
+    st["team"], st["teamFrom"], st["teamAt"], st["debate"] = [], "", _iso(), {}
+    _save()
+    activity.log("autotrade", "결정 팀을 비움 (모의로 돌림)")
+
+
 def halt_now(why: str = "사용자가 정지를 눌렀습니다") -> str:
     """새 매수·판단을 멈춘다 (비밀번호 없이). 보유 손절·목표·마감 청산은 계속 돈다"""
     st = load()

@@ -1075,6 +1075,11 @@ def put_team_name(tid: str, b: TeamName):
     return {"name": company.rename(tid, b.name)}
 
 
+@app.post("/api/teams/{tid}/demote", dependencies=api)
+def post_team_demote(tid: str):
+    return company.demote(tid)
+
+
 @app.post("/api/teams/{tid}/promote", dependencies=api)
 def post_team_promote(tid: str, b: TeamPromote):
     return company.promote(tid, b.password)

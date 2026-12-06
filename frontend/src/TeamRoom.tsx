@@ -16,16 +16,16 @@ import { Empty, ErrorBox, Loading, Modal, Progress, scrollToEnd, usePageTitle } 
 
 // 팀 방 (2026-12-03): 팀 하나의 회의(개미들의 대화) · 검증 · 구성 · 계좌.
 // 2026-12-07 리메이크: 탭 셋 [회의 | 성적 | 구성]. 업무 흐름은 회의 기록과 같아 회의로, 검증과 계좌는 성적으로, 보고 체계는 구성으로 합쳤다
-// 2026-12-07: [회의 | 성적 | 실전 | 구성]. 성적은 실전(진짜 돈)과 모의(가상 돈)를 나눠 보이고, 실전 탭은 국내·미국 봇을 이 팀 안에서 켜고 끈다
-type Tab = 'meetings' | 'perf' | 'live' | 'members';
+// 2026-12-07: [회의 | 성적 | 설정]. 성적은 실전(진짜 돈)과 모의(가상 돈)를 나눠 보인다.
+// 설정 = 운용 방식(모의 | 실전, 사용자: 모의·실전은 팀 설정) + 국내·미국 봇 + 구성
+type Tab = 'meetings' | 'perf' | 'settings';
 const TABS: [Tab, string][] = [
   ['meetings', '회의'],
   ['perf', '성적'],
-  ['live', '실전'],
-  ['members', '구성'],
+  ['settings', '설정'],
 ];
 /** 옛 탭 이름 → 새 탭 (게임·알림·옛 링크) */
-const OLD_TAB: Record<string, Tab> = { graph: 'meetings', verify: 'perf', account: 'perf' };
+const OLD_TAB: Record<string, Tab> = { graph: 'meetings', verify: 'perf', account: 'perf', live: 'settings', members: 'settings' };
 const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
 
 export default function TeamRoom() {
@@ -123,7 +123,7 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
               </b>
             )}
             <span className="co-room-sub">
-              <span className={`co-chip ${isLive ? (live?.mode === 'live' ? 'bad' : 'warn') : ''}`}>{isLive ? `실전 부서 · ${live?.modeName ?? ''}` : '모의 부서'}</span>
+              <span className={`co-chip ${isLive ? (live?.mode === 'live' ? 'bad' : 'warn') : ''}`}>{isLive ? `실전 · 국내 ${live?.modeName ?? ''}${live?.us?.same ? ` · 미국 ${live.us.modeName}` : ''}` : '모의'}</span>
               {card && <span className={toneOf(card.m.ret)}>{card.m.ret === null ? '수익률 집계 전' : pctText(card.m.ret)}</span>}
               <span>{members.length}마리</span>
               {isLive && live && live.equity !== null && (
@@ -148,16 +148,7 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
       <div className="co-room-body" data-scroll>
         {tab === 'meetings' && (co.data || co.error ? <MeetingsTab a={a} x={x} isLive={!!isLive} reload={reload} /> : <Loading rows={4} label="회의 기록을 불러오는 중" />)}
         {tab === 'perf' && <PerfTab a={a} x={x} isLive={!!isLive} card={card} reload={reload} onDone={() => { co.reload(); reload(); }} />}
-        {tab === 'live' &&
-          (isLive ? (
-            <div className="co-livetab">
-              <AutoTradeCard teamId={a.id} />
-              <AutoTradeCard market="us" teamId={a.id} />
-            </div>
-          ) : (
-            <VerifyTab a={a} card={card} part="live" onDone={() => { co.reload(); reload(); }} />
-          ))}
-        {tab === 'members' && <MembersTab a={a} x={x} live={!!isLive} reload={() => { reload(); co.reload(); }} />}
+        {tab === 'settings' && <SettingsTab a={a} x={x} isLive={!!isLive} card={card} reload={() => { reload(); co.reload(); }} />}
       </div>
     </div>
   );
@@ -240,7 +231,7 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
       {isLive && (
         <div className="seg co-src" role="group" aria-label="어느 회의를 볼까요">
           <button type="button" aria-pressed={src === 'live'} onClick={() => setSrc('live')}>
-            실전 부서 (진짜 돈)
+            실전 (진짜 돈)
           </button>
           <button type="button" aria-pressed={src === 'paper'} onClick={() => setSrc('paper')}>
             모의 (가상 돈)
@@ -437,10 +428,78 @@ function PerfTab({ a, x, isLive, card, reload, onDone }: { a: Acct; x: View; isL
   );
 }
 
-/** part='perf': 성적 숫자와 곡선 / part='live': 실전 투입 점검표와 실전 부서로 보내기 */
-function VerifyTab({ a, card, part, onDone }: { a: Acct; card?: TeamCard; part: 'perf' | 'live'; onDone: () => void }) {
+/** 설정 탭: 운용 방식 [모의 | 실전] → (실전이면) 국내·미국 봇 / (모의면) 실전 투입 점검표 → 구성 */
+function SettingsTab({ a, x, isLive, card, reload }: { a: Acct; x: View; isLive: boolean; card?: TeamCard; reload: () => void }) {
+  const [promote, setPromote] = useState(false);
+  const [demote, setDemote] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const toPaper = async () => {
+    setBusy(true);
+    setMsg('');
+    try {
+      await post(`/api/teams/${a.id}/demote`, {});
+      setDemote(false);
+      refreshAll();
+      reload();
+    } catch (e) {
+      setMsg(err(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="co-settings">
+      <section className="card co-card" aria-labelledby="h-co-mode">
+        <div className="card-head">
+          <h2 id="h-co-mode">운용 방식</h2>
+        </div>
+        <div className="seg co-mode" role="group" aria-label="운용 방식">
+          <button type="button" aria-pressed={!isLive} onClick={() => isLive && setDemote(true)}>
+            모의 (가상 돈)
+          </button>
+          <button type="button" aria-pressed={isLive} onClick={() => !isLive && setPromote(true)}>
+            실전 (진짜 돈)
+          </button>
+        </div>
+        {demote && (
+          <div className="co-confirm" role="dialog" aria-label="모의로 돌리기">
+            <p>모의로 돌릴까요? 국내·미국 봇이 모두 꺼져 있어야 합니다. 가상 계좌 매매는 그대로 계속됩니다.</p>
+            {msg && <p className="o-warn">{msg}</p>}
+            <div className="em-form">
+              <button type="button" className="btn pri" disabled={busy} onClick={toPaper}>
+                {busy ? '돌리는 중…' : '모의로 돌리기'}
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => { setDemote(false); setMsg(''); }}>
+                취소
+              </button>
+            </div>
+          </div>
+        )}
+      </section>
+      {isLive ? (
+        <div className="co-livetab">
+          <AutoTradeCard teamId={a.id} />
+          <AutoTradeCard market="us" teamId={a.id} />
+        </div>
+      ) : (
+        <VerifyTab a={a} card={card} part="live" forceAsk={promote} onAskClose={() => setPromote(false)} onDone={reload} />
+      )}
+      <h2 className="co-sec-h">구성</h2>
+      <MembersTab a={a} x={x} live={isLive} reload={reload} />
+    </div>
+  );
+}
+
+/** part='perf': 성적 숫자와 곡선 / part='live': 실전 투입 점검표와 실전으로 바꾸기 */
+function VerifyTab({ a, card, part, onDone, forceAsk = false, onAskClose }: { a: Acct; card?: TeamCard; part: 'perf' | 'live'; onDone: () => void; forceAsk?: boolean; onAskClose?: () => void }) {
   const v = usePoll<Verify>(`/api/teams/${a.id}/verify`, 60_000, true);
-  const [ask, setAsk] = useState(false);
+  const [askIn, setAskIn] = useState(false);
+  const ask = askIn || forceAsk;
+  const setAsk = (b: boolean) => {
+    setAskIn(b);
+    if (!b) onAskClose?.();
+  };
   if (!v.data) return v.error ? <ErrorBox msg={v.error} /> : <Loading rows={5} label="검증 성적을 불러오는 중" />;
   const d = v.data;
   const m = d.m;
@@ -481,21 +540,21 @@ function VerifyTab({ a, card, part, onDone }: { a: Acct; card?: TeamCard; part: 
       </section>
       <section className="card co-card co-promote" aria-labelledby="h-co-pro">
         <div className="card-head">
-          <h2 id="h-co-pro">실전 부서로 보내기</h2>
+          <h2 id="h-co-pro">실전으로 바꾸기</h2>
         </div>
         {pro.live ? (
           <>
             <p>
-              <b>실전 부서</b> · 봇 {pro.modeName}
+              <b>실전</b> · 국내 봇 {pro.modeName}
               {pro.since ? ` · ${stamp(pro.since)}부터` : ''}
             </p>
-            <p className="sub">위쪽 '실전' 탭에서 국내·미국을 켜고 끕니다.</p>
+            <p className="sub">국내·미국 봇은 이 설정 탭에서 켜고 끕니다.</p>
           </>
         ) : (
           <>
-            <p>{pro.liveTeam ? `실전 부서: ${pro.liveTeam}` : '실전 부서 비어 있음'}</p>
+            <p>{pro.liveTeam ? `지금 실전 팀: ${pro.liveTeam} (이 팀을 실전으로 바꾸면 그 팀은 모의로 돌아갑니다)` : '지금 실전 팀이 없습니다'}</p>
             <button type="button" className="btn pri" onClick={() => setAsk(true)}>
-              {pro.liveTeam ? '이 팀으로 바꾸기' : '실전 부서로 보내기'}
+              실전으로 바꾸기
             </button>
           </>
         )}
@@ -594,7 +653,7 @@ function PromoteDialog({ d, name, card, onClose, onDone }: { d: Verify; name: st
     try {
       await post(`/api/teams/${d.id}/promote`, { password: pw });
       onDone();
-      nav(`/ants/team/${d.id}?tab=live`);
+      nav(`/ants/team/${d.id}?tab=settings`);
     } catch (e) {
       setMsg(err(e));
     } finally {
@@ -602,7 +661,7 @@ function PromoteDialog({ d, name, card, onClose, onDone }: { d: Verify; name: st
     }
   };
   return (
-    <Modal title="실전 부서로 보내기" onClose={onClose} busy={busy}>
+    <Modal title="실전으로 바꾸기" onClose={onClose} busy={busy}>
       <div className="co-dlg">
         <p className="co-dlg-team">
           {card && <Faces members={card.members} size={32} />}
@@ -618,12 +677,12 @@ function PromoteDialog({ d, name, card, onClose, onDone }: { d: Verify; name: st
                 </li>
               ))}
             </ul>
-            <p>그래도 보낼 수 있습니다. 실전에는 진짜 돈이 걸립니다.</p>
+            <p>그래도 바꿀 수 있습니다. 실전에는 진짜 돈이 걸립니다.</p>
           </div>
         ) : (
           <p className="o-ok">점검표를 모두 채웠습니다.</p>
         )}
-        <p>실계좌 봇의 결정 팀이 바뀝니다. 봇은 지금 상태({d.promote.modeName}) 그대로입니다.</p>
+        <p>국내·미국 실계좌 봇이 이 팀의 판단을 따릅니다{d.promote.liveTeam ? ` (${d.promote.liveTeam} 은(는) 모의로 돌아갑니다)` : ''}. 봇은 지금 상태({d.promote.modeName}) 그대로입니다.</p>
         <p className="sub">{d.promote.style}</p>
         {d.promote.needPassword && (
           <label className="dr-field">
@@ -634,7 +693,7 @@ function PromoteDialog({ d, name, card, onClose, onDone }: { d: Verify; name: st
         {msg && <p className="o-warn">{msg}</p>}
         <div className="em-form">
           <button type="button" className="btn pri" disabled={busy || (d.promote.needPassword && !pw)} onClick={go}>
-            {busy ? '보내는 중…' : '실전 부서로 보내기'}
+            {busy ? '바꾸는 중…' : '실전으로 바꾸기'}
           </button>
           <button type="button" className="btn" onClick={onClose} disabled={busy}>
             취소

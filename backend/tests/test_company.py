@@ -473,3 +473,21 @@ def test_a_finished_bot_day_is_kept_as_one_history_row(mod):
 def test_team_cards_carry_the_next_meeting_line():
     o = asyncio.run(company.overview())
     assert all("next" in t and isinstance(t["next"], str) for t in o["teams"])
+
+
+def test_demote_clears_both_bots_only_when_they_are_off():
+    from app import autotrade_us
+
+    a = acct()
+    company.promote(a["id"])
+    autotrade.load()["mode"] = "watch"
+    with pytest.raises(HTTPException) as e:
+        company.demote(a["id"])
+    assert e.value.status_code == 409 and autotrade.load()["teamFrom"] == a["id"]
+    autotrade.load()["mode"] = "off"
+    company.demote(a["id"])
+    assert not autotrade.load()["team"] and not autotrade_us.load()["team"]
+    assert asyncio.run(company.overview())["live"] is None
+    with pytest.raises(HTTPException) as e:
+        company.demote(a["id"])
+    assert e.value.status_code == 400

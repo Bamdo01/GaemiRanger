@@ -367,7 +367,7 @@ function GamePage() {
             ×
           </button>
           {panel.t === 'ant' && <AntPanel e={slots[panel.team]} idx={panel.idx} m={latest[panel.team]} onSay={(t) => game.current?.say(panel.team, panel.idx, t)} />}
-          {panel.t === 'shelf' && <ShelfPanel e={slots[panel.team]} g={graphs[panel.team]} onEdit={() => visit(`/ants/team/${encodeURIComponent(slots[panel.team].link)}?tab=members`)} />}
+          {panel.t === 'shelf' && <ShelfPanel e={slots[panel.team]} g={graphs[panel.team]} onEdit={() => visit(`/ants/team/${encodeURIComponent(slots[panel.team].link)}?tab=settings`)} />}
           {panel.t === 'table' && (
             <TablePanel
               e={slots[panel.team]}
