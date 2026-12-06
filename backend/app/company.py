@@ -606,13 +606,13 @@ def inbox() -> list[dict]:
         if a["id"] == live_id:
             continue
         if a.get("halted"):
-            out.append({"kind": "halt", "text": f"{a['name']} 정지: {a['halted']}", "to": f"/ants/team/{a['id']}?tab=verify"})
+            out.append({"kind": "halt", "text": f"{a['name']} 정지: {a['halted']}", "to": f"/ants/team/{a['id']}?tab=perf"})
         elif a.get("readyAt"):
-            out.append({"kind": "ready", "text": f"{a['name']} 이(가) 검증 기준을 모두 채웠습니다. 실전에 보낼지는 직접 정하세요", "to": f"/ants/team/{a['id']}?tab=verify"})
+            out.append({"kind": "ready", "text": f"{a['name']} 이(가) 검증 기준을 모두 채웠습니다. 실전에 보낼지는 직접 정하세요", "to": f"/ants/team/{a['id']}?tab=perf"})
     runs = evolve.hq_view()["runs"]
     if runs and runs[0].get("real") and runs[0]["at"] >= (datetime.now(market.KST) - timedelta(days=7)).isoformat(timespec="seconds"):
         for x in runs[0]["real"][:3]:
-            out.append({"kind": "advice", "text": f"본부 조언: {x}", "to": "/ants"})
+            out.append({"kind": "advice", "text": f"본부 조언: {x}", "to": "/ants?hq=1"})
     return out
 
 

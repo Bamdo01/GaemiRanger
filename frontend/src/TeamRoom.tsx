@@ -4,24 +4,24 @@ import { api, post, put, refreshAll, usePoll } from './api';
 import AntFace from './AntFace';
 import { AccountPanels, useHarness, type Acct, type View } from './HarnessPage';
 import { Faces } from './OrgView';
-import { GraphView } from './TeamGraph';
-import { FlowTab } from './TeamFlow';
+import { GraphTab } from './TeamGraph';
 import { OutcomeList } from './CompanyStatus';
 import { TeamPanel } from './TeamBuilder';
-import { dayLabel, MARKET_NAME, pctText, ROLE_NAME, stamp, toneOf, useCompany, type BossNote, type Criterion, type CurvePt, type Meeting, type TeamGraphData, type MeetingPage, type TeamCard, type Talk, type Verify } from './company';
+import { dayLabel, MARKET_NAME, pctText, ROLE_NAME, stamp, toneOf, useCompany, type BossNote, type Criterion, type CurvePt, type Meeting, type MeetingPage, type TeamCard, type Talk, type Verify } from './company';
 import { fmt } from './lib';
 import Icon from './Icon';
 import { Empty, ErrorBox, Loading, Modal, Progress, scrollToEnd, usePageTitle } from './ui';
 
-// 팀 방 (2026-12-03): 팀 하나의 회의(개미들의 대화) · 검증(성적과 점검표, 실전 부서로 보내기) · 구성 · 계좌
-type Tab = 'meetings' | 'graph' | 'verify' | 'members' | 'account';
+// 팀 방 (2026-12-03): 팀 하나의 회의(개미들의 대화) · 검증 · 구성 · 계좌.
+// 2026-12-07 리메이크: 탭 셋 [회의 | 성적 | 구성]. 업무 흐름은 회의 기록과 같아 회의로, 검증과 계좌는 성적으로, 보고 체계는 구성으로 합쳤다
+type Tab = 'meetings' | 'perf' | 'members';
 const TABS: [Tab, string][] = [
   ['meetings', '회의'],
-  ['graph', '업무'],
-  ['verify', '검증'],
+  ['perf', '성적'],
   ['members', '구성'],
-  ['account', '계좌'],
 ];
+/** 옛 탭 이름 → 새 탭 (게임·알림·옛 링크) */
+const OLD_TAB: Record<string, Tab> = { graph: 'meetings', verify: 'perf', account: 'perf' };
 const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
 
 export default function TeamRoom() {
@@ -57,7 +57,8 @@ export default function TeamRoom() {
 
 function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }) {
   const [sp, setSp] = useSearchParams();
-  const tab: Tab = TABS.find(([k]) => k === sp.get('tab'))?.[0] ?? 'meetings';
+  const q = sp.get('tab') ?? '';
+  const tab: Tab = TABS.find(([k]) => k === q)?.[0] ?? OLD_TAB[q] ?? 'meetings';
   const setTab = (t: Tab) => {
     const n = new URLSearchParams(sp);
     n.set('tab', t);
@@ -88,7 +89,7 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
     <div className={`co-page co-room ${tab === 'meetings' ? 'co-room-chat' : ''}`}>
       <div className="co-room-top">
         <header className="co-room-head">
-          <Link to="/ants" className="ar-back" aria-label="조직도로">
+          <Link to="/ants" className="ar-back" aria-label="팀 목록으로">
             <Icon name="back" />
           </Link>
           <Faces members={members} size={36} />
@@ -137,10 +138,14 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
       {/* 머리와 탭은 고정, 이 안만 스크롤된다 */}
       <div className="co-room-body" data-scroll>
         {tab === 'meetings' && (co.data || co.error ? <MeetingsTab a={a} x={x} isLive={!!isLive} reload={reload} /> : <Loading rows={4} label="회의 기록을 불러오는 중" />)}
-        {tab === 'graph' && <FlowTab tid={a.id} live={!!isLive} />}
-        {tab === 'verify' && <VerifyTab a={a} card={card} onDone={() => { co.reload(); reload(); }} />}
-        {tab === 'members' && <MembersTab a={a} x={x} reload={() => { reload(); co.reload(); }} />}
-        {tab === 'account' && <AccountPanels a={a} x={x} reload={reload} />}
+        {tab === 'perf' && (
+          <>
+            <VerifyTab a={a} card={card} onDone={() => { co.reload(); reload(); }} />
+            <h2 className="co-sec-h">가상 계좌</h2>
+            <AccountPanels a={a} x={x} reload={reload} />
+          </>
+        )}
+        {tab === 'members' && <MembersTab a={a} x={x} live={!!isLive} reload={() => { reload(); co.reload(); }} />}
       </div>
     </div>
   );
@@ -160,7 +165,6 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
   const [nv, setNv] = useState(0);
   const [say, setSay] = useState('');
   const notes = usePoll<{ items: BossNote[]; hours: number }>(src === 'paper' ? `/api/teams/${a.id}/notes?v=${nv}` : null, 30_000);
-  const flow = usePoll<TeamGraphData>(`/api/teams/${key}/graph`, 60_000);
   const bottom = useRef<HTMLDivElement>(null);
   const scrolled = useRef('');
   const mine = older.key === key ? older : { key, items: [], next: null };
@@ -221,12 +225,6 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
   const items: Item[] = [...[...list].reverse().map((m) => ({ at: m.at, m })), ...(src === 'paper' ? (notes.data?.items ?? []).map((n) => ({ at: n.at, n })) : [])].sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : 0));
   return (
     <section className="co-meet" aria-label={`${a.name} 회의 기록`}>
-      {flow.data && flow.data.custom && flow.data.edges.length > 0 && (
-        <details className="co-flow">
-          <summary>고친 보고 체계 보기</summary>
-          <GraphView g={flow.data} edges={flow.data.edges} />
-        </details>
-      )}
       {isLive && (
         <div className="seg co-src" role="group" aria-label="어느 회의를 볼까요">
           <button type="button" aria-pressed={src === 'live'} onClick={() => setSrc('live')}>
@@ -599,7 +597,7 @@ function PromoteDialog({ d, name, card, onClose, onDone }: { d: Verify; name: st
 }
 
 /* ---------- 구성 ---------- */
-function MembersTab({ a, x, reload }: { a: Acct; x: View; reload: () => void }) {
+function MembersTab({ a, x, live, reload }: { a: Acct; x: View; live: boolean; reload: () => void }) {
   const nav = useNavigate();
   const [reviewing, setReviewing] = useState(false);
   const [msg, setMsg] = useState('');
@@ -618,8 +616,12 @@ function MembersTab({ a, x, reload }: { a: Acct; x: View; reload: () => void }) 
   };
   return (
     <div className="co-members">
-      <TeamPanel aid={a.id} team={a.agents} ants={x.ants} roles={x.catalog.roles} onOpen={(id) => nav(`/ants/${id}`)} reload={reload} reviewing={reviewing} onReview={review} />
+      <TeamPanel aid={a.id} team={a.agents} ants={x.ants} roles={x.catalog.roles} onOpen={(id) => nav(`/ants/people/${id}?from=${encodeURIComponent(a.id)}`)} reload={reload} reviewing={reviewing} onReview={review} />
       {msg && <p className={msg.startsWith('안 됨') ? 'o-warn' : 'o-ok'}>{msg}</p>}
+      <details className="co-flow">
+        <summary>보고 체계: 누가 누구 의견을 읽나</summary>
+        <GraphTab tid={a.id} live={live} />
+      </details>
     </div>
   );
 }

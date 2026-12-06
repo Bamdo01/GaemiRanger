@@ -115,7 +115,7 @@ export function Journal({ tid }: { tid?: string }) {
                   <pre>{r.detail}</pre>
                 </details>
               ) : r.tid ? (
-                <button type="button" className="jr-link" onClick={() => nav(`/ants/team/${r.tid}?tab=${r.kind === 'meeting' ? 'meetings' : 'verify'}`)}>
+                <button type="button" className="jr-link" onClick={() => nav(`/ants/team/${r.tid}?tab=${r.kind === 'meeting' ? 'meetings' : 'perf'}`)}>
                   {r.team && <b>{r.team} </b>}
                   {r.text}
                 </button>

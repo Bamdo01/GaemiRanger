@@ -129,7 +129,8 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           <Route path="/log" element={<LogPage />} />
           <Route path="/ants" element={<AntsRoute />} />
           <Route path="/ants/team/:tid" element={<TeamRoom />} />
-          <Route path="/ants/:id" element={<AntsRoute />} />
+          <Route path="/ants/people/:id" element={<AntsRoute />} />
+          <Route path="/ants/:id" element={<OldAntRedirect />} />
           <Route path="/harness" element={<HarnessRedirect />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/:menu" element={<MenuSoon />} />
@@ -193,10 +194,17 @@ const MORE: [string, string][] = [
 function HarnessRedirect() {
   const p = new URLSearchParams(useLocation().search);
   const m = p.get('m');
-  if (m) return <Navigate to={`/ants/${encodeURIComponent(m)}`} replace />;
+  if (m) return <Navigate to={`/ants/people/${encodeURIComponent(m)}`} replace />;
   if (p.get('v') === 'ants') return <Navigate to="/ants?tab=people" replace />;
   const a = p.get('a');
-  return <Navigate to={a ? `/ants/team/${encodeURIComponent(a)}?tab=account` : '/ants'} replace />;
+  return <Navigate to={a ? `/ants/team/${encodeURIComponent(a)}?tab=perf` : '/ants'} replace />;
+}
+
+/** 옛 주소 /ants/:id (개미 방) 는 /ants/people/:id 로 (2026-12-07 리메이크) */
+function OldAntRedirect() {
+  const { id = '' } = useParams();
+  const q = useLocation().search;
+  return <Navigate to={`/ants/people/${encodeURIComponent(id)}${q}`} replace />;
 }
 
 function MenuSoon() {

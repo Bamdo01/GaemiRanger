@@ -7,9 +7,9 @@ import { HqCard } from './HarnessParts';
 import type { View } from './HarnessPage';
 import { TeamBuilder } from './TeamBuilder';
 import { suggestTeam, teamError } from './teamRules';
-import { pctText, toneOf, stamp, MARKET_NAME, useCompany, type Company, type LiveDept, type Member, type TeamCard } from './company';
+import { pctText, toneOf, stamp, MARKET_NAME, useCompany, type LiveDept, type Member, type TeamCard } from './company';
 import { fmt } from './lib';
-import { InboxBox, Journal, NowBox } from './CompanyStatus';
+import { InboxBox, NowBox } from './CompanyStatus';
 import { ErrorBox, Loading, Progress } from './ui';
 
 // 조직도 (2026-12-03 사용자: 부서·사원 개념. 사원 = 개미, 개미를 모아 팀, 팀은 가상 돈으로 검증하다 쓸만하면 실전 부서로).
@@ -38,89 +38,56 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
     reload();
     return id;
   };
+  const hasInbox = (o.inbox ?? []).length > 0;
   return (
     <div className="co-org">
-      <Summary o={o} />
-      <div className="co-status">
-        <NowBox items={o.agenda} />
-        <InboxBox items={o.inbox} />
-      </div>
-      <div className="co-cols">
-        <div className="co-main">
-          <section className="co-dept live" aria-labelledby="h-co-live">
-            <header>
-              <h2 id="h-co-live">실전 부서</h2>
-            </header>
-            {o.live ? <LiveCard l={o.live} /> : <NoLive teams={o.teams.length} />}
-            <details className="co-bot" open={sp.get('bot') === '1'} key={sp.get('bot') ?? ''}>
-              <summary>실계좌 봇 설정 · 한도 · 켜고 끄기</summary>
-              <AutoTradeCard />
-            </details>
-            <details className="co-bot" open={sp.get('bot') === 'us'} key={`us${sp.get('bot') ?? ''}`}>
-              <summary>미국 봇 설정 · 한도 · 켜고 끄기</summary>
-              <AutoTradeCard market="us" />
-            </details>
-          </section>
+      {/* 2026-12-07 리메이크: 결재함(할 일이 있을 때만) → 지금 → 실전 → 모의 → 본부(접힘). 요약 칸과 일지는 뺐다 (일지는 위쪽 '일지' 탭) */}
+      {hasInbox && <InboxBox items={o.inbox} />}
+      <NowBox items={o.agenda} />
+      <section className="co-dept live" aria-labelledby="h-co-live">
+        <header>
+          <h2 id="h-co-live">실전 부서</h2>
+        </header>
+        {o.live ? <LiveCard l={o.live} /> : <NoLive teams={o.teams.length} />}
+        <details className="co-bot" open={sp.get('bot') === '1'} key={sp.get('bot') ?? ''}>
+          <summary>실계좌 봇 설정 · 한도 · 켜고 끄기</summary>
+          <AutoTradeCard />
+        </details>
+        <details className="co-bot" open={sp.get('bot') === 'us'} key={`us${sp.get('bot') ?? ''}`}>
+          <summary>미국 봇 설정 · 한도 · 켜고 끄기</summary>
+          <AutoTradeCard market="us" />
+        </details>
+      </section>
 
-          <section className="co-dept" aria-labelledby="h-co-paper">
-            <header>
-              <h2 id="h-co-paper">모의 부서</h2>
-              <span className="grow" />
-              <button type="button" className={`btn sm${adding ? '' : ' pri'}`} aria-expanded={adding} onClick={() => setAdding(!adding)}>
-                {adding ? '닫기' : '＋ 새 팀'}
-              </button>
-            </header>
-            {adding && <NewTeam x={x} done={done} />}
-            {o.teams.filter((t) => t.stage === 'paper').length === 0 && !adding ? (
-              <p className="co-none">팀이 없습니다</p>
-            ) : (
-              <ul className="co-teams">
-                {o.teams
-                  .filter((t) => t.stage === 'paper')
-                  .map((t) => (
-                    <li key={t.id}>
-                      <TeamCardView t={t} />
-                    </li>
-                  ))}
-              </ul>
-            )}
-          </section>
-        </div>
+      <section className="co-dept" aria-labelledby="h-co-paper">
+        <header>
+          <h2 id="h-co-paper">모의 부서</h2>
+          <span className="grow" />
+          <button type="button" className={`btn sm${adding ? '' : ' pri'}`} aria-expanded={adding} onClick={() => setAdding(!adding)}>
+            {adding ? '닫기' : '＋ 새 팀'}
+          </button>
+        </header>
+        {adding && <NewTeam x={x} done={done} />}
+        {o.teams.filter((t) => t.stage === 'paper').length === 0 && !adding ? (
+          <p className="co-none">팀이 없습니다</p>
+        ) : (
+          <ul className="co-teams">
+            {o.teams
+              .filter((t) => t.stage === 'paper')
+              .map((t) => (
+                <li key={t.id}>
+                  <TeamCardView t={t} />
+                </li>
+              ))}
+          </ul>
+        )}
+      </section>
 
-        <aside className="co-side">
-          <HqCard hq={o.hq} accounts={x.accounts.map((a) => ({ id: a.id, name: a.name, cash: a.value.cash }))} ai={o.ai} reload={() => { c.reload(); reload(); }} />
-        </aside>
-      </div>
-      <Journal />
+      <details className="co-hq" open={sp.get('hq') === '1'}>
+        <summary>운용 본부 · 주간 회의와 돈 옮기기</summary>
+        <HqCard hq={o.hq} accounts={x.accounts.map((a) => ({ id: a.id, name: a.name, cash: a.value.cash }))} ai={o.ai} reload={() => { c.reload(); reload(); }} />
+      </details>
     </div>
-  );
-}
-
-function Summary({ o }: { o: Company }) {
-  const paper = o.teams.filter((t) => t.stage === 'paper').length;
-  const ready = o.teams.filter((t) => t.stage === 'paper' && t.check.ready).length;
-  const bot = o.botMode === 'live' ? '자동' : o.botMode === 'watch' ? '지켜보기' : '꺼짐';
-  return (
-    <section className="co-sum" aria-label="회사 요약">
-      <div>
-        <span>사원</span>
-        <b>{o.ants}마리</b>
-      </div>
-      <div>
-        <span>모의 팀</span>
-        <b>{paper}개</b>
-        {ready > 0 && <small className="up">검증 통과 {ready}</small>}
-      </div>
-      <div>
-        <span>실전 부서</span>
-        <b>{o.live ? o.live.teamName : '비어 있음'}</b>
-      </div>
-      <div className={o.botMode === 'live' ? 'hot' : ''}>
-        <span>실계좌 봇</span>
-        <b>{bot}</b>
-        {o.live?.halt && <small className="dn">정지</small>}
-      </div>
-    </section>
   );
 }
 
@@ -152,8 +119,8 @@ function TeamCardView({ t }: { t: TeamCard }) {
         <button type="button" className="btn sm" onClick={() => go('meetings')}>
           회의 보기
         </button>
-        <button type="button" className="btn sm" onClick={() => go('verify')}>
-          검증 보기
+        <button type="button" className="btn sm" onClick={() => go('perf')}>
+          성적 보기
         </button>
       </div>
     </article>
@@ -184,8 +151,8 @@ function LiveCard({ l }: { l: LiveDept }) {
         <button type="button" className="btn sm" onClick={() => nav(`/ants/team/${l.teamFrom}?tab=meetings`)}>
           회의 보기
         </button>
-        <button type="button" className="btn sm" onClick={() => nav(`/ants/team/${l.teamFrom}?tab=verify`)}>
-          검증 보기
+        <button type="button" className="btn sm" onClick={() => nav(`/ants/team/${l.teamFrom}?tab=perf`)}>
+          성적 보기
         </button>
       </div>
     </article>

@@ -8,11 +8,20 @@ import { usePageTitle } from './ui';
 import { useIsMobile } from './hooks';
 import { AntCreate } from './AntEdit';
 import type { Ant } from './AntsDex';
+import { Journal } from './CompanyStatus';
 import { ago, KIND_PREFIX, seenAt, type FeedKind } from './antsUtil';
 
 // 개미 (2026-12-01): 그록봇처럼 개미 목록 → 개미마다 방.
-// 2026-12-03: 위쪽 탭은 [조직 | 사원]. 조직 = 부서(실전·모의)와 팀과 대기 사원 (OrgView), 사원 = 개미 목록과 개미 방. 팀 하나는 /ants/team/:id (TeamRoom)
-/** 주소 /ants 와 /ants/:id. 휴대폰은 목록 → 방으로 넘어가고, PC 는 왼쪽 목록 + 오른쪽 방을 같이 보여 준다 */
+// 2026-12-07 리메이크 (사용자: 중구난방, 사원에서 개미를 누르면 조직으로 튐): 위쪽 탭 [팀 | 사원 | 일지].
+// 팀 = 결재함·지금·팀 목록 (OrgView), 사원 = 개미 목록과 개미 방 (/ants/people/:id), 일지 = 회사 업무 일지. 팀 하나는 /ants/team/:id (TeamRoom)
+type Top = 'team' | 'people' | 'log';
+const TOPS: [Top, string][] = [
+  ['team', '팀'],
+  ['people', '사원'],
+  ['log', '일지'],
+];
+
+/** 주소 /ants 와 /ants/people/:id. 휴대폰은 목록 → 방으로 넘어가고, PC 는 왼쪽 목록 + 오른쪽 방을 같이 보여 준다 */
 export function AntsRoute() {
   const { id = '' } = useParams();
   const mobile = useIsMobile();
@@ -22,9 +31,12 @@ export function AntsRoute() {
 export default function AntsPage({ selected = '' }: { selected?: string }) {
   const mobile = useIsMobile();
   const h = useHarness();
-  const [sp, setSp] = useSearchParams();
-  const tab = sp.get('tab') === 'people' ? 'people' : 'org';
-  usePageTitle(tab === 'people' ? '사원' : '조직');
+  const [sp] = useSearchParams();
+  const nav = useNavigate();
+  const q = sp.get('tab');
+  // 개미를 골랐으면 언제나 사원 탭 (이전에는 주소에서 탭이 빠져 조직으로 튀었다)
+  const tab: Top = selected || q === 'people' ? 'people' : q === 'log' ? 'log' : 'team';
+  usePageTitle(TOPS.find(([k]) => k === tab)![1]);
   if (!h.live)
     return (
       <div className="soon">
@@ -40,27 +52,25 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
     );
   const x = h.data;
   // 옛 주소 (?tab=accounts&a=paper2) 는 그 팀의 방으로
-  if (sp.get('tab') === 'accounts') return <Navigate to={sp.get('a') ? `/ants/team/${encodeURIComponent(sp.get('a')!)}?tab=account` : '/ants'} replace />;
-  const setTab = (t: 'org' | 'people') => {
-    const n = new URLSearchParams(sp);
-    if (t === 'org') n.delete('tab');
-    else n.set('tab', t);
-    setSp(n, { replace: true });
-  };
+  if (q === 'accounts') return <Navigate to={sp.get('a') ? `/ants/team/${encodeURIComponent(sp.get('a')!)}?tab=perf` : '/ants'} replace />;
+  const setTab = (t: Top) => nav(t === 'team' ? '/ants' : `/ants?tab=${t}`, { replace: true });
   const active = x.ants.filter((a) => a.status === 'active').length;
   const sel = x.ants.find((a) => a.id === selected) ?? [...x.ants].filter((a) => a.status === 'active').sort(byRecent)[0];
+  const count: Record<Top, string> = { team: String(x.accounts.length), people: String(active), log: '' };
   return (
     <div className="assets harness ants-page">
       <div className="seg al-tabs" role="group" aria-label="개미 화면 고르기">
-        <button type="button" aria-pressed={tab === 'org'} onClick={() => setTab('org')}>
-          조직 · 팀 {x.accounts.length}
-        </button>
-        <button type="button" aria-pressed={tab === 'people'} onClick={() => setTab('people')}>
-          사원 {active}
-        </button>
+        {TOPS.map(([k, label]) => (
+          <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
+            {label}
+            {count[k] && <small> {count[k]}</small>}
+          </button>
+        ))}
       </div>
-      {tab === 'org' ? (
+      {tab === 'team' ? (
         <OrgView x={x} reload={h.reload} />
+      ) : tab === 'log' ? (
+        <LogTab x={x} />
       ) : mobile ? (
         <AntList x={x} reload={h.reload} />
       ) : (
@@ -71,6 +81,26 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
           <div className="ants-right">{sel ? <AntRoomView key={sel.id} x={x} a={sel} reload={h.reload} embedded /> : <p className="sub">왼쪽에서 개미를 골라 주세요.</p>}</div>
         </div>
       )}
+    </div>
+  );
+}
+
+/** 일지 탭: 회사 전체 업무 일지, 팀으로 거를 수 있다 */
+function LogTab({ x }: { x: View }) {
+  const [tid, setTid] = useState('');
+  return (
+    <div className="al-log">
+      <label className="al-log-pick">
+        <select className="in" value={tid} onChange={(e) => setTid(e.target.value)} aria-label="팀 고르기">
+          <option value="">모든 팀</option>
+          {x.accounts.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name}
+            </option>
+          ))}
+        </select>
+      </label>
+      <Journal tid={tid || undefined} />
     </div>
   );
 }
@@ -89,7 +119,12 @@ function AntList({ x, reload, selected = '' }: { x: View; reload: () => void; se
   const [showRest, setShowRest] = useState(false);
   const active = x.ants.filter((a) => a.status === 'active').sort(byRecent);
   const rest = x.ants.filter((a) => a.status === 'rest').sort(byRecent);
-  const open = (id: string) => nav(`/ants/${id}`);
+  const open = (id: string) => nav(`/ants/people/${id}`);
+  // 팀별로 묶는다. 한 개미가 여러 팀에 있으면 팀마다 나온다
+  const groups: { key: string; name: string; ants: Ant[] }[] = [
+    ...x.accounts.map((t) => ({ key: t.id, name: t.name, ants: active.filter((a) => a.teams.some((m) => m.id === t.id)) })),
+    { key: '-', name: '소속 없음', ants: active.filter((a) => a.teams.length === 0) },
+  ].filter((g) => g.ants.length > 0);
   return (
     <div className="al">
       <button type="button" className="al-new" onClick={() => setAdding(!adding)} aria-expanded={adding}>
@@ -110,11 +145,18 @@ function AntList({ x, reload, selected = '' }: { x: View; reload: () => void; se
       {active.length === 0 ? (
         <p className="sub al-empty">일하는 개미가 없습니다. 새 개미를 만들어 보세요.</p>
       ) : (
-        <ul className="al-list">
-          {active.map((a) => (
-            <AntRow key={a.id} a={a} role={roleName(a)} selected={a.id === selected} onOpen={() => open(a.id)} />
-          ))}
-        </ul>
+        groups.map((g) => (
+          <section key={g.key} className="al-group" aria-label={g.name}>
+            <h2 className="al-group-h">
+              {g.name} <small>{g.ants.length}</small>
+            </h2>
+            <ul className="al-list">
+              {g.ants.map((a) => (
+                <AntRow key={a.id} a={a} role={roleName(a)} selected={a.id === selected} onOpen={() => open(a.id)} />
+              ))}
+            </ul>
+          </section>
+        ))
       )}
       {rest.length > 0 && (
         <>

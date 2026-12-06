@@ -116,7 +116,7 @@ def test_inbox_lists_things_the_boss_must_see(monkeypatch):
     b["readyAt"] = harness._iso()
     evolve._hq()["runs"].append({"at": harness._iso(), "why": "시험", "view": "", "actions": [], "real": ["현금을 늘리세요"], "error": ""})
     kinds = [(x["kind"], x["to"]) for x in company.inbox()]
-    assert ("halt", f"/ants/team/{a['id']}?tab=verify") in kinds
+    assert ("halt", f"/ants/team/{a['id']}?tab=perf") in kinds
     assert any(k == "ready" for k, _ in kinds)
     assert any(k == "advice" for k, _ in kinds)
 

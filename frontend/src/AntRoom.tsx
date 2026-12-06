@@ -11,14 +11,15 @@ import { useHarness, type View } from './HarnessPage';
 import Icon from './Icon';
 import { scrollToEnd } from './ui';
 
-// 개미 한 마리의 방 (2026-12-01): 위에 얼굴·이름, 탭 [소식 | 프로필 | 루틴 | 성적]
-type Tab = 'feed' | 'profile' | 'routines' | 'stats';
+// 개미 한 마리의 방 (2026-12-01): 위에 얼굴·이름, 탭 [소식 | 프로필 | 루틴 | 성적].
+// 2026-12-07 리메이크: 탭 셋 [소식 | 성적 | 설정], 설정 = 프로필 + 루틴. 팀에서 들어왔으면(?from=팀) 뒤로 가기가 그 팀으로
+type Tab = 'feed' | 'stats' | 'settings';
 const TABS: [Tab, string][] = [
   ['feed', '소식'],
-  ['profile', '프로필'],
-  ['routines', '루틴'],
   ['stats', '성적'],
+  ['settings', '설정'],
 ];
+const OLD_TAB: Record<string, Tab> = { profile: 'settings', routines: 'settings' };
 const MK: Record<string, string> = { kr: '국내', us: '미국' };
 const t16 = (iso: string) => `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
 const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
@@ -46,8 +47,8 @@ export default function AntRoom() {
       <div className="soon">
         <h1>없는 개미입니다</h1>
         <p>
-          <Link className="btn" to="/ants">
-            개미 목록으로
+          <Link className="btn" to="/ants?tab=people">
+            사원 목록으로
           </Link>
         </p>
       </div>
@@ -58,7 +59,10 @@ export default function AntRoom() {
 /** 개미 방: 머리(얼굴·이름·상태·휴직), 탭 [소식 | 프로필 | 루틴 | 성적]. embedded 면(PC 오른쪽 칸) 뒤로 가기가 없다 */
 export function AntRoomView({ x, a, reload, embedded = false }: { x: View; a: Ant; reload: () => void; embedded?: boolean }) {
   const [sp, setSp] = useSearchParams();
-  const tab: Tab = TABS.find(([k]) => k === sp.get('tab'))?.[0] ?? 'feed';
+  const q = sp.get('tab') ?? '';
+  const tab: Tab = TABS.find(([k]) => k === q)?.[0] ?? OLD_TAB[q] ?? 'feed';
+  const from = sp.get('from') ?? '';
+  const fromTeam = from ? x.accounts.find((t) => t.id === from) : undefined;
   const setTab = (t: Tab) => {
     const n = new URLSearchParams(sp);
     if (t === 'feed') n.delete('tab');
@@ -70,9 +74,14 @@ export function AntRoomView({ x, a, reload, embedded = false }: { x: View; a: An
   return (
     <div className={`ar ${tab === 'feed' ? 'ar-chat' : ''} ${embedded ? 'ar-embedded' : ''}`}>
       <div className="ar-top">
+        {embedded && fromTeam && (
+          <Link to={`/ants/team/${fromTeam.id}?tab=members`} className="ar-from">
+            ← {fromTeam.name}
+          </Link>
+        )}
         <header className="ar-head">
           {!embedded && (
-            <Link to="/ants" className="ar-back" aria-label="개미 목록으로">
+            <Link to={fromTeam ? `/ants/team/${fromTeam.id}?tab=members` : '/ants?tab=people'} className="ar-back" aria-label={fromTeam ? `${fromTeam.name} 팀으로` : '사원 목록으로'}>
               <Icon name="back" />
             </Link>
           )}
@@ -110,9 +119,14 @@ export function AntRoomView({ x, a, reload, embedded = false }: { x: View; a: An
       {/* 머리와 탭은 고정, 이 안만 스크롤된다 (2026-12-03: 대화가 길면 메뉴를 찾으려 끝없이 올려야 했음) */}
       <div className="ar-body" data-scroll>
         {tab === 'feed' && <AntFeed key={a.id} a={a} />}
-        {tab === 'profile' && <AntProfile key={a.id} a={a} x={x} reload={reload} />}
-        {tab === 'routines' && <AntRoutines key={a.id} a={a} />}
         {tab === 'stats' && <AntStats a={a} />}
+        {tab === 'settings' && (
+          <>
+            <AntProfile key={a.id} a={a} x={x} reload={reload} />
+            <h2 className="co-sec-h">루틴</h2>
+            <AntRoutines key={`r${a.id}`} a={a} />
+          </>
+        )}
       </div>
     </div>
   );

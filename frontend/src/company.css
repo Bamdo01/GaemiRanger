@@ -76,11 +76,11 @@
 .co-nolive { padding: 16px; border: 1px dashed var(--line); border-radius: 16px; color: var(--sec); line-height: 1.55; }
 .co-nolive b { color: var(--ink); }
 .co-nolive p { margin: 4px 0 0; }
-.co-bot { display: flex; flex-direction: column; gap: 10px; }
-.co-bot > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); font-weight: 700; cursor: pointer; list-style: none; }
-.co-bot > summary::-webkit-details-marker { display: none; }
-.co-bot > summary::after { content: '▾'; color: var(--sec); transition: transform 0.15s; }
-.co-bot[open] > summary::after { transform: rotate(180deg); }
+.co-bot, .co-hq { display: flex; flex-direction: column; gap: 10px; }
+.co-bot > summary, .co-hq > summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 46px; padding: 0 14px; border-radius: 14px; border: 1px solid var(--line); background: var(--panel); font-weight: 700; cursor: pointer; list-style: none; }
+.co-bot > summary::-webkit-details-marker, .co-hq > summary::-webkit-details-marker { display: none; }
+.co-bot > summary::after, .co-hq > summary::after { content: '▾'; color: var(--sec); transition: transform 0.15s; }
+.co-bot[open] > summary::after, .co-hq[open] > summary::after { transform: rotate(180deg); }
 .co-bot:not([open]) { display: block; }
 .co-new { display: flex; flex-direction: column; gap: 12px; padding: 14px; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }
 .co-new-bar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
@@ -395,3 +395,13 @@ a.rb-chip:hover { border-color: var(--sec); }
 .co-meet-bar .co-boss-bar { flex: 1 1 100%; margin: 0; }
 .co-pill.up, .co-pill.ok { background: color-mix(in srgb, var(--up) 16%, transparent); color: var(--up); }
 .co-pill.dn { background: color-mix(in srgb, var(--dn) 16%, transparent); color: var(--dn); }
+
+/* 2026-12-07 개미 화면 리메이크 */
+.co-sec-h { font-size: 15px; margin: 18px 0 8px; }
+.al-group { display: flex; flex-direction: column; gap: 6px; }
+.al-group-h { font-size: 13px; font-weight: 700; color: var(--sec); margin: 6px 4px 0; }
+.al-group-h small { font-weight: 400; }
+.al-log { display: flex; flex-direction: column; gap: 10px; }
+.al-log-pick select { max-width: 100%; }
+.ar-from { display: inline-block; font-size: 13px; color: var(--sec); margin: 0 0 6px; text-decoration: none; }
+.ar-from:hover { color: var(--text); }
