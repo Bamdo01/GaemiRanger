@@ -8,17 +8,18 @@ import { usePageTitle } from './ui';
 import { useIsMobile } from './hooks';
 import { AntCreate } from './AntEdit';
 import type { Ant } from './AntsDex';
-import { Journal } from './CompanyStatus';
+import TodayView from './TodayView';
 import { ago, KIND_PREFIX, seenAt, type FeedKind } from './antsUtil';
 
 // 개미 (2026-12-01): 그록봇처럼 개미 목록 → 개미마다 방.
 // 2026-12-07 리메이크 (사용자: 중구난방, 사원에서 개미를 누르면 조직으로 튐): 위쪽 탭 [팀 | 사원 | 일지].
 // 팀 = 결재함·지금·팀 목록 (OrgView), 사원 = 개미 목록과 개미 방 (/ants/people/:id), 일지 = 회사 업무 일지. 팀 하나는 /ants/team/:id (TeamRoom)
-type Top = 'team' | 'people' | 'log';
+// 2026-12-07: [오늘 | 팀 | 사원]. 오늘 = 진짜 돈·팀 순위·방금 한 일 (일지는 오늘 맨 아래 '전체 기록')
+type Top = 'today' | 'team' | 'people';
 const TOPS: [Top, string][] = [
+  ['today', '오늘'],
   ['team', '팀'],
   ['people', '사원'],
-  ['log', '일지'],
 ];
 
 /** 주소 /ants 와 /ants/people/:id. 휴대폰은 목록 → 방으로 넘어가고, PC 는 왼쪽 목록 + 오른쪽 방을 같이 보여 준다 */
@@ -35,7 +36,7 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   const nav = useNavigate();
   const q = sp.get('tab');
   // 개미를 골랐으면 언제나 사원 탭 (이전에는 주소에서 탭이 빠져 조직으로 튀었다)
-  const tab: Top = selected || q === 'people' ? 'people' : q === 'log' ? 'log' : 'team';
+  const tab: Top = selected || q === 'people' ? 'people' : q === 'team' || sp.get('bot') ? 'team' : 'today';
   usePageTitle(TOPS.find(([k]) => k === tab)![1]);
   if (!h.live)
     return (
@@ -53,10 +54,10 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   const x = h.data;
   // 옛 주소 (?tab=accounts&a=paper2) 는 그 팀의 방으로
   if (q === 'accounts') return <Navigate to={sp.get('a') ? `/ants/team/${encodeURIComponent(sp.get('a')!)}?tab=perf` : '/ants'} replace />;
-  const setTab = (t: Top) => nav(t === 'team' ? '/ants' : `/ants?tab=${t}`, { replace: true });
+  const setTab = (t: Top) => nav(t === 'today' ? '/ants' : `/ants?tab=${t}`, { replace: true });
   const active = x.ants.filter((a) => a.status === 'active').length;
   const sel = x.ants.find((a) => a.id === selected) ?? [...x.ants].filter((a) => a.status === 'active').sort(byRecent)[0];
-  const count: Record<Top, string> = { team: String(x.accounts.length), people: String(active), log: '' };
+  const count: Record<Top, string> = { today: '', team: String(x.accounts.length), people: String(active) };
   return (
     <div className="assets harness ants-page">
       <div className="seg al-tabs" role="group" aria-label="개미 화면 고르기">
@@ -67,10 +68,10 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
           </button>
         ))}
       </div>
-      {tab === 'team' ? (
+      {tab === 'today' ? (
+        <TodayView />
+      ) : tab === 'team' ? (
         <OrgView x={x} reload={h.reload} />
-      ) : tab === 'log' ? (
-        <LogTab x={x} />
       ) : mobile ? (
         <AntList x={x} reload={h.reload} />
       ) : (
@@ -81,26 +82,6 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
           <div className="ants-right">{sel ? <AntRoomView key={sel.id} x={x} a={sel} reload={h.reload} embedded /> : <p className="sub">왼쪽에서 개미를 골라 주세요.</p>}</div>
         </div>
       )}
-    </div>
-  );
-}
-
-/** 일지 탭: 회사 전체 업무 일지, 팀으로 거를 수 있다 */
-function LogTab({ x }: { x: View }) {
-  const [tid, setTid] = useState('');
-  return (
-    <div className="al-log">
-      <label className="al-log-pick">
-        <select className="in" value={tid} onChange={(e) => setTid(e.target.value)} aria-label="팀 고르기">
-          <option value="">모든 팀</option>
-          {x.accounts.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-            </option>
-          ))}
-        </select>
-      </label>
-      <Journal tid={tid || undefined} />
     </div>
   );
 }

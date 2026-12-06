@@ -230,3 +230,54 @@ export function HqCard({ hq, accounts, ai, reload }: { hq: Hq; accounts: { id: s
   );
 }
 
+
+/** 팀 설정의 '가상 돈 옮기기' (2026-12-07: 운용 본부 칸을 빼면서 여기로). 이 팀 → 다른 팀, 또는 다른 팀 → 이 팀 */
+export function MoveMoney({ tid, accounts, reload }: { tid: string; accounts: { id: string; name: string; cash: number }[]; reload: () => void }) {
+  const others = accounts.filter((a) => a.id !== tid);
+  const [other, setOther] = useState(others[0]?.id ?? '');
+  const [dir, setDir] = useState<'out' | 'in'>('out');
+  const [amount, setAmount] = useState('');
+  const [msg, setMsg] = useState('');
+  if (others.length === 0) return null;
+  const me = accounts.find((a) => a.id === tid);
+  return (
+    <section className="card co-card" aria-labelledby="h-mv">
+      <div className="card-head">
+        <h2 id="h-mv">가상 돈 옮기기</h2>
+        <span className="sub">현금 {fmt(me?.cash ?? 0)}원</span>
+      </div>
+      <div className="em-form hq-move">
+        <select className="dd" aria-label="방향" value={dir} onChange={(e) => setDir(e.target.value as 'out' | 'in')}>
+          <option value="out">이 팀 →</option>
+          <option value="in">이 팀 ←</option>
+        </select>
+        <select className="dd" aria-label="다른 팀" value={other} onChange={(e) => setOther(e.target.value)}>
+          {others.map((a) => (
+            <option key={a.id} value={a.id}>
+              {a.name} (현금 {fmt(a.cash)})
+            </option>
+          ))}
+        </select>
+        <input className="in" type="number" inputMode="numeric" aria-label="옮길 금액(원)" placeholder="금액(원)" value={amount} onChange={(e) => setAmount(e.target.value)} />
+        <button
+          type="button"
+          className="btn sm"
+          disabled={!amount || !other}
+          onClick={async () => {
+            try {
+              const r = await post<{ result: string }>('/api/harness/transfer', dir === 'out' ? { src: tid, dst: other, amount: Number(amount) } : { src: other, dst: tid, amount: Number(amount) });
+              setMsg(r.result);
+              setAmount('');
+              reload();
+            } catch (e) {
+              setMsg(err(e));
+            }
+          }}
+        >
+          옮기기
+        </button>
+      </div>
+      {msg && <p className={msg.startsWith('안 됨') ? 'o-warn' : 'o-ok'}>{msg}</p>}
+    </section>
+  );
+}

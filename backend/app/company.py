@@ -690,3 +690,79 @@ def journal(limit: int = 60) -> list[dict]:
         rows.append({"at": r["at"], "kind": "hr", "team": "운용 본부", "tid": "", "text": f"팀 해체: {r['name']} ({r['pnlPct']:+.1f}%) {r.get('reason', '')}"[:140], "detail": ""})
     rows.sort(key=lambda x: x["at"], reverse=True)
     return rows[: max(1, min(limit, 200))]
+
+
+# ---------- 오늘 (2026-12-07 사용자: 혁신적으로. 내 진짜 돈이 오늘 벌었나, 개미들이 방금 뭘 했나, 어느 팀이 잘하나) ----------
+def _face(m: dict | None) -> dict | None:
+    return {k: m.get(k) for k in ("id", "name", "role", "temper", "color", "face")} if m else None
+
+
+def _manager(members: list[dict], mid: str = "") -> dict | None:
+    for m in members:
+        if mid and m["id"] == mid:
+            return m
+    return next((m for m in reversed(members) if m["role"] == "manager"), members[-1] if members else None)
+
+
+BOT_BY = {"stop": "손절", "target": "목표가", "time": "시간 정리", "eod": "마감 청산", "kill": "한도 청산", "user": "직접 청산", "blind": "시세 끊김"}
+
+
+def _bot_block(mod, st: dict, live_id: str) -> dict:
+    return {"mode": st["mode"], "modeName": mod.MODES[st["mode"]], "halt": st["halt"]["why"] if st["halt"] else "", "same": st["teamFrom"] == live_id and bool(st["team"])}
+
+
+async def today() -> dict:
+    d = harness.load()
+    kr, us = autotrade.load(), autotrade_us.load()
+    live_id = _live_team_id()
+    live = None
+    if live_id:
+        src = harness.account(live_id)
+        la = kr["last"] or {}
+        start, eq = kr["day"].get("start"), la.get("equity")
+        it = kr.get("intraday") or {}
+        live = {
+            "tid": live_id, "name": src["name"] if src else "(없어진 팀)", "equity": eq, "pnlDay": la.get("pnlDay"),
+            "pnlPct": round((eq / start - 1) * 100, 2) if eq and start else None, "at": la.get("at", ""),
+            "holding": len(la.get("positions") or []), "intraday": it.get("pts", []) if it.get("day") == kr["day"].get("day") else [],
+            "kr": _bot_block(autotrade, kr, live_id), "us": _bot_block(autotrade_us, us, live_id),
+        }
+    rank, feed = [], []
+    for a in d["accounts"]:
+        val = await harness.valuation(a)
+        m = metrics(a, val)
+        members = harness.team_of(a)
+        rank.append({"tid": a["id"], "name": a["name"], "live": a["id"] == live_id, "enabled": a["enabled"], "halted": bool(a.get("halted")),
+                     "ret": m["ret"], "faces": [_face(x) for x in members][:5]})
+        held = {r["code"]: r["pnlPct"] for r in val["rows"]} if val else {}
+        mgr = _manager(members)
+        for t in (a.get("trades") or [])[-20:]:
+            bot = BOT_BY.get(t.get("by", ""))
+            res = None
+            if t["side"] == "sell" and t.get("realized") is not None:
+                res = {"text": f"{t['realized']:+,}원", "v": t["realized"]}
+            elif t["side"] == "buy" and t["code"] in held:
+                res = {"text": f"지금 {held[t['code']]:+.1f}%", "v": held[t["code"]]}
+            feed.append({"at": t["at"], "kind": "trade", "tid": a["id"], "team": a["name"], "live": False, "who": None if bot else _face(mgr),
+                         "text": f"{t.get('name') or t['code']} {t['qty']}주 {'샀어요' if t['side'] == 'buy' else '팔았어요'}" + (f" · {bot}" if bot else ""), "result": res})
+        for r in (a.get("decisions") or [])[-10:]:
+            if r.get("orders") or not (r.get("view") or r.get("error")):
+                continue
+            feed.append({"at": r["at"], "kind": "meeting", "tid": a["id"], "team": a["name"], "live": False, "who": _face(_manager(members, r.get("managerId", ""))),
+                         "text": "판단 실패" if r.get("error") else f"안 샀어요 · {str(r['view'])[:70]}", "result": None})
+    if live_id:
+        lm = harness.team_of({"team": kr["team"]})
+        mgr = _manager(lm)
+        for mod, st in ((autotrade, kr), (autotrade_us, us)):
+            if st["teamFrom"] != live_id:
+                continue
+            pos = {p["code"]: p for p in (st["last"] or {}).get("positions") or []}
+            for o in st["orders"][-20:]:
+                bot = BOT_BY.get(o.get("by", ""))
+                p = pos.get(o["code"])
+                res = {"text": f"지금 {(p['price'] / p['avg'] - 1) * 100:+.1f}%", "v": p["price"] / p["avg"] - 1} if o["side"] == "buy" and p and p.get("avg") else None
+                feed.append({"at": o["at"], "kind": "order", "tid": live_id, "team": live["name"], "live": True, "shadow": bool(o.get("shadow")), "who": None if bot else _face(mgr),
+                             "text": f"{o.get('name') or o['code']} {o['qty']}주 {'샀어요' if o['side'] == 'buy' else '팔았어요'}" + (f" · {bot}" if bot else "") + ("" if o.get("ok") else " · 거절됨"), "result": res})
+    rank.sort(key=lambda r: (r["ret"] is None, -(r["ret"] or 0)))
+    feed.sort(key=lambda x: x["at"], reverse=True)
+    return {"live": live, "rank": rank, "feed": feed[:40]}

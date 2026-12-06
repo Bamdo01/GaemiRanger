@@ -9,6 +9,7 @@ import { OutcomeList } from './CompanyStatus';
 import { TeamPanel } from './TeamBuilder';
 import AutoTradeCard from './AutoTradeCard';
 import LivePerf from './LivePerf';
+import { MoveMoney } from './HarnessParts';
 import { dayLabel, MARKET_NAME, pctText, ROLE_NAME, stamp, toneOf, useCompany, type BossNote, type Criterion, type CurvePt, type Meeting, type MeetingPage, type TeamCard, type Talk, type Verify } from './company';
 import { fmt } from './lib';
 import Icon from './Icon';
@@ -93,7 +94,7 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
     <div className={`co-page co-room ${tab === 'meetings' ? 'co-room-chat' : ''}`}>
       <div className="co-room-top">
         <header className="co-room-head">
-          <Link to="/ants" className="ar-back" aria-label="팀 목록으로">
+          <Link to="/ants?tab=team" className="ar-back" aria-label="팀 목록으로">
             <Icon name="back" />
           </Link>
           <Faces members={members} size={36} />
@@ -485,6 +486,7 @@ function SettingsTab({ a, x, isLive, card, reload }: { a: Acct; x: View; isLive:
       ) : (
         <VerifyTab a={a} card={card} part="live" forceAsk={promote} onAskClose={() => setPromote(false)} onDone={reload} />
       )}
+      <MoveMoney tid={a.id} accounts={x.accounts.map((t) => ({ id: t.id, name: t.name, cash: t.value.cash }))} reload={reload} />
       <h2 className="co-sec-h">구성</h2>
       <MembersTab a={a} x={x} live={isLive} reload={reload} />
     </div>

@@ -139,3 +139,36 @@ def test_members_carry_job_and_record(client):
     assert mem["job"] and "n" in mem and "hit" in mem
     j = client.get("/api/company/journal?limit=5").json()["items"]
     assert len(j) <= 5
+
+
+# ---------- 2026-12-07 오늘 화면 ----------
+def test_today_separates_real_money_from_the_team_ranking():
+    from app import autotrade
+
+    a = team_a()
+    company.promote(a["id"])
+    st = autotrade.load()
+    st["day"] = {"day": "2026-12-07", "start": 500000.0, "orders": 0, "buys": 0, "soft": False, "realized": 0.0, "closed": 0}
+    st["last"] = {"at": "2026-12-07T10:00:00+09:00", "equity": 503592.0, "pnlDay": 3592, "positions": [{"code": "005930", "name": "삼성전자", "qty": 1, "avg": 70000, "price": 71400}]}
+    st["orders"] = [{"at": "2026-12-07T09:40:00+09:00", "side": "buy", "code": "005930", "name": "삼성전자", "qty": 1, "ok": True, "by": "ai", "shadow": False}]
+    t = run(company.today())
+    assert t["live"]["tid"] == a["id"] and t["live"]["equity"] == 503592.0 and t["live"]["pnlPct"] == 0.72 and t["live"]["holding"] == 1
+    assert {r["tid"] for r in t["rank"]} == {x["id"] for x in harness.load()["accounts"]} and sum(r["live"] for r in t["rank"]) == 1
+    real = [f for f in t["feed"] if f["live"]]
+    assert real and real[0]["text"] == "삼성전자 1주 샀어요" and real[0]["result"]["text"] == "지금 +2.0%" and real[0]["who"]
+
+
+def test_intraday_keeps_one_point_per_five_minutes_and_resets_each_day():
+    from datetime import datetime
+    from app import autotrade
+
+    st = autotrade.load()
+    st["day"]["day"] = "2026-12-07"
+    t0 = datetime.fromisoformat("2026-12-07T09:30:00+09:00")
+    for i, v in enumerate((1.0, 2.0, 3.0)):
+        autotrade._intraday(st, t0.replace(minute=30 + i * 2), v)  # 2분 간격 → 첫 점만
+    autotrade._intraday(st, t0.replace(minute=36), 4.0)
+    assert [p["v"] for p in st["intraday"]["pts"]] == [1.0, 4.0]
+    st["day"]["day"] = "2026-12-08"
+    autotrade._intraday(st, datetime.fromisoformat("2026-12-08T09:30:00+09:00"), 5.0)
+    assert st["intraday"] == {"day": "2026-12-08", "pts": [{"t": "2026-12-08T09:30:00+09:00", "v": 5.0}]}

@@ -1023,6 +1023,11 @@ async def get_company():
     return await company.overview()
 
 
+@app.get("/api/company/today", dependencies=api)
+async def get_company_today():
+    return await company.today()
+
+
 @app.get("/api/company/journal", dependencies=api)
 def get_company_journal(limit: int = 60):
     return {"items": company.journal(limit)}

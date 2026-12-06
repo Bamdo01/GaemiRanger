@@ -107,7 +107,7 @@ def _fresh() -> dict:
         "day": {"day": "", "start": None, "orders": 0, "buys": 0, "soft": False, "realized": 0.0, "closed": 0},
         "peak": 0.0, "fails": 0, "dataFails": 0, "hits": 0, "liveDays": [],
         "pos": {}, "intent": {}, "closing": {}, "miss": {}, "orders": [], "decisions": [], "debate": {}, "lastDecide": 0.0,
-        "history": [], "shadow": None, "last": {}, "stats": {"n": 0, "win": 0, "pnl": 0.0}, "report": {}, "lastError": "", "changed": [],
+        "history": [], "intraday": {"day": "", "pts": []}, "shadow": None, "last": {}, "stats": {"n": 0, "win": 0, "pnl": 0.0}, "report": {}, "lastError": "", "changed": [],
     }
 
 
@@ -356,6 +356,19 @@ async def build_context(st: dict, L: dict, now: datetime, equity: float, cash: f
 
 
 # ---------- 엔진 ----------
+def _intraday(st: dict, now: datetime, equity: float) -> None:
+    """장중 평가금을 5분에 한 점씩 (2026-12-07: 개미 '오늘' 화면의 하루 그래프). 거래일이 바뀌면 새로 시작"""
+    day = st["day"].get("day") or ""
+    it = st.get("intraday") or {}
+    if it.get("day") != day:
+        it = {"day": day, "pts": []}
+    pts = it["pts"]
+    if not pts or (now - datetime.fromisoformat(pts[-1]["t"])).total_seconds() >= 300:
+        pts.append({"t": _iso(now), "v": round(equity, 2)})
+    it["pts"] = pts[-300:]
+    st["intraday"] = it
+
+
 def _close_day(st: dict) -> None:
     """지난 하루를 실전 성적 기록에 한 줄 남긴다 (2026-12-07 사용자: 실전 성적과 가상 성적을 확실히 나눠 보여야 한다). 그날 평가금을 못 봤으면 남기지 않는다"""
     d, la = st["day"], st["last"] or {}
@@ -572,6 +585,7 @@ async def _risk_cycle(st: dict, now: datetime, force_flat: str = "") -> list[str
         "positions": [{"code": c, "name": p["name"], "qty": p["qty"], "avg": p["avg"], "price": ((quotes.get(c) or {}).get("price") or p["price"]), "stopPct": p["meta"]["stopPct"], "targetPct": p["meta"]["targetPct"], "since": p["meta"].get("since", "")} for c, p in owned.items()],
         "foreign": [{"code": c, "name": p["name"], "qty": p["qty"]} for c, p in snap["positions"].items() if c not in owned],
     }
+    _intraday(st, now, equity)
     _save()
     return ev
 
@@ -934,7 +948,7 @@ async def view() -> dict:
     return {
         "mode": st["mode"], "modeName": MODES[st["mode"]], "limits": L, "defaults": DEFAULT_LIMITS,
         "fields": [{"key": k, "label": lb, "unit": u, "group": gp, "min": lo, "max": hi, "step": sp, "kind": kd} for k, lb, u, gp, lo, hi, sp, kd in FIELDS],
-        "halt": st["halt"], "day": st["day"], "peak": st["peak"], "last": st["last"], "stats": st["stats"], "history": st["history"][-120:], "effPos": round(eff, 2),
+        "halt": st["halt"], "day": st["day"], "peak": st["peak"], "last": st["last"], "stats": st["stats"], "history": st["history"][-120:], "intraday": st["intraday"]["pts"], "effPos": round(eff, 2),
         "orders": st["orders"][-30:], "decisions": st["decisions"][-12:], "changed": st["changed"][-10:],
         "team": [{"id": m["id"], "name": harness.agent_name(m), "role": m["role"]} for m in harness.team_of({"team": st["team"]})], "teamFrom": st["teamFrom"], "teamAt": st.get("teamAt", ""),
         "teams": [{"id": a["id"], "name": a["name"], "n": len(a["team"])} for a in harness.load()["accounts"]],
