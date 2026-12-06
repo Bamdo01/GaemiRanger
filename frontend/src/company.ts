@@ -19,6 +19,8 @@ export type TeamCard = {
   check: CheckSum;
   last: { at: string; market: 'kr' | 'us'; view: string; error: boolean } | null;
   readyAt: string;
+  /** 다음 회의 한 줄 (장이 닫혔거나 꺼진 팀이면 빈 글자) */
+  next?: string;
 };
 export type LiveDept = {
   mode: 'off' | 'watch' | 'live';
@@ -33,6 +35,8 @@ export type LiveDept = {
   pnlDay: number | null;
   stats: { n: number; win: number; pnl: number };
   liveDays: number;
+  /** 미국 봇 (같은 팀이 맡는다) */
+  us?: { mode: 'off' | 'watch' | 'live'; modeName: string; halt: { why: string } | null; same: boolean };
 };
 export type AgendaItem = { tone: '' | 'now' | 'warn'; text: string };
 export type InboxItem = { kind: 'order' | 'halt' | 'ready' | 'advice'; text: string; to: string };

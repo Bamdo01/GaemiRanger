@@ -7,6 +7,8 @@ import { Faces } from './OrgView';
 import { GraphTab } from './TeamGraph';
 import { OutcomeList } from './CompanyStatus';
 import { TeamPanel } from './TeamBuilder';
+import AutoTradeCard from './AutoTradeCard';
+import LivePerf from './LivePerf';
 import { dayLabel, MARKET_NAME, pctText, ROLE_NAME, stamp, toneOf, useCompany, type BossNote, type Criterion, type CurvePt, type Meeting, type MeetingPage, type TeamCard, type Talk, type Verify } from './company';
 import { fmt } from './lib';
 import Icon from './Icon';
@@ -14,10 +16,12 @@ import { Empty, ErrorBox, Loading, Modal, Progress, scrollToEnd, usePageTitle } 
 
 // 팀 방 (2026-12-03): 팀 하나의 회의(개미들의 대화) · 검증 · 구성 · 계좌.
 // 2026-12-07 리메이크: 탭 셋 [회의 | 성적 | 구성]. 업무 흐름은 회의 기록과 같아 회의로, 검증과 계좌는 성적으로, 보고 체계는 구성으로 합쳤다
-type Tab = 'meetings' | 'perf' | 'members';
+// 2026-12-07: [회의 | 성적 | 실전 | 구성]. 성적은 실전(진짜 돈)과 모의(가상 돈)를 나눠 보이고, 실전 탭은 국내·미국 봇을 이 팀 안에서 켜고 끈다
+type Tab = 'meetings' | 'perf' | 'live' | 'members';
 const TABS: [Tab, string][] = [
   ['meetings', '회의'],
   ['perf', '성적'],
+  ['live', '실전'],
   ['members', '구성'],
 ];
 /** 옛 탭 이름 → 새 탭 (게임·알림·옛 링크) */
@@ -122,7 +126,12 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
               <span className={`co-chip ${isLive ? (live?.mode === 'live' ? 'bad' : 'warn') : ''}`}>{isLive ? `실전 부서 · ${live?.modeName ?? ''}` : '모의 부서'}</span>
               {card && <span className={toneOf(card.m.ret)}>{card.m.ret === null ? '수익률 집계 전' : pctText(card.m.ret)}</span>}
               <span>{members.length}마리</span>
-              <span>모의 평가 {fmt(a.value.total)}원</span>
+              {isLive && live && live.equity !== null && (
+                <span>
+                  <span className="badge real">진짜 돈</span> 평가 {fmt(live.equity)}원{live.pnlDay !== null ? ` · 오늘 ${live.pnlDay > 0 ? '+' : ''}${fmt(live.pnlDay)}원` : ''}
+                </span>
+              )}
+              <span className={isLive ? 'sub' : ''}>모의 평가 {fmt(a.value.total)}원</span>
             </span>
           </div>
         </header>
@@ -138,13 +147,16 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
       {/* 머리와 탭은 고정, 이 안만 스크롤된다 */}
       <div className="co-room-body" data-scroll>
         {tab === 'meetings' && (co.data || co.error ? <MeetingsTab a={a} x={x} isLive={!!isLive} reload={reload} /> : <Loading rows={4} label="회의 기록을 불러오는 중" />)}
-        {tab === 'perf' && (
-          <>
-            <VerifyTab a={a} card={card} onDone={() => { co.reload(); reload(); }} />
-            <h2 className="co-sec-h">가상 계좌</h2>
-            <AccountPanels a={a} x={x} reload={reload} />
-          </>
-        )}
+        {tab === 'perf' && <PerfTab a={a} x={x} isLive={!!isLive} card={card} reload={reload} onDone={() => { co.reload(); reload(); }} />}
+        {tab === 'live' &&
+          (isLive ? (
+            <div className="co-livetab">
+              <AutoTradeCard teamId={a.id} />
+              <AutoTradeCard market="us" teamId={a.id} />
+            </div>
+          ) : (
+            <VerifyTab a={a} card={card} part="live" onDone={() => { co.reload(); reload(); }} />
+          ))}
         {tab === 'members' && <MembersTab a={a} x={x} live={!!isLive} reload={() => { reload(); co.reload(); }} />}
       </div>
     </div>
@@ -395,7 +407,38 @@ function MeetingView({ m }: { m: Meeting }) {
 }
 
 /* ---------- 검증: 성적, 점검표, 실전 부서로 보내기 ---------- */
-function VerifyTab({ a, card, onDone }: { a: Acct; card?: TeamCard; onDone: () => void }) {
+/** 성적: 실전 팀이면 [실전 | 모의] 전환 (기본 실전). 모의 쪽에는 '가상 돈' 띠를 붙여 섞이지 않게 */
+function PerfTab({ a, x, isLive, card, reload, onDone }: { a: Acct; x: View; isLive: boolean; card?: TeamCard; reload: () => void; onDone: () => void }) {
+  const [src, setSrc] = useState<'live' | 'paper'>(isLive ? 'live' : 'paper');
+  useEffect(() => setSrc(isLive ? 'live' : 'paper'), [isLive, a.id]);
+  return (
+    <>
+      {isLive && (
+        <div className="seg co-src" role="group" aria-label="어느 성적을 볼까요">
+          <button type="button" aria-pressed={src === 'live'} onClick={() => setSrc('live')}>
+            실전 (진짜 돈)
+          </button>
+          <button type="button" aria-pressed={src === 'paper'} onClick={() => setSrc('paper')}>
+            모의 (가상 돈)
+          </button>
+        </div>
+      )}
+      {src === 'live' ? (
+        <LivePerf tid={a.id} />
+      ) : (
+        <>
+          <p className="co-paper-band">가상 돈 성적 · 실제 계좌와 관계없습니다</p>
+          <VerifyTab a={a} card={card} part="perf" onDone={onDone} />
+          <h2 className="co-sec-h">가상 계좌</h2>
+          <AccountPanels a={a} x={x} reload={reload} />
+        </>
+      )}
+    </>
+  );
+}
+
+/** part='perf': 성적 숫자와 곡선 / part='live': 실전 투입 점검표와 실전 부서로 보내기 */
+function VerifyTab({ a, card, part, onDone }: { a: Acct; card?: TeamCard; part: 'perf' | 'live'; onDone: () => void }) {
   const v = usePoll<Verify>(`/api/teams/${a.id}/verify`, 60_000, true);
   const [ask, setAsk] = useState(false);
   if (!v.data) return v.error ? <ErrorBox msg={v.error} /> : <Loading rows={5} label="검증 성적을 불러오는 중" />;
@@ -403,7 +446,9 @@ function VerifyTab({ a, card, onDone }: { a: Acct; card?: TeamCard; onDone: () =
   const m = d.m;
   const pro = d.promote;
   return (
-    <section className="co-verify" aria-label={`${a.name} 검증`}>
+    <section className="co-verify" aria-label={`${a.name} ${part === 'perf' ? '모의 성적' : '실전 투입'}`}>
+      {part === 'perf' && (
+      <>
       <div className="co-tiles">
         <Tile k="수익률" v={pctText(m.ret)} tone={toneOf(m.ret)} s={m.ret === null ? '기록 모으는 중' : ''} />
         <Tile k="시장 대비" v={m.vs === null ? '–' : `${m.vs > 0 ? '+' : m.vs < 0 ? '-' : ''}${Math.abs(m.vs).toFixed(2)}%p`} tone={toneOf(m.vs)} s={m.vs === null ? '기록 모으는 중' : `지수 평균 ${pctText(m.bench)}`} />
@@ -416,6 +461,10 @@ function VerifyTab({ a, card, onDone }: { a: Acct; card?: TeamCard; onDone: () =
         </div>
         <Chart pts={d.curve} />
       </section>
+      </>
+      )}
+      {part === 'live' && (
+      <>
       <section className="card co-card" aria-labelledby="h-co-check">
         <div className="card-head">
           <h2 id="h-co-check">실전 투입 점검표</h2>
@@ -440,9 +489,7 @@ function VerifyTab({ a, card, onDone }: { a: Acct; card?: TeamCard; onDone: () =
               <b>실전 부서</b> · 봇 {pro.modeName}
               {pro.since ? ` · ${stamp(pro.since)}부터` : ''}
             </p>
-            <Link to="/ants?bot=1" className="btn">
-              실계좌 봇 설정 열기
-            </Link>
+            <p className="sub">위쪽 '실전' 탭에서 국내·미국을 켜고 끕니다.</p>
           </>
         ) : (
           <>
@@ -453,6 +500,8 @@ function VerifyTab({ a, card, onDone }: { a: Acct; card?: TeamCard; onDone: () =
           </>
         )}
       </section>
+      </>
+      )}
       {ask && <PromoteDialog d={d} name={a.name} card={card} onClose={() => setAsk(false)} onDone={() => { setAsk(false); onDone(); refreshAll(); }} />}
     </section>
   );
@@ -545,7 +594,7 @@ function PromoteDialog({ d, name, card, onClose, onDone }: { d: Verify; name: st
     try {
       await post(`/api/teams/${d.id}/promote`, { password: pw });
       onDone();
-      nav('/ants?bot=1');
+      nav(`/ants/team/${d.id}?tab=live`);
     } catch (e) {
       setMsg(err(e));
     } finally {

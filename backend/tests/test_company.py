@@ -429,3 +429,47 @@ def test_index_is_always_revalidated_and_hashed_assets_are_kept_long(tmp_path):
     # 화면 밖 파일은 안 내보낸다
     (tmp_path / "secret.txt").write_text("비밀", "utf-8")
     assert "비밀" not in c.get("/../secret.txt").text and "비밀" not in c.get("/%2e%2e/secret.txt").text
+
+
+# ---------- 2026-12-07: 실전 성적 기록, 국내·미국 한 팀 ----------
+def test_promote_gives_the_same_team_to_the_kr_and_us_bots():
+    from app import autotrade_us
+
+    a = acct()
+    company.promote(a["id"])
+    u = autotrade_us.load()
+    assert u["teamFrom"] == a["id"] and u["mode"] == "off"
+    live = asyncio.run(company.overview())["live"]
+    assert live["us"]["same"] is True and live["us"]["mode"] == "off"
+
+
+def test_promote_needs_the_password_when_only_the_us_bot_is_live():
+    from app import autotrade_us
+
+    a = acct()
+    autotrade_us.load()["mode"] = "live"
+    assert company.verify(a["id"])["promote"]["needPassword"] is True
+    with pytest.raises(HTTPException):
+        company.promote(a["id"])
+
+
+@pytest.mark.parametrize("mod", ["kr", "us"])
+def test_a_finished_bot_day_is_kept_as_one_history_row(mod):
+    from app import autotrade_us
+
+    m = autotrade if mod == "kr" else autotrade_us
+    st = m.load()
+    st["mode"] = "live"
+    st["day"] = {"day": "2026-12-04", "start": 500000.0, "orders": 3, "buys": 1, "soft": False, "realized": 1200.0, "closed": 1}
+    st["last"] = {"at": "2026-12-04T15:20:00+09:00", "equity": 503592.0, "pnlDay": 3592}
+    m._close_day(st)
+    m._close_day(st)  # 같은 날은 두 번 남지 않는다
+    assert st["history"] == [{"day": "2026-12-04", "mode": "live", "start": 500000.0, "end": 503592.0, "pnl": 3592.0, "realized": 1200.0, "closed": 1, "orders": 3}]
+    st["day"] = {"day": "2026-12-05", "start": None, "orders": 0, "buys": 0, "soft": False, "realized": 0.0, "closed": 0}
+    m._close_day(st)  # 평가금을 한 번도 못 본 날은 남기지 않는다
+    assert len(st["history"]) == 1
+
+
+def test_team_cards_carry_the_next_meeting_line():
+    o = asyncio.run(company.overview())
+    assert all("next" in t and isinstance(t["next"], str) for t in o["teams"])

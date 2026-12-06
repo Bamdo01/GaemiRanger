@@ -13,7 +13,7 @@ from datetime import datetime, timedelta
 
 from fastapi import HTTPException
 
-from . import activity, ai, ants, autotrade, config, evolve, harness, market, notify as pol, rules, settings, telegram
+from . import activity, ai, ants, autotrade, autotrade_us, config, evolve, harness, market, notify as pol, rules, settings, telegram
 
 # ---------- 검증 점검표 ----------
 # (키, 이름, 기준). 숫자는 화면에도 그대로 보인다. 4주 · 청산 10건은 "운이 아니라고 말하기 시작할 최소한"의 표본이라는 뜻이다
@@ -166,6 +166,28 @@ def _member(m: dict) -> dict:
             "job": harness.ROLES.get(m["role"], ("", ""))[1], "n": st.get("n", 0), "hit": round(st["hit"]) if st.get("n") else None}
 
 
+def _us_brief(live_id: str) -> dict:
+    """미국 봇 한 줄 (2026-12-07: 국내·미국은 한 팀이 맡고, 팀 방 '실전' 탭에서 시장마다 켜고 끈다)"""
+    u = autotrade_us.load()
+    return {"mode": u["mode"], "modeName": autotrade_us.MODES[u["mode"]], "halt": u["halt"], "same": u["teamFrom"] == live_id and bool(u["team"])}
+
+
+def next_meeting(a: dict) -> str:
+    """팀 카드에 붙는 '다음 회의' 한 줄. 장이 닫혀 있거나 꺼진 팀이면 빈 글자"""
+    if not a.get("enabled") or not ai.configured() or settings.get("emergency"):
+        return ""
+    now = datetime.now(market.KST)
+    out = []
+    for mkt, sess in (("kr", market.kr_session()), ("us", market.us_session())):
+        if sess["code"] != "regular":
+            continue
+        n = now if mkt == "kr" else market.us_time()
+        open_min = (n.hour * 60 + n.minute) - (540 if mkt == "kr" else 570)
+        nxt = max(a["lastDecide"].get(mkt, 0) + harness.lim(a)["decideEveryMin"] * 60, time.time() + max(0, 30 - open_min) * 60)
+        out.append(f"다음 {KR_NAME[mkt]} 회의 {_hhmm(nxt) if nxt > time.time() + 60 else '곧'}")
+    return " · ".join(out)
+
+
 def _live_team_id() -> str:
     st = autotrade.load()
     return st["teamFrom"] if st["team"] else ""
@@ -192,7 +214,7 @@ async def overview() -> dict:
             "id": a["id"], "name": a["name"], "strategy": a["strategy"], "stage": "live" if a["id"] == live_id else "paper",
             "members": [_member(x) for x in harness.team_of(a)], "enabled": a["enabled"], "halted": a.get("halted", ""), "createdAt": a["createdAt"],
             "m": {k: m[k] for k in ("days", "ret", "mdd", "worst", "winRate", "sells", "trades", "vs", "total", "start", "pnl", "pnlPct")},
-            "check": summary(cl), "last": _last_meeting(a), "readyAt": a.get("readyAt", ""),
+            "check": summary(cl), "last": _last_meeting(a), "readyAt": a.get("readyAt", ""), "next": next_meeting(a),
         })
     live = None
     if st["team"]:
@@ -204,6 +226,7 @@ async def overview() -> dict:
             "members": [_member(x) for x in harness.team_of({"team": st["team"]})],
             "drift": bool(src) and mine != {m["ant"] for m in (harness.account(live_id) or {}).get("team", [])},
             "equity": la.get("equity"), "pnlDay": la.get("pnlDay"), "stats": st["stats"], "liveDays": len(st["liveDays"]),
+            "us": _us_brief(live_id),
         }
     return {
         "live": live,
@@ -233,7 +256,7 @@ def verify(aid: str) -> dict:
         "id": a["id"], "name": a["name"], "m": m, "checklist": cl, "check": summary(cl),
         "curve": pts[::step] + ([pts[-1]] if pts and (len(pts) - 1) % step else []),
         "promote": {
-            "live": aid == live_id, "mode": st["mode"], "modeName": autotrade.MODES[st["mode"]], "needPassword": st["mode"] == "live",
+            "live": aid == live_id, "mode": st["mode"], "modeName": autotrade.MODES[st["mode"]], "needPassword": st["mode"] == "live" or autotrade_us.load()["mode"] == "live",
             "liveTeam": live_a["name"] if live_a else None, "since": st.get("teamAt", ""), "hasHalt": bool(st["halt"]),
             "style": "모의 팀은 1시간마다 판단하고 며칠 들고 가는 방식이고, 실전 봇은 15분마다 판단하고 하루 안에 모두 정리하는 방식이라 성적이 그대로 이어지지 않습니다. 실전 부서로 보낸 뒤 '지켜보기'에서 실전 방식으로 한 번 더 확인하세요.",
         },
@@ -259,6 +282,7 @@ def promote(aid: str, password: str = "") -> dict:
     if not a:
         raise HTTPException(404, "없는 팀입니다")
     team = autotrade.set_team(aid, password)
+    autotrade_us.set_team(aid, password)  # 국내·미국은 한 팀이 맡는다 (2026-12-07 사용자)
     activity.log("autotrade", f"실전 부서로 보냄: {a['name']}")
     return {"team": team, "mode": autotrade.load()["mode"]}
 

@@ -276,29 +276,13 @@ function GamePage() {
       </button>
       {side && (
         <aside className="g-side" aria-label="회사 현황">
-          {(co.data?.agenda?.length ?? 0) > 0 && (
-            <>
-              <h2>지금</h2>
-              <ul className="g-now">
-                {co.data?.agenda?.map((x, i) => (
-                  <li key={i} className={x.tone}>
-                    {x.text}
-                  </li>
-                ))}
-              </ul>
-            </>
-          )}
-          <h2 style={{ marginTop: 8 }}>결재함 {co.data?.inbox?.length ? `(${co.data.inbox.length})` : ''}</h2>
-          {co.data?.inbox?.length ? (
-            co.data.inbox.map((x, i) => (
-              <button key={i} type="button" className={`g-inbox ${x.kind}`} onClick={() => visit(x.to)}>
-                {x.text}
-              </button>
-            ))
-          ) : (
-            <div className="g-sec">사장이 지금 할 일은 없습니다</div>
-          )}
-          <h2 style={{ marginTop: 8 }}>주식</h2>
+          {/* 2026-12-07 사용자: 지금·결재함 칸은 필요 없다. 놓치면 취소되는 확인 대기 주문만 남긴다 */}
+          {co.data?.inbox?.filter((x) => x.kind === 'order').map((x, i) => (
+            <button key={i} type="button" className="g-inbox order" onClick={() => visit(x.to)}>
+              {x.text}
+            </button>
+          ))}
+          <h2>주식</h2>
           <div className="g-sec">국내 {mk.status.kr.label} · 미국 {mk.status.us.label}</div>
           <div className="g-mk">
             {mk.indices.slice(0, 4).map((i) => {

@@ -1,15 +1,13 @@
 import { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { post } from './api';
 import AntFace from './AntFace';
-import AutoTradeCard from './AutoTradeCard';
 import { HqCard } from './HarnessParts';
 import type { View } from './HarnessPage';
 import { TeamBuilder } from './TeamBuilder';
 import { suggestTeam, teamError } from './teamRules';
 import { pctText, toneOf, stamp, MARKET_NAME, useCompany, type LiveDept, type Member, type TeamCard } from './company';
 import { fmt } from './lib';
-import { InboxBox, NowBox } from './CompanyStatus';
 import { ErrorBox, Loading, Progress } from './ui';
 
 // 조직도 (2026-12-03 사용자: 부서·사원 개념. 사원 = 개미, 개미를 모아 팀, 팀은 가상 돈으로 검증하다 쓸만하면 실전 부서로).
@@ -30,6 +28,7 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
   const c = useCompany();
   const [adding, setAdding] = useState(false);
   const [sp] = useSearchParams();
+  const nav = useNavigate();
   if (!c.data) return c.error ? <ErrorBox msg={c.error} onRetry={c.reload} /> : <Loading rows={4} label="조직도를 불러오는 중" />;
   const o = c.data;
   const done = (id?: string) => {
@@ -38,25 +37,22 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
     reload();
     return id;
   };
-  const hasInbox = (o.inbox ?? []).length > 0;
+  // 옛 봇 링크(?bot=1, ?bot=us: 위쪽 배지·알림·게임)는 실전 팀 방의 '실전' 탭으로
+  if (sp.get('bot') && o.live) return <Navigate to={`/ants/team/${o.live.teamFrom}?tab=live`} replace />;
+  const pending = (o.inbox ?? []).find((i) => i.kind === 'order');
   return (
     <div className="co-org">
-      {/* 2026-12-07 리메이크: 결재함(할 일이 있을 때만) → 지금 → 실전 → 모의 → 본부(접힘). 요약 칸과 일지는 뺐다 (일지는 위쪽 '일지' 탭) */}
-      {hasInbox && <InboxBox items={o.inbox} />}
-      <NowBox items={o.agenda} />
+      {/* 2026-12-07 사용자: 결재함·지금 칸은 필요 없다 → 뺌. 놓치면 취소되는 '확인 기다리는 주문'만 한 줄 띠로 남긴다. 다음 회의는 팀 카드 안에 */}
+      {pending && (
+        <button type="button" className="co-pending" onClick={() => nav(pending.to)}>
+          {pending.text} · 5분 안에 확인하지 않으면 취소됩니다 →
+        </button>
+      )}
       <section className="co-dept live" aria-labelledby="h-co-live">
         <header>
           <h2 id="h-co-live">실전 부서</h2>
         </header>
-        {o.live ? <LiveCard l={o.live} /> : <NoLive teams={o.teams.length} />}
-        <details className="co-bot" open={sp.get('bot') === '1'} key={sp.get('bot') ?? ''}>
-          <summary>실계좌 봇 설정 · 한도 · 켜고 끄기</summary>
-          <AutoTradeCard />
-        </details>
-        <details className="co-bot" open={sp.get('bot') === 'us'} key={`us${sp.get('bot') ?? ''}`}>
-          <summary>미국 봇 설정 · 한도 · 켜고 끄기</summary>
-          <AutoTradeCard market="us" />
-        </details>
+        {o.live ? <LiveCard l={o.live} next={o.teams.find((t) => t.id === o.live!.teamFrom)?.next} /> : <NoLive teams={o.teams.length} />}
       </section>
 
       <section className="co-dept" aria-labelledby="h-co-paper">
@@ -114,6 +110,7 @@ function TeamCardView({ t }: { t: TeamCard }) {
           <small>검증 {t.check.passed}/{t.check.total}</small>
         </span>
         <span className="co-team-last">{t.last ? `${stamp(t.last.at)} ${MARKET_NAME[t.last.market]} 회의: ${t.last.error ? '판단 실패' : t.last.view || '(글 없음)'}` : '아직 회의 전입니다'}</span>
+        {t.next && <span className="co-team-next">{t.next}</span>}
       </button>
       <div className="co-team-btns">
         <button type="button" className="btn sm" onClick={() => go('meetings')}>
@@ -127,7 +124,7 @@ function TeamCardView({ t }: { t: TeamCard }) {
   );
 }
 
-function LiveCard({ l }: { l: LiveDept }) {
+function LiveCard({ l, next }: { l: LiveDept; next?: string }) {
   const nav = useNavigate();
   const tone = l.mode === 'live' ? 'bad' : l.mode === 'watch' ? 'warn' : '';
   return (
@@ -135,7 +132,10 @@ function LiveCard({ l }: { l: LiveDept }) {
       <button type="button" className="co-team-main" onClick={() => nav(`/ants/team/${l.teamFrom}?tab=meetings`)} aria-label={`${l.teamName} 팀 방 열기`}>
         <span className="co-team-top">
           <Faces members={l.members} />
-          <span className={`co-chip ${tone}`}>{l.halt ? (l.halt.kind === 'day' ? '오늘 정지' : '정지') : l.modeName}</span>
+          <span className="co-live-chips">
+            <span className={`co-chip ${tone}`}>국내 {l.halt ? (l.halt.kind === 'day' ? '오늘 정지' : '정지') : l.modeName}</span>
+            {l.us && <span className={`co-chip ${l.us.halt ? 'bad' : l.us.mode === 'live' ? 'bad' : l.us.mode === 'watch' ? 'warn' : ''}`}>미국 {l.us.halt ? '정지' : l.us.same ? l.us.modeName : '맡기기 전'}</span>}
+          </span>
         </span>
         <b className="co-team-name">{l.teamName}</b>
         <span className="co-team-meta">
@@ -146,6 +146,7 @@ function LiveCard({ l }: { l: LiveDept }) {
         </span>
         {l.halt && <span className="co-team-last dn">{l.halt.why}</span>}
         {l.drift && <span className="co-team-last warn-text">구성이 바뀜 · 실전은 보낼 때의 구성</span>}
+        {next && <span className="co-team-next">{next}</span>}
       </button>
       <div className="co-team-btns">
         <button type="button" className="btn sm" onClick={() => nav(`/ants/team/${l.teamFrom}?tab=meetings`)}>
@@ -153,6 +154,9 @@ function LiveCard({ l }: { l: LiveDept }) {
         </button>
         <button type="button" className="btn sm" onClick={() => nav(`/ants/team/${l.teamFrom}?tab=perf`)}>
           성적 보기
+        </button>
+        <button type="button" className="btn sm" onClick={() => nav(`/ants/team/${l.teamFrom}?tab=live`)}>
+          봇 켜고 끄기
         </button>
       </div>
     </article>

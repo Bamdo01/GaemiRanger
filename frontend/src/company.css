@@ -405,3 +405,13 @@ a.rb-chip:hover { border-color: var(--sec); }
 .al-log-pick select { max-width: 100%; }
 .ar-from { display: inline-block; font-size: 13px; color: var(--sec); margin: 0 0 6px; text-decoration: none; }
 .ar-from:hover { color: var(--text); }
+/* 2026-12-07 실전/모의 구분, 실전 탭 */
+.co-pending { display: block; width: 100%; text-align: left; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--dn, #e5484d); background: color-mix(in srgb, var(--dn, #e5484d) 12%, var(--panel)); color: var(--text); font-weight: 700; cursor: pointer; }
+.co-team-next { font-size: 12px; color: var(--sec); }
+.co-live-chips { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.co-paper-band { margin: 0 0 10px; padding: 8px 12px; border-radius: 10px; background: var(--panel); border: 1px dashed var(--line); color: var(--sec); font-size: 13px; }
+.co-livetab, .lp-wrap { display: flex; flex-direction: column; gap: 14px; }
+.lp-days { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.lp-days > li { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; min-width: 0; }
+.lp-days > li > b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lp-days small { color: var(--sec); }

@@ -107,7 +107,7 @@ def _fresh() -> dict:
         "day": {"day": "", "start": None, "orders": 0, "buys": 0, "soft": False, "realized": 0.0, "closed": 0},
         "peak": 0.0, "fails": 0, "dataFails": 0, "hits": 0, "liveDays": [],
         "pos": {}, "intent": {}, "closing": {}, "miss": {}, "orders": [], "decisions": [], "debate": {}, "lastDecide": 0.0,
-        "shadow": None, "last": {}, "stats": {"n": 0, "win": 0, "pnl": 0.0}, "report": {}, "lastError": "", "changed": [],
+        "history": [], "shadow": None, "last": {}, "stats": {"n": 0, "win": 0, "pnl": 0.0}, "report": {}, "lastError": "", "changed": [],
     }
 
 
@@ -356,10 +356,24 @@ async def build_context(st: dict, L: dict, now: datetime, equity: float, cash: f
 
 
 # ---------- 엔진 ----------
+def _close_day(st: dict) -> None:
+    """지난 하루를 실전 성적 기록에 한 줄 남긴다 (2026-12-07 사용자: 실전 성적과 가상 성적을 확실히 나눠 보여야 한다). 그날 평가금을 못 봤으면 남기지 않는다"""
+    d, la = st["day"], st["last"] or {}
+    if not d.get("day") or d.get("start") is None or la.get("equity") is None:
+        return
+    if any(h["day"] == d["day"] for h in st["history"]):
+        return
+    st["history"] = (st["history"] + [{
+        "day": d["day"], "mode": st["mode"], "start": round(d["start"], 2), "end": round(la["equity"], 2), "pnl": round(la["equity"] - d["start"], 2),
+        "realized": round(d.get("realized", 0.0), 2), "closed": d.get("closed", 0), "orders": d.get("orders", 0),
+    }])[-400:]
+
+
 def _rollover(st: dict, now: datetime) -> None:
     day = trade_day(now)
     if st["day"].get("day") == day:
         return
+    _close_day(st)
     if st["halt"] and st["halt"]["kind"] == "day":
         st["halt"] = None  # 하루 손실 정지는 다음 거래일에 풀린다
     st["day"] = {"day": day, "start": None, "orders": 0, "buys": 0, "soft": False, "realized": 0.0, "closed": 0}
@@ -910,7 +924,7 @@ async def view() -> dict:
     return {
         "mode": st["mode"], "modeName": MODES[st["mode"]], "limits": L, "defaults": DEFAULT_LIMITS,
         "fields": [{"key": k, "label": lb, "unit": u, "group": gp, "min": lo, "max": hi, "step": sp, "kind": kd} for k, lb, u, gp, lo, hi, sp, kd in FIELDS],
-        "halt": st["halt"], "day": st["day"], "peak": st["peak"], "last": st["last"], "stats": st["stats"], "effPos": round(eff, 2),
+        "halt": st["halt"], "day": st["day"], "peak": st["peak"], "last": st["last"], "stats": st["stats"], "history": st["history"][-120:], "effPos": round(eff, 2),
         "orders": st["orders"][-30:], "decisions": st["decisions"][-12:], "changed": st["changed"][-10:],
         "team": [{"id": m["id"], "name": harness.agent_name(m), "role": m["role"]} for m in harness.team_of({"team": st["team"]})], "teamFrom": st["teamFrom"], "teamAt": st.get("teamAt", ""),
         "teams": [{"id": a["id"], "name": a["name"], "n": len(a["team"])} for a in harness.load()["accounts"]],

@@ -11,6 +11,8 @@ type Ord = { at: string; side: 'buy' | 'sell'; code: string; name: string; qty: 
 type Dec = { at: string; view: string; orders: { side?: string; code?: string; amountKrw?: number }[]; results: string[]; error: string; manager?: string; limitsIgnored?: boolean };
 type Check = { name: string; ok: boolean; detail: string; block: boolean };
 type Halt = { kind: 'day' | 'bot'; at: string; why: string; flat: boolean };
+/** 실전 하루 한 줄 (서버 autotrade._close_day) */
+export type DayRow = { day: string; mode: string; start: number; end: number; pnl: number; realized: number; closed: number; orders: number };
 export type Auto = {
   mode: 'off' | 'watch' | 'live';
   modeName: string;
@@ -21,6 +23,7 @@ export type Auto = {
   day: { day: string; start: number | null; orders: number; buys: number; soft: boolean; realized: number; closed: number };
   last: { at?: string; equity?: number; cash?: number; pnlDay?: number; dd?: number; kind?: string; positions?: Pos[]; foreign?: { code: string; name: string; qty: number }[] };
   stats: { n: number; win: number; pnl: number };
+  history?: DayRow[];
   ramp?: { days: number; need: number; factor: number };
   clock?: { since_open: number; to_close: number; ny: string };
   effPos: number;
@@ -58,7 +61,8 @@ function Ask({ label, msg, children }: { label: string; msg: string; children: R
 
 const MODES: [Auto['mode'], string][] = [['off', '꺼짐'], ['watch', '지켜보기'], ['live', '자동']];
 
-export default function AutoTradeCard({ market = 'kr' }: { market?: 'kr' | 'us' }) {
+/** teamId 를 주면 팀 방 '실전' 탭 안: 결정 팀 고르기 대신 '이 팀에 맡기기' (2026-12-07: 국내·미국은 한 팀이 맡는다) */
+export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?: 'kr' | 'us'; teamId?: string }) {
   const us = market === 'us';
   const base = us ? '/api/autotrade-us' : '/api/autotrade';
   /** 돈 모양: 국내는 원, 미국은 달러 */
@@ -308,7 +312,17 @@ export default function AutoTradeCard({ market = 'kr' }: { market?: 'kr' | 'us' 
 
       <h3 className="at-h">결정 팀</h3>
       <div className="at-team">
-        {a.mode === 'live' ? (
+        {teamId ? (
+          a.teamFrom === teamId ? (
+            <b>이 팀이 맡고 있습니다</b>
+          ) : a.mode === 'live' ? (
+            <span className="o-warn">지금은 {a.teams.find((t) => t.id === a.teamFrom)?.name ?? '다른 팀'} 이(가) 맡고 있습니다. 바꾸려면 먼저 지켜보기나 꺼짐으로 돌리세요</span>
+          ) : (
+            <button type="button" className="btn pri sm" onClick={() => run(() => put(`${base}/team`, { source: teamId }), '이 팀에 맡겼습니다')}>
+              이 팀에 맡기기
+            </button>
+          )
+        ) : a.mode === 'live' ? (
           <b>{a.teams.find((t) => t.id === a.teamFrom)?.name ?? '(팀 없음)'}</b>
         ) : (
           <select className="dd" aria-label="결정 팀 고르기" value={a.teamFrom} onChange={(e) => e.target.value && run(() => put(`${base}/team`, { source: e.target.value }), '팀을 바꿨습니다')}>
