@@ -63,14 +63,14 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           </a>
         )}
         {bot && bot.mode !== 'off' && (
-          <Link to="/ants?bot=1" className={`badge bot ${bot.halted ? 'halt' : bot.mode}`} aria-label={`실계좌 봇 ${bot.mode === 'live' ? '자동' : '지켜보기'}${bot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
-            봇 {bot.mode === 'live' ? '자동' : '지켜보기'}
+          <Link to="/ants?bot=1" className={`badge bot ${bot.halted ? 'halt' : bot.mode}`} aria-label={`실계좌 봇 ${bot.mode === 'live' ? '자동' : '주문 멈춤'}${bot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
+            봇 {bot.mode === 'live' ? '자동' : '주문 멈춤'}
             {bot.halted ? ' · 정지' : ''}
           </Link>
         )}
         {usBot && usBot.mode !== 'off' && (
-          <Link to="/ants?bot=us" className={`badge bot ${usBot.halted ? 'halt' : usBot.mode}`} aria-label={`미국 봇 ${usBot.mode === 'live' ? '자동' : '지켜보기'}${usBot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
-            미국 봇 {usBot.mode === 'live' ? '자동' : '지켜보기'}
+          <Link to="/ants?bot=us" className={`badge bot ${usBot.halted ? 'halt' : usBot.mode}`} aria-label={`미국 봇 ${usBot.mode === 'live' ? '자동' : '주문 멈춤'}${usBot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
+            미국 봇 {usBot.mode === 'live' ? '자동' : '주문 멈춤'}
             {usBot.halted ? ' · 정지' : ''}
           </Link>
         )}

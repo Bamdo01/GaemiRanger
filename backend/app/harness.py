@@ -530,7 +530,7 @@ async def check_stops(a: dict) -> list[str]:
             out.append(r)
             if r.startswith("체결") and telegram.configured():
                 try:
-                    await pol.send("paper", f"[가상 하네스] 손절 {r[4:]}")
+                    await pol.send("paper", f"[지켜보기] 손절 {r[4:]}")
                 except Exception:  # noqa: BLE001
                     pass
     return out
@@ -886,7 +886,7 @@ async def report(a: dict, title: str) -> str:
     us = title.startswith("미국")
     since = (_now().timestamp() - 20 * 3600) if us else _now().replace(hour=0, minute=0, second=0).timestamp()
     trades = [t for t in a["trades"] if (t["market"] == "us") == us and datetime.fromisoformat(t["at"]).timestamp() >= since]
-    lines = [f"[가상 하네스] {title}", f"총평가 {val['total']:,.0f}원 ({val['pnlPct']:+.2f}%, 시작 {a['start']:,.0f}원)", f"현금 {a['cash']:,.0f}원 · 보유 {len(val['rows'])}종목"]
+    lines = [f"[지켜보기] {title}", f"총평가 {val['total']:,.0f}원 ({val['pnlPct']:+.2f}%, 시작 {a['start']:,.0f}원)", f"현금 {a['cash']:,.0f}원 · 보유 {len(val['rows'])}종목"]
     for r in val["rows"][:6]:
         lines.append(f"- {r['name']} {r['weight']:.0f}% ({r['pnlPct']:+.1f}%)")
     if trades:
@@ -917,6 +917,8 @@ async def run_forever() -> None:
                 from . import evolve
 
                 for a in load()["accounts"]:
+                    if a.get("pending"):
+                        continue  # 아직 금액을 안 넣은 팀: 기록도 보고도 없다
                     await check_stops(a)
                     await _snapshot(a)
                     await _check_halt(a)
@@ -961,9 +963,29 @@ async def _check_halt(a: dict) -> None:
         _save()
         if telegram.configured():
             try:
-                await pol.send("paper", f"[가상 하네스] {a['name']} 정지: {a['halted']}")
+                await pol.send("paper", f"[지켜보기] {a['name']} 정지: {a['halted']}")
             except Exception:  # noqa: BLE001
                 pass
+
+
+# ---------- 지켜보기 시작 (2026-12-08 사용자: 모의 팀은 없다. 지켜보기를 누르면 그때 금액을 적고 돌린다) ----------
+MIN_START, MAX_START = 100_000, 1_000_000_000
+RUN_KEYS = ("positions", "trades", "decisions", "equity", "flows")
+
+
+def start_watch(a: dict, amount: float) -> None:
+    """금액을 넣고 지켜보기를 시작한다. 이미 돌던 팀이면 지금 기록을 보관(지우지 않음)하고 새 금액으로 처음부터"""
+    amount = round(float(amount or 0))
+    if not MIN_START <= amount <= MAX_START:
+        raise ValueError(f"금액은 {MIN_START:,}원에서 {MAX_START:,}원 사이로 넣어 주세요")
+    if not a.get("pending"):
+        old = {k: a.get(k) for k in RUN_KEYS + ("start", "cash", "createdAt", "halted")}
+        a["archive"] = ((a.get("archive") or []) + [{"at": _iso(), **old}])[-5:]
+    for k in RUN_KEYS:
+        a[k] = {} if k == "positions" else []
+    a.update(start=amount, cash=amount, createdAt=_iso(), enabled=True, halted="", readyAt="", lastDecide={}, today={"day": "", "n": 0}, reported={}, debate={})
+    a.pop("pending", None)
+    _save()
 
 
 # ---------- 계좌 만들기 · 팀 바꾸기 ----------
@@ -971,9 +993,9 @@ def create(name: str, team: list, start: float = START) -> dict:
     """새 가상 계좌. team 은 개미 id 목록"""
     load()
     if len(data["accounts"]) >= 6:
-        raise ValueError("가상 계좌는 6개까지입니다")
+        raise ValueError("팀은 6개까지입니다")
     tm = check_team(team)
-    name = (name or "").strip()[:20] or f"가상 팀 ({len(tm)}마리)"
+    name = (name or "").strip()[:20] or f"팀 ({len(tm)}마리)"
     a = _new_account(_next_id(), name, "team" if len(tm) > 1 else "ai", tm)
     a["start"] = a["cash"] = round(start)
     data["accounts"].append(a)
@@ -1032,6 +1054,7 @@ async def view() -> dict:
                 "team": [{k: m.get(k) for k in ("id", "ant", "role", "persona", "temper", "name", "motto", "philosophy", "color", "face")} for m in team_of(a)],  # 긴 글 칸은 개미 목록에서
                 "debate": a.get("debate") or {},
                 "enabled": a["enabled"],
+                "pending": bool(a.get("pending")),
                 "start": a["start"],
                 "createdAt": a["createdAt"],
                 "value": val,

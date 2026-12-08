@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { post, usePoll, useServer } from './api';
+import { usePoll, useServer } from './api';
 import { arrow, changeText, fmt, fmt2, signed, tone } from './lib';
 import { LimitsCard, type Hq, type LimitsT } from './HarnessParts';
 import type { Ant } from './AntsDex';
@@ -21,6 +21,7 @@ export type Acct = {
   team: Member[];
   debate: Record<string, { day: string; at: string; talk: Say[]; block: string[] }>;
   enabled: boolean;
+  pending?: boolean;
   start: number;
   createdAt: string;
   value: { total: number; cash: number; invest: number; pnl: number; pnlPct: number; rows: Pos[]; fx: number };
@@ -51,16 +52,6 @@ export function useHarness() {
 /** 팀 방의 계좌 탭: 요약, 켜기·끄기, 한도, 보유, 매매 내역 (회의는 회의 탭, 팀 구성은 구성 탭) */
 export function AccountPanels({ a, x, reload }: { a: Acct; x: View; reload: () => void }) {
   const val = a.value;
-  const [busy, setBusy] = useState(false);
-  const toggle = async () => {
-    setBusy(true);
-    try {
-      await post(`/api/harness/${a.id}/enabled`, { on: !a.enabled });
-    } finally {
-      setBusy(false);
-      reload();
-    }
-  };
   const next = (m: 'kr' | 'us') => {
     const s = x.sessions[m];
     if (s.code !== 'regular') return `${MK[m]} ${s.label} · 정규장에만 회의`;
@@ -73,7 +64,7 @@ export function AccountPanels({ a, x, reload }: { a: Acct; x: View; reload: () =
     <div className="co-account">
       <section className="summary" aria-label={`${a.name} 요약`}>
         <div className="sum-item">
-          <span className="sum-k">총평가 · 가상</span>
+          <span className="sum-k">총평가</span>
           <b className="sum-v">{fmt(val.total)}원</b>
           <span className="sum-s">
             {a.createdAt.slice(0, 10)} 시작 · {fmt(a.start)}원
@@ -101,17 +92,13 @@ export function AccountPanels({ a, x, reload }: { a: Acct; x: View; reload: () =
       <section className="card" aria-labelledby={`h-ctl-${a.id}`}>
         <div className="card-head">
           <h2 id={`h-ctl-${a.id}`}>자동 회의</h2>
-          <span className={`hn-state ${a.enabled ? 'on' : ''}`}>{a.enabled ? '켜짐 · 정해진 시각에 회의' : '꺼짐'}</span>
-          <span className="grow" />
-          <button type="button" className={`btn sm ${a.enabled ? '' : 'pri'}`} disabled={busy} onClick={toggle}>
-            {a.enabled ? '끄기' : '켜기'}
-          </button>
+          <span className={`hn-state ${a.enabled ? 'on' : ''}`}>{a.enabled ? '켜짐' : '꺼짐'}</span>
         </div>
         <ul className="hn-next">
           <li>{next('kr')}</li>
           <li>{next('us')}</li>
         </ul>
-        {a.halted && <p className="o-warn">정지됨: {a.halted}. 다시 켜면 지금 값을 새 기준으로 삼습니다.</p>}
+        {a.halted && <p className="o-warn">정지됨: {a.halted}</p>}
         {!x.ai && <p className="o-warn">AI 가 연결돼 있지 않아 회의를 못 합니다 (손절만 동작).</p>}
         {x.lastError && <p className="sub">마지막 오류: {x.lastError}</p>}
       </section>

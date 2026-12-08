@@ -198,6 +198,8 @@ def _wk(eq: list[dict], total: float) -> float:
 def transfer(src: dict, dst: dict, amount: float, by: str, why: str = "") -> str:
     """가상 현금 옮기기. 받은 계좌의 시작 금액도 같이 늘려 수익률이 흐려지지 않게 한다"""
     amount = float(amount or 0)
+    if src.get("pending") or dst.get("pending"):
+        return "거절: 아직 지켜보기를 시작하지 않은 팀입니다"
     if src is dst or amount <= 0:
         return "거절: 금액이나 계좌가 잘못됨"
     total = src["cash"] + sum(p["qty"] * p["avgKrw"] for p in src["positions"].values())
@@ -237,6 +239,8 @@ async def _liquidate(a: dict) -> float:
 async def _summary_lines() -> list[str]:
     lines = []
     for a in harness.load()["accounts"]:
+        if a.get("pending"):
+            continue
         val = await harness.valuation(a, fetch=True)
         age = (time.time() - _ts(a["createdAt"])) / 86400
         L = harness.lim(a)
@@ -281,7 +285,7 @@ async def hq_run(why: str = "정기") -> dict:
             d = harness._parse(text, need_orders=False)
             rec["view"] = str(d.get("view") or "")[:600]
             rec["real"] = [str(x)[:300] for x in d.get("real") or []][:5]
-            accts = {a["id"]: a for a in harness.load()["accounts"]}
+            accts = {a["id"]: a for a in harness.load()["accounts"] if not a.get("pending")}
             act = rec["actions"]
             for mv in (d.get("moves") or [])[:6]:
                 s, t = accts.get(mv.get("from")), accts.get(mv.get("to"))

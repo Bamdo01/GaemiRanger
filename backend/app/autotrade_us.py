@@ -2,14 +2,14 @@
 
 autotrade.py(국내 봇)와 같은 생각을 미국 정규장에 맞춘 작은 버전이다: 개미 팀이 판단하고, 사용자가 정한 한도 안에서,
 하루 안에 사고팔고, 마감 전에 전량 정리한다.
-- 꺼짐이 기본이다. 지켜보기(가상 장부)로 먼저 보고, 자동으로 올리는 것만 비밀번호 + 시작 전 점검을 거친다.
+- 꺼짐이 기본이다. 주문 멈춤(가상 장부)로 먼저 보고, 자동으로 올리는 것만 비밀번호 + 시작 전 점검을 거친다.
   켜고 끄는 것은 사용자가 직접 한다 (코드·AI 가 켜지 않는다)
 - 국내 봇과 상태·한도·장부가 완전히 따로다 (data/autotrade_us.json). 이 파일은 autotrade.py 를 가져오지 않는다 (국내 봇은 그대로)
 - 단위는 달러, 시계는 뉴욕 정규장 09:30~16:00 (조기 폐장일 13:00). 한국 시간으로는 겨울 23:30~06:00, 서머타임 22:30~05:00
 - 안전장치는 국내 봇과 같은 모양: 하루 손실 한도(전량 청산 + 그날 정지) · 누적 손실 한도(정지 + 비밀번호로만 재개) · 주문 연속 실패 정지 ·
   잔고·시세를 못 받으면 정지 · 손절·목표 · 마감 전 전량 청산 · 시세를 못 받는 종목 정리
 - 개미는 글(주문안)만 쓴다. 주문은 broker_us.py → usorders.place 를 지나 기존 주문 검사와 전역 한도를 그대로 받는다
-- 한투 미국 주문·잔고·호가 응답으로는 아직 시험하지 못했다 (가짜 장부와 가짜 창구로만 시험). 처음에는 반드시 지켜보기로 며칠 본 뒤 올린다
+- 한투 미국 주문·잔고·호가 응답으로는 아직 시험하지 못했다 (가짜 장부와 가짜 창구로만 시험). 처음에는 반드시 주문 멈춤로 며칠 본 뒤 올린다
 """
 
 import asyncio
@@ -27,7 +27,7 @@ from .kis import URGENT
 
 FILE = config.DATA / "autotrade_us.json"
 KST = market.KST
-MODES = {"off": "꺼짐", "watch": "지켜보기", "live": "자동"}
+MODES = {"off": "꺼짐", "watch": "주문 멈춤", "live": "자동"}
 DATA_FAIL_STOP = 4  # 잔고·시세를 이만큼 연속으로 못 받으면 정지 (약 2분)
 BLIND_MISS = 4  # 보유 종목 시세를 이만큼 연속으로 못 받으면 그 종목은 정리
 KILL_CONFIRM = 2  # 손실 한도(하루·누적)는 연속 두 바퀴(약 1분) 확인돼야 발동한다 (잔고가 한 순간 어긋나 보이는 것에 속지 않으려고)
@@ -190,7 +190,7 @@ async def _send(cat: str, text: str, buttons: list | None, silent: bool) -> None
 
 
 async def notify(text: str, buttons: list | None = None, silent: bool = False, cat: str = "bot_order") -> None:
-    """활동 기록에 남기고 텔레그램으로 보낸다 (종류는 국내 봇과 같다: bot_halt 정지·경고 / bot_order 주문 / bot_report 요약). 지켜보기 중이면 모두 bot_watch (기본 꺼짐)"""
+    """활동 기록에 남기고 텔레그램으로 보낸다 (종류는 국내 봇과 같다: bot_halt 정지·경고 / bot_order 주문 / bot_report 요약). 주문 멈춤 중이면 모두 bot_watch (기본 꺼짐)"""
     activity.log("autotrade_us", text, by="미국 봇")
     if not telegram.configured():
         return
@@ -487,7 +487,7 @@ async def _exit(st: dict, b, L: dict, p: dict, q: dict | None, why: str, by: str
         st["fails"] = 0
         st["closing"][sym] = {"at": _iso(), "px": r.get("price") or price, "qty": qty, "why": why, "by": by, "tries": tries + 1}
         ev.append(f"매도 접수({by}): {sym} {qty}주 — {why}")
-        tag = "[지켜보기] " if b.kind == "shadow" else "[미국 봇] "
+        tag = "[주문 멈춤] " if b.kind == "shadow" else "[미국 봇] "
         await notify(f"{tag}매도 접수 · {sym} {qty}주 · 지정가 ${price:,.2f} · {why}", [("미국 봇 정지", "u:halt")] if b.kind == "real" else None, silent=b.kind == "shadow")
     else:
         rec["ok"] = False
@@ -495,7 +495,7 @@ async def _exit(st: dict, b, L: dict, p: dict, q: dict | None, why: str, by: str
 
 
 async def _risk_cycle(st: dict, now: datetime, force_flat: str = "") -> list[str]:
-    """보유 감시·청산·위험 한도. AI 와 상관없이 30초마다 돈다 (정지 중에도, 지켜보기에서도)"""
+    """보유 감시·청산·위험 한도. AI 와 상관없이 30초마다 돈다 (정지 중에도, 주문 멈춤에서도)"""
     ev: list[str] = []
     L = limits(st)
     b = make_broker(st)
@@ -635,7 +635,7 @@ async def _exec(st: dict, b, o: dict, made: list[dict]) -> str:
             st["fails"] = 0
             st["intent"][sym] = {"stopPct": plan["stopPct"], "targetPct": plan["targetPct"], "at": _iso(now), "who": "", "reason": rec["reason"], "no": r.get("no", "")}
             await notify(
-                f"{'[지켜보기] ' if b.kind == 'shadow' else '[미국 봇] '}매수 접수 · {sym} {plan['qty']}주 · 지정가 ${plan['price']:,.2f} (${plan['amount']:,.2f}) · 손절 -{plan['stopPct']}% · 목표 +{plan['targetPct']}%\n이유: {rec['reason']}",
+                f"{'[주문 멈춤] ' if b.kind == 'shadow' else '[미국 봇] '}매수 접수 · {sym} {plan['qty']}주 · 지정가 ${plan['price']:,.2f} (${plan['amount']:,.2f}) · 손절 -{plan['stopPct']}% · 목표 +{plan['targetPct']}%\n이유: {rec['reason']}",
                 [("미국 봇 정지", "u:halt")] if b.kind == "real" else None, silent=b.kind == "shadow",
             )
             _save()
@@ -665,7 +665,7 @@ async def _exec(st: dict, b, o: dict, made: list[dict]) -> str:
         st["day"]["orders"] += 1
         st["fails"] = 0
         st["closing"][sym] = {"at": _iso(now), "px": r.get("price") or price, "qty": qty, "why": rec["reason"], "by": "ai", "tries": 1}
-        await notify(f"{'[지켜보기] ' if b.kind == 'shadow' else '[미국 봇] '}매도 접수 · {sym} {qty}주 · 지정가 ${price:,.2f}\n이유: {rec['reason']}", [("미국 봇 정지", "u:halt")] if b.kind == "real" else None, silent=b.kind == "shadow")
+        await notify(f"{'[주문 멈춤] ' if b.kind == 'shadow' else '[미국 봇] '}매도 접수 · {sym} {qty}주 · 지정가 ${price:,.2f}\n이유: {rec['reason']}", [("미국 봇 정지", "u:halt")] if b.kind == "real" else None, silent=b.kind == "shadow")
         _save()
         return f"{tag}접수: {sym} {qty}주 매도 (지정가 ${price:,.2f})"
 

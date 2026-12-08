@@ -17,8 +17,8 @@ import { Empty, ErrorBox, Loading, Modal, Progress, scrollToEnd, usePageTitle } 
 
 // 팀 방 (2026-12-03): 팀 하나의 회의(개미들의 대화) · 검증 · 구성 · 계좌.
 // 2026-12-07 리메이크: 탭 셋 [회의 | 성적 | 구성]. 업무 흐름은 회의 기록과 같아 회의로, 검증과 계좌는 성적으로, 보고 체계는 구성으로 합쳤다
-// 2026-12-07: [회의 | 성적 | 설정]. 성적은 실전(진짜 돈)과 모의(가상 돈)를 나눠 보인다.
-// 설정 = 운용 방식(모의 | 실전, 사용자: 모의·실전은 팀 설정) + 국내·미국 봇 + 구성
+// 2026-12-07: [회의 | 성적 | 설정]. 성적은 실전(진짜 돈)과 지켜보기를 나눠 보인다.
+// 설정 = 운용 방식(꺼짐 | 지켜보기 | 실전, 2026-12-08 사용자: 지켜보기를 누르면 그때 금액을 적고 돌린다) + 국내·미국 봇 + 구성
 type Tab = 'meetings' | 'perf' | 'settings';
 const TABS: [Tab, string][] = [
   ['meetings', '회의'],
@@ -124,15 +124,15 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
               </b>
             )}
             <span className="co-room-sub">
-              <span className={`co-chip ${isLive ? (live?.mode === 'live' ? 'bad' : 'warn') : ''}`}>{isLive ? `실전 · 국내 ${live?.modeName ?? ''}${live?.us?.same ? ` · 미국 ${live.us.modeName}` : ''}` : '모의'}</span>
-              {card && <span className={toneOf(card.m.ret)}>{card.m.ret === null ? '수익률 집계 전' : pctText(card.m.ret)}</span>}
+              <span className={`co-chip ${isLive ? (live?.mode === 'live' ? 'bad' : 'warn') : ''}`}>{isLive ? `실전 · 국내 ${live?.modeName ?? ''}${live?.us?.same ? ` · 미국 ${live.us.modeName}` : ''}` : a.enabled ? '지켜보기' : '꺼짐'}</span>
+              {card && !a.pending && <span className={toneOf(card.m.ret)}>{card.m.ret === null ? '수익률 집계 전' : pctText(card.m.ret)}</span>}
               <span>{members.length}마리</span>
               {isLive && live && live.equity !== null && (
                 <span>
                   <span className="badge real">진짜 돈</span> 평가 {fmt(live.equity)}원{live.pnlDay !== null ? ` · 오늘 ${live.pnlDay > 0 ? '+' : ''}${fmt(live.pnlDay)}원` : ''}
                 </span>
               )}
-              <span className={isLive ? 'sub' : ''}>모의 평가 {fmt(a.value.total)}원</span>
+              {!a.pending && <span className={isLive ? 'sub' : ''}>지켜보기 {fmt(a.value.total)}원</span>}
             </span>
           </div>
         </header>
@@ -235,7 +235,7 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
             실전 (진짜 돈)
           </button>
           <button type="button" aria-pressed={src === 'paper'} onClick={() => setSrc('paper')}>
-            모의 (가상 돈)
+            지켜보기
           </button>
         </div>
       )}
@@ -290,7 +290,7 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
       )}
       {msg && <p className={msg.startsWith('안 됨') || msg.includes('실패') ? 'o-warn' : 'o-ok'} role="status">{msg}</p>}
       <div ref={bottom} />
-      {src === 'paper' && (
+      {src === 'paper' && !a.pending && (
         <div className="co-meet-bar">
         <form className="co-boss-bar" onSubmit={(e) => { e.preventDefault(); void sendNote(); }}>
           <textarea className="in" rows={1} maxLength={200} value={say} placeholder="사장 한마디 (참고만 합니다. 한도·주문은 못 바꿉니다)" aria-label="사장 한마디" onChange={(e) => setSay(e.target.value)} />
@@ -399,7 +399,7 @@ function MeetingView({ m }: { m: Meeting }) {
 }
 
 /* ---------- 검증: 성적, 점검표, 실전 부서로 보내기 ---------- */
-/** 성적: 실전 팀이면 [실전 | 모의] 전환 (기본 실전). 모의 쪽에는 '가상 돈' 띠를 붙여 섞이지 않게 */
+/** 성적: 실전 팀이면 [실전 | 지켜보기] 전환 (기본 실전). 지켜보기 쪽에는 띠를 붙여 섞이지 않게 */
 function PerfTab({ a, x, isLive, card, reload, onDone }: { a: Acct; x: View; isLive: boolean; card?: TeamCard; reload: () => void; onDone: () => void }) {
   const [src, setSrc] = useState<'live' | 'paper'>(isLive ? 'live' : 'paper');
   useEffect(() => setSrc(isLive ? 'live' : 'paper'), [isLive, a.id]);
@@ -411,17 +411,19 @@ function PerfTab({ a, x, isLive, card, reload, onDone }: { a: Acct; x: View; isL
             실전 (진짜 돈)
           </button>
           <button type="button" aria-pressed={src === 'paper'} onClick={() => setSrc('paper')}>
-            모의 (가상 돈)
+            지켜보기
           </button>
         </div>
       )}
       {src === 'live' ? (
         <LivePerf tid={a.id} />
+      ) : a.pending ? (
+        <Empty title="지켜보기를 시작하면 성적이 쌓입니다" />
       ) : (
         <>
-          <p className="co-paper-band">가상 돈 성적 · 실제 계좌와 관계없습니다</p>
+          <p className="co-paper-band">지켜보기 · 진짜 돈 아님</p>
           <VerifyTab a={a} card={card} part="perf" onDone={onDone} />
-          <h2 className="co-sec-h">가상 계좌</h2>
+          <h2 className="co-sec-h">지켜보기 계좌</h2>
           <AccountPanels a={a} x={x} reload={reload} />
         </>
       )}
@@ -429,18 +431,26 @@ function PerfTab({ a, x, isLive, card, reload, onDone }: { a: Acct; x: View; isL
   );
 }
 
-/** 설정 탭: 운용 방식 [모의 | 실전] → (실전이면) 국내·미국 봇 / (모의면) 실전 투입 점검표 → 구성 */
+/** 설정 탭: 운용 방식 [꺼짐 | 지켜보기 | 실전] → (실전이면) 국내·미국 봇 / (아니면) 실전 투입 점검표 → 구성.
+ *  지켜보기 = 진짜 돈 없이 넣은 금액으로 돌린다. 처음 누르면 금액을 먼저 받는다 */
+type Mode = 'off' | 'watch' | 'live';
+const MODE_NAME: [Mode, string][] = [['off', '꺼짐'], ['watch', '지켜보기'], ['live', '실전 (진짜 돈)']];
+
 function SettingsTab({ a, x, isLive, card, reload }: { a: Acct; x: View; isLive: boolean; card?: TeamCard; reload: () => void }) {
   const [promote, setPromote] = useState(false);
-  const [demote, setDemote] = useState(false);
+  const [down, setDown] = useState<'off' | 'watch' | null>(null); // 실전에서 내리기 확인 창
+  const [amountAsk, setAmountAsk] = useState(false);
+  const [amount, setAmount] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const toPaper = async () => {
+  const cur: Mode = isLive ? 'live' : a.enabled ? 'watch' : 'off';
+  const act = async (fn: () => Promise<unknown>) => {
     setBusy(true);
     setMsg('');
     try {
-      await post(`/api/teams/${a.id}/demote`, {});
-      setDemote(false);
+      await fn();
+      setDown(null);
+      setAmountAsk(false);
       refreshAll();
       reload();
     } catch (e) {
@@ -449,6 +459,27 @@ function SettingsTab({ a, x, isLive, card, reload }: { a: Acct; x: View; isLive:
       setBusy(false);
     }
   };
+  const enable = (on: boolean) => post(`/api/harness/${a.id}/enabled`, { on });
+  const pick = (m: Mode) => {
+    setMsg('');
+    setAmountAsk(false);
+    setDown(null);
+    if (m === cur) return;
+    if (m === 'live') return setPromote(true);
+    if (isLive) return setDown(m);
+    if (m === 'off') return void act(() => enable(false));
+    if (a.pending) return setAmountAsk(true);
+    void act(() => enable(true));
+  };
+  const leaveLive = () =>
+    act(async () => {
+      const to = down;
+      await post(`/api/teams/${a.id}/demote`, {});
+      if (to === 'off') await enable(false);
+      else if (!a.pending) await enable(true);
+    });
+  const won = Number(amount.replace(/[^0-9]/g, ''));
+  const start = () => act(() => post(`/api/harness/${a.id}/start`, { amount: won }));
   return (
     <div className="co-settings">
       <section className="card co-card" aria-labelledby="h-co-mode">
@@ -456,27 +487,63 @@ function SettingsTab({ a, x, isLive, card, reload }: { a: Acct; x: View; isLive:
           <h2 id="h-co-mode">운용 방식</h2>
         </div>
         <div className="seg co-mode" role="group" aria-label="운용 방식">
-          <button type="button" aria-pressed={!isLive} onClick={() => isLive && setDemote(true)}>
-            모의 (가상 돈)
-          </button>
-          <button type="button" aria-pressed={isLive} onClick={() => !isLive && setPromote(true)}>
-            실전 (진짜 돈)
-          </button>
+          {MODE_NAME.map(([m, label]) => (
+            <button key={m} type="button" aria-pressed={cur === m} disabled={busy} onClick={() => pick(m)}>
+              {label}
+            </button>
+          ))}
         </div>
-        {demote && (
-          <div className="co-confirm" role="dialog" aria-label="모의로 돌리기">
-            <p>모의로 돌릴까요? 국내·미국 봇이 모두 꺼져 있어야 합니다. 가상 계좌 매매는 그대로 계속됩니다.</p>
-            {msg && <p className="o-warn">{msg}</p>}
+        {!a.pending && !amountAsk && (
+          <div className="co-watch-line">
+            <span>지켜보기 금액</span>
+            <b className="num">{fmt(a.start)}원</b>
+            <span className="sub">{a.createdAt.slice(0, 10)} 시작</span>
+            <span className="grow" />
+            <button type="button" className="btn sm" onClick={() => { setAmount(''); setAmountAsk(true); }}>
+              새 금액으로 다시 시작
+            </button>
+          </div>
+        )}
+        {amountAsk && (
+          <form
+            className="co-confirm"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void start();
+            }}
+          >
+            {!a.pending && <p>지금 기록은 보관하고 처음부터 다시 시작합니다.</p>}
             <div className="em-form">
-              <button type="button" className="btn pri" disabled={busy} onClick={toPaper}>
-                {busy ? '돌리는 중…' : '모의로 돌리기'}
+              <input className="in" inputMode="numeric" autoFocus aria-label="지켜보기 금액(원)" placeholder="금액(원)" value={won ? fmt(won) : ''} onChange={(e) => setAmount(e.target.value)} />
+              {[1_000_000, 5_000_000, 10_000_000].map((v) => (
+                <button key={v} type="button" className="btn sm" onClick={() => setAmount(String(v))}>
+                  {fmt(v / 10_000)}만
+                </button>
+              ))}
+              <button type="submit" className="btn pri" disabled={busy || won < 100_000}>
+                {busy ? '시작 중…' : '지켜보기 시작'}
               </button>
-              <button type="button" className="btn" disabled={busy} onClick={() => { setDemote(false); setMsg(''); }}>
+              <button type="button" className="btn" disabled={busy} onClick={() => setAmountAsk(false)}>
+                취소
+              </button>
+            </div>
+          </form>
+        )}
+        {down && (
+          <div className="co-confirm" role="dialog" aria-label="실전에서 내리기">
+            <p>실전에서 내리고 {down === 'off' ? '끌까요' : '지켜보기로 돌릴까요'}? 국내·미국 봇이 모두 꺼져 있어야 합니다.</p>
+            <div className="em-form">
+              <button type="button" className="btn pri" disabled={busy} onClick={leaveLive}>
+                {busy ? '바꾸는 중…' : '실전에서 내리기'}
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => setDown(null)}>
                 취소
               </button>
             </div>
           </div>
         )}
+        {msg && <p className="o-warn">{msg}</p>}
+        {a.halted && <p className="o-warn">정지됨: {a.halted}</p>}
       </section>
       {isLive ? (
         <div className="co-livetab">
@@ -486,7 +553,7 @@ function SettingsTab({ a, x, isLive, card, reload }: { a: Acct; x: View; isLive:
       ) : (
         <VerifyTab a={a} card={card} part="live" forceAsk={promote} onAskClose={() => setPromote(false)} onDone={reload} />
       )}
-      <MoveMoney tid={a.id} accounts={x.accounts.map((t) => ({ id: t.id, name: t.name, cash: t.value.cash }))} reload={reload} />
+      {!a.pending && <MoveMoney tid={a.id} accounts={x.accounts.filter((t) => !t.pending).map((t) => ({ id: t.id, name: t.name, cash: t.value.cash }))} reload={reload} />}
       <h2 className="co-sec-h">구성</h2>
       <MembersTab a={a} x={x} live={isLive} reload={reload} />
     </div>
@@ -507,7 +574,7 @@ function VerifyTab({ a, card, part, onDone, forceAsk = false, onAskClose }: { a:
   const m = d.m;
   const pro = d.promote;
   return (
-    <section className="co-verify" aria-label={`${a.name} ${part === 'perf' ? '모의 성적' : '실전 투입'}`}>
+    <section className="co-verify" aria-label={`${a.name} ${part === 'perf' ? '지켜보기 성적' : '실전 투입'}`}>
       {part === 'perf' && (
       <>
       <div className="co-tiles">
@@ -554,7 +621,7 @@ function VerifyTab({ a, card, part, onDone, forceAsk = false, onAskClose }: { a:
           </>
         ) : (
           <>
-            <p>{pro.liveTeam ? `지금 실전 팀: ${pro.liveTeam} (이 팀을 실전으로 바꾸면 그 팀은 모의로 돌아갑니다)` : '지금 실전 팀이 없습니다'}</p>
+            <p>{pro.liveTeam ? `지금 실전 팀: ${pro.liveTeam} (이 팀을 실전으로 바꾸면 그 팀은 지켜보기로 돌아갑니다)` : '지금 실전 팀이 없습니다'}</p>
             <button type="button" className="btn pri" onClick={() => setAsk(true)}>
               실전으로 바꾸기
             </button>
@@ -684,7 +751,7 @@ function PromoteDialog({ d, name, card, onClose, onDone }: { d: Verify; name: st
         ) : (
           <p className="o-ok">점검표를 모두 채웠습니다.</p>
         )}
-        <p>국내·미국 실계좌 봇이 이 팀의 판단을 따릅니다{d.promote.liveTeam ? ` (${d.promote.liveTeam} 은(는) 모의로 돌아갑니다)` : ''}. 봇은 지금 상태({d.promote.modeName}) 그대로입니다.</p>
+        <p>국내·미국 실계좌 봇이 이 팀의 판단을 따릅니다{d.promote.liveTeam ? ` (${d.promote.liveTeam} 은(는) 지켜보기로 돌아갑니다)` : ''}. 봇은 지금 상태({d.promote.modeName}) 그대로입니다.</p>
         <p className="sub">{d.promote.style}</p>
         {d.promote.needPassword && (
           <label className="dr-field">

@@ -231,7 +231,7 @@ export function HqCard({ hq, accounts, ai, reload }: { hq: Hq; accounts: { id: s
 }
 
 
-/** 팀 설정의 '가상 돈 옮기기' (2026-12-07: 운용 본부 칸을 빼면서 여기로). 이 팀 → 다른 팀, 또는 다른 팀 → 이 팀 */
+/** 팀 설정의 '지켜보기 금액 옮기기' (2026-12-07: 운용 본부 칸을 빼면서 여기로). 이 팀 → 다른 팀, 또는 다른 팀 → 이 팀 */
 export function MoveMoney({ tid, accounts, reload }: { tid: string; accounts: { id: string; name: string; cash: number }[]; reload: () => void }) {
   const others = accounts.filter((a) => a.id !== tid);
   const [other, setOther] = useState(others[0]?.id ?? '');
@@ -243,7 +243,7 @@ export function MoveMoney({ tid, accounts, reload }: { tid: string; accounts: { 
   return (
     <section className="card co-card" aria-labelledby="h-mv">
       <div className="card-head">
-        <h2 id="h-mv">가상 돈 옮기기</h2>
+        <h2 id="h-mv">지켜보기 금액 옮기기</h2>
         <span className="sub">현금 {fmt(me?.cash ?? 0)}원</span>
       </div>
       <div className="em-form hq-move">

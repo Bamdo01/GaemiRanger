@@ -19,7 +19,7 @@ NAME_MAX = 30
 TASK_MAX = 300
 MAX_PER_ANT = 5
 SOURCES = ("asset", "market", "news", "lessons", "accounts")
-SOURCE_NAMES = {"asset": "내 자산", "market": "시장", "news": "뉴스·공시", "lessons": "이 개미의 성적과 교훈", "accounts": "가상 계좌"}
+SOURCE_NAMES = {"asset": "내 자산", "market": "시장", "news": "뉴스·공시", "lessons": "이 개미의 성적과 교훈", "accounts": "팀 계좌"}
 WHEN_TYPES = ("daily", "weekdays", "mktdays_kr", "mktdays_us", "days", "every")
 WEEKDAYS = "월화수목금토일"  # days 의 숫자: 0=월 … 6=일
 _TIME = re.compile(r"^([01]\d|2[0-3]):[0-5]\d$")

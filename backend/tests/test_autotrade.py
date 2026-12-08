@@ -939,7 +939,7 @@ def test_real_orders_carry_the_stop_button_and_watch_orders_do_not(bot, monkeypa
     o = {"side": "buy", "market": "kr", "code": "069500", "amountKrw": 100_000, "reason": "시험"}
     run(autotrade._exec(bot.st, sb, o, []))
     text, buttons, silent = bot.sent.buttons[-1]
-    assert buttons is None and silent and text.startswith("[지켜보기] 매수 접수")
+    assert buttons is None and silent and text.startswith("[주문 멈춤] 매수 접수")
 
 
 def test_preflight_shows_holdings_the_bot_will_leave_alone(bot, monkeypatch):

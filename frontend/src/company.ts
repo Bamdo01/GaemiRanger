@@ -13,6 +13,8 @@ export type TeamCard = {
   stage: 'paper' | 'live';
   members: Member[];
   enabled: boolean;
+  /** 아직 지켜보기 금액을 안 넣은 팀 */
+  pending?: boolean;
   halted: string;
   createdAt: string;
   m: TeamMetrics;

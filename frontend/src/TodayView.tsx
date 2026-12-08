@@ -80,7 +80,7 @@ export default function TodayView() {
 
       <section className="td-sec" aria-labelledby="h-td-rank">
         <h2 id="h-td-rank">
-          팀 순위 <small>가상 돈</small>
+          팀 순위 <small>지켜보기</small>
         </h2>
         <ol className="td-rank">
           {rank.map((r, i) => (
@@ -117,7 +117,7 @@ export default function TodayView() {
                     <span className="td-head">
                       <b>{f.who?.name ?? '규칙'}</b>
                       <small>
-                        {when(f.at)} · {f.live ? <span className="dn">{f.shadow ? '지켜보기' : '실전'}</span> : f.team}
+                        {when(f.at)} · {f.live ? <span className="dn">{f.shadow ? '주문 멈춤' : '실전'}</span> : f.team}
                       </small>
                     </span>
                     <span className="td-text">{f.text}</span>

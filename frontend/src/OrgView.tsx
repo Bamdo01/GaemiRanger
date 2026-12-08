@@ -84,19 +84,19 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
 /** 팀 카드 (2026-12-07 줄임): 얼굴 · 이름 · 모의/실전 · 숫자 하나 · 마지막 회의 한 줄. 누르면 팀 방 */
 function TeamCardView({ t }: { t: TeamCard }) {
   const nav = useNavigate();
-  const status = t.halted ? '정지' : !t.enabled ? '꺼짐' : t.check.ready ? '검증 통과' : '';
+  const status = t.halted ? '정지' : t.enabled && t.check.ready ? '검증 통과' : '';
   return (
     <button type="button" className="co-team co-team-slim" onClick={() => nav(`/ants/team/${t.id}`)} aria-label={`${t.name} 팀 방 열기`}>
       <Faces members={t.members} size={30} />
       <span className="co-slim-main">
         <b>{t.name}</b>
         <span className="co-slim-sub">
-          <span className="co-chip">모의</span>
+          <span className="co-chip">{t.enabled ? '지켜보기' : '꺼짐'}</span>
           {status && <span className={`co-chip ${t.check.ready ? 'ok' : 'bad'}`}>{status}</span>}
-          <span className="co-slim-last">{t.last ? (t.last.error ? '판단 실패' : t.last.view || '') : '회의 전'}</span>
+          <span className="co-slim-last">{t.pending ? '' : t.last ? (t.last.error ? '판단 실패' : t.last.view || '') : '회의 전'}</span>
         </span>
       </span>
-      <b className={`co-slim-v ${toneOf(t.m.ret)}`}>{t.m.ret === null ? '–' : pctText(t.m.ret)}</b>
+      <b className={`co-slim-v ${toneOf(t.pending ? null : t.m.ret)}`}>{t.pending || t.m.ret === null ? '–' : pctText(t.m.ret)}</b>
     </button>
   );
 }
@@ -120,7 +120,7 @@ function LiveCard({ l }: { l: LiveDept; next?: string }) {
   );
 }
 
-/** 새 팀: 개미를 고르고 이름을 정하면 가상 돈 1천만 원으로 바로 시작 */
+/** 새 팀: 개미를 고르고 이름을 정하면 꺼진 채로 만든다. 설정에서 지켜보기를 눌러 금액을 넣으면 돈다 */
 function NewTeam({ x, done }: { x: View; done: (id?: string) => string | undefined }) {
   const nav = useNavigate();
   const [name, setName] = useState('');
@@ -134,7 +134,7 @@ function NewTeam({ x, done }: { x: View; done: (id?: string) => string | undefin
     try {
       const r = await post<{ id: string }>('/api/harness', { name, ants: ids });
       done();
-      nav(`/ants/team/${r.id}?tab=meetings`);
+      nav(`/ants/team/${r.id}?tab=settings`);
     } catch (e) {
       setMsg(`안 됨: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -157,7 +157,7 @@ function NewTeam({ x, done }: { x: View; done: (id?: string) => string | undefin
       {msg && <p className="o-warn">{msg}</p>}
       <div className="em-form">
         <button type="button" className="btn pri" disabled={!!bad || busy} onClick={make}>
-          {busy ? '만드는 중…' : '만들고 가상 돈으로 시작'}
+          {busy ? '만드는 중…' : '팀 만들기'}
         </button>
       </div>
     </div>

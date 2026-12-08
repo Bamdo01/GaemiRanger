@@ -23,7 +23,7 @@ function Market({ a, us }: { a: Auto; us: boolean }) {
         </h2>
         <span className={`co-chip ${a.mode === 'live' ? 'bad' : a.mode === 'watch' ? 'warn' : ''}`}>{a.modeName}</span>
       </div>
-      {a.mode === 'watch' && <p className="sub">지켜보기 중에는 주문을 내지 않습니다. 아래 숫자는 실제 계좌 그대로입니다.</p>}
+      {a.mode === 'watch' && <p className="sub">주문 멈춤 중에는 주문을 내지 않습니다. 아래 숫자는 실제 계좌 그대로입니다.</p>}
       <div className="co-tiles">
         <div className="co-tile">
           <span>평가금</span>
@@ -57,7 +57,7 @@ function Market({ a, us }: { a: Auto; us: boolean }) {
               <b className={tone(h.pnl)}>{money(h.pnl)}</b>
               <small>
                 청산 {h.closed} · 주문 {h.orders}
-                {h.mode !== 'live' ? ` · ${h.mode === 'watch' ? '지켜보기' : '꺼짐'}` : ''}
+                {h.mode !== 'live' ? ` · ${h.mode === 'watch' ? '주문 멈춤' : '꺼짐'}` : ''}
               </small>
             </li>
           ))}
@@ -77,7 +77,7 @@ function Market({ a, us }: { a: Auto; us: boolean }) {
                 {o.side === 'buy' ? '매수' : '매도'} {o.name || o.code}
               </b>
               <small>
-                {o.qty}주{o.shadow ? ' · 지켜보기 기록' : o.ok ? '' : ' · 거절'}
+                {o.qty}주{o.shadow ? ' · 멈춤 기록' : o.ok ? '' : ' · 거절'}
               </small>
             </li>
           ))}

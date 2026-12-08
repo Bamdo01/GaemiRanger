@@ -212,7 +212,7 @@ async def overview() -> dict:
         cl = checklist(m)
         teams.append({
             "id": a["id"], "name": a["name"], "strategy": a["strategy"], "stage": "live" if a["id"] == live_id else "paper",
-            "members": [_member(x) for x in harness.team_of(a)], "enabled": a["enabled"], "halted": a.get("halted", ""), "createdAt": a["createdAt"],
+            "members": [_member(x) for x in harness.team_of(a)], "enabled": a["enabled"], "pending": bool(a.get("pending")), "halted": a.get("halted", ""), "createdAt": a["createdAt"],
             "m": {k: m[k] for k in ("days", "ret", "mdd", "worst", "winRate", "sells", "trades", "vs", "total", "start", "pnl", "pnlPct")},
             "check": summary(cl), "last": _last_meeting(a), "readyAt": a.get("readyAt", ""), "next": next_meeting(a),
         })
@@ -258,7 +258,7 @@ def verify(aid: str) -> dict:
         "promote": {
             "live": aid == live_id, "mode": st["mode"], "modeName": autotrade.MODES[st["mode"]], "needPassword": st["mode"] == "live" or autotrade_us.load()["mode"] == "live",
             "liveTeam": live_a["name"] if live_a else None, "since": st.get("teamAt", ""), "hasHalt": bool(st["halt"]),
-            "style": "모의 팀은 1시간마다 판단하고 며칠 들고 가는 방식이고, 실전 봇은 15분마다 판단하고 하루 안에 모두 정리하는 방식이라 성적이 그대로 이어지지 않습니다. 실전으로 바꾼 뒤 '지켜보기'에서 실전 방식으로 한 번 더 확인하세요.",
+            "style": "지켜보기는 1시간마다 판단하고 며칠 들고 가는 방식이고, 실전 봇은 15분마다 판단하고 하루 안에 모두 정리하는 방식이라 성적이 그대로 이어지지 않습니다. 실전으로 바꾼 뒤 봇의 '주문 멈춤'에서 실전 방식으로 한 번 더 확인하세요.",
         },
     }
 
@@ -277,7 +277,7 @@ def rename(aid: str, name: str) -> str:
 
 
 def promote(aid: str, password: str = "") -> dict:
-    """팀을 실전 부서로 보낸다 = 실계좌 봇의 결정 팀으로 지정. 봇을 켜는 것(지켜보기·자동)은 따로, 사용자가 직접"""
+    """팀을 실전 부서로 보낸다 = 실계좌 봇의 결정 팀으로 지정. 봇을 켜는 것(주문 멈춤·자동)은 따로, 사용자가 직접"""
     a = harness.account(aid)
     if not a:
         raise HTTPException(404, "없는 팀입니다")
@@ -302,7 +302,7 @@ def demote(aid: str) -> dict:
         autotrade.clear_team()
     if us["teamFrom"] == aid:
         autotrade_us.clear_team()
-    activity.log("autotrade", f"모의로 돌림: {a['name']}")
+    activity.log("autotrade", f"실전에서 내림: {a['name']}")
     return {"ok": True}
 
 
@@ -333,7 +333,7 @@ def graph(tid: str) -> dict:
 def set_graph(tid: str, edges: object | None) -> dict:
     a, editable = _graph_team(tid)
     if not editable:
-        raise HTTPException(400, "실전 팀의 연결은 고칠 수 없습니다. 모의 팀에서 고치세요")
+        raise HTTPException(400, "실전 팀의 연결은 고칠 수 없습니다. 지켜보기 팀에서 고치세요")
     try:
         harness.set_graph(a, edges)
     except ValueError as e:
@@ -535,7 +535,7 @@ def rulebook() -> dict:
     ]
     HARD, hl = harness.HARD, harness.LIMITS
     paper = [
-        row("가상 돈", f"팀마다 {_won(harness.START)}으로 시작", "code", "진짜 돈이 아님. 실제 시세로 바로 체결한 것으로 계산"),
+        row("지켜보기 금액", "시작할 때 직접 넣은 금액", "user", "진짜 돈이 아님. 실제 시세로 바로 체결한 것으로 계산"),
         row("비용 반영", f"수수료 국내 {harness.FEE_KR * 100:.3f}% · 매도세 {harness.TAX_KR * 100:.2f}% · 미국 {harness.FEE_US * 100:.2f}%", "code", "환전 비용과 호가 차이는 빠짐"),
         row("한도", "한 종목·한 번 매수·현금·하루 매매·손절·판단 주기·투자 범위", "ant", "성적을 보고 팀이 스스로 정함. 바꿀 수 있는 폭: " + ", ".join(f"{k} {v[0]}~{v[1]}" for k, v in HARD.items())),
         row("정지선", f"맡은 돈 대비 {harness.HALT_PCT}%", "code", "닿으면 팀 정지 (다시 켜면 그때 값이 새 기준)"),
@@ -569,7 +569,7 @@ def rulebook() -> dict:
         {"id": "bot", "title": "실계좌 봇 한도표", "sub": "당일 청산 트레이딩. 한도는 내 것이고 개미는 못 바꿉니다", "groups": bot_groups, "to": "/ants"},
         {"id": "stops", "title": "봇이 스스로 멈추는 조건", "sub": "사람 손을 거치지 않고 코드가 합니다", "rows": stops},
         {"id": "iron", "title": "코드가 지키는 것", "sub": "설정으로 바꿀 수 없습니다", "rows": iron},
-        {"id": "paper", "title": "모의 팀 (가상 돈) 규칙", "sub": f"팀 {len(d['accounts'])}개 · 진짜 돈이 아닙니다", "rows": paper},
+        {"id": "paper", "title": "지켜보기 규칙", "sub": f"팀 {len(d['accounts'])}개 · 진짜 돈이 아닙니다", "rows": paper},
         {"id": "criteria", "title": "실전 투입 점검표 기준", "sub": "팀 방의 '검증' 탭에서 팀마다 채점합니다", "rows": crit},
         {"id": "telegram", "title": "텔레그램 알림", "sub": f"정말 중요한 것만 옵니다. 오늘 {nt['todaySent']}건 보냈고 {nt['todayHeld']}건은 앱에만 남겼습니다", "rows": tg, "to": "/settings#telegram"},
         {"id": "mine", "title": "내 매매 규칙", "sub": "내가 만든 손절·익절 규칙", "rows": [row("감시 중", f"{watching}개", "user"), row("확인 대기", f"{len(rv['pending'])}건", "user", "5분 안에 확인하지 않으면 취소")], "to": "/rules?tab=mine"},
@@ -732,6 +732,8 @@ async def today() -> dict:
         val = await harness.valuation(a)
         m = metrics(a, val)
         members = harness.team_of(a)
+        if a.get("pending"):
+            continue  # 아직 시작 전인 팀은 순위·소식이 없다
         rank.append({"tid": a["id"], "name": a["name"], "live": a["id"] == live_id, "enabled": a["enabled"], "halted": bool(a.get("halted")),
                      "ret": m["ret"], "faces": [_face(x) for x in members][:5]})
         held = {r["code"]: r["pnlPct"] for r in val["rows"]} if val else {}

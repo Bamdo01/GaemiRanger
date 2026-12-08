@@ -59,7 +59,7 @@ function Ask({ label, msg, children }: { label: string; msg: string; children: R
   );
 }
 
-const MODES: [Auto['mode'], string][] = [['off', '꺼짐'], ['watch', '지켜보기'], ['live', '자동']];
+const MODES: [Auto['mode'], string][] = [['off', '꺼짐'], ['watch', '주문 멈춤'], ['live', '자동']];
 
 /** teamId 를 주면 팀 방 '실전' 탭 안: 결정 팀 고르기 대신 '이 팀에 맡기기' (2026-12-07: 국내·미국은 한 팀이 맡는다) */
 export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?: 'kr' | 'us'; teamId?: string }) {
@@ -159,7 +159,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
       {a.mode !== 'off' && (
         <dl className="lim-grid at-sum">
           <div>
-            <dt>평가 {a.mode === 'watch' ? '(가상)' : ''}</dt>
+            <dt>평가 {a.mode === 'watch' ? '(주문 멈춤)' : ''}</dt>
             <dd className="num">{a.last.equity ? won(a.last.equity) : '-'}</dd>
           </div>
           <div>
@@ -316,7 +316,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
           a.teamFrom === teamId ? (
             <b>이 팀이 맡고 있습니다</b>
           ) : a.mode === 'live' ? (
-            <span className="o-warn">지금은 {a.teams.find((t) => t.id === a.teamFrom)?.name ?? '다른 팀'} 이(가) 맡고 있습니다. 바꾸려면 먼저 지켜보기나 꺼짐으로 돌리세요</span>
+            <span className="o-warn">지금은 {a.teams.find((t) => t.id === a.teamFrom)?.name ?? '다른 팀'} 이(가) 맡고 있습니다. 바꾸려면 먼저 주문 멈춤이나 꺼짐으로 돌리세요</span>
           ) : (
             <button type="button" className="btn pri sm" onClick={() => run(() => put(`${base}/team`, { source: teamId }), '이 팀에 맡겼습니다')}>
               이 팀에 맡기기
@@ -347,7 +347,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
           {[...a.orders].reverse().map((o, i) => (
             <li key={o.at + i} className={o.ok ? '' : 'at-fail'}>
               <span className="num">{t16(o.at)}</span> <b className={o.side === 'buy' ? 'up' : 'dn'}>{o.side === 'buy' ? '매수' : '매도'}</b> {o.name} {o.qty}주{' '}
-              <span className="num">{o.kind === 'market' ? '시장가' : won(o.price)}</span> <small className="sub">{o.shadow ? '가상 · ' : ''}{BY[o.by] ?? o.by}{o.ok ? '' : ` · 거절: ${o.msg}`}</small>
+              <span className="num">{o.kind === 'market' ? '시장가' : won(o.price)}</span> <small className="sub">{o.shadow ? '멈춤 · ' : ''}{BY[o.by] ?? o.by}{o.ok ? '' : ` · 거절: ${o.msg}`}</small>
               {o.reason && <small className="sub at-why">{o.reason}</small>}
             </li>
           ))}

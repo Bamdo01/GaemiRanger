@@ -176,7 +176,7 @@ def test_stop_tells_telegram_and_a_failed_message_does_not_stop_the_stops(monkey
     monkeypatch.setitem(PX, "MSFT", 300.0)
     out = run(harness.check_stops(a))
     assert len(out) == 2 and not a["positions"], "첫 알림이 실패해도 두 번째 손절까지 끝낸다"
-    assert sent[0].startswith("[가상 하네스] 손절 ") and len(sent) == 2
+    assert sent[0].startswith("[지켜보기] 손절 ") and len(sent) == 2
 
 
 # ---------- 운용 본부 안전 ----------

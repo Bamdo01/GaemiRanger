@@ -1,6 +1,6 @@
 """미국 증권사 창구 (2026-12-03, 실계좌 미국 봇 autotrade_us.py 용). broker.py 와 같은 모양이고 단위는 달러.
 
-진짜(RealUSBroker)와 '지켜보기'용 가짜(ShadowUSBroker)가 같은 모양이라, 엔진은 어느 쪽인지 모르고 같은 규칙으로 움직인다.
+진짜(RealUSBroker)와 '주문 멈춤'용 가짜(ShadowUSBroker)가 같은 모양이라, 엔진은 어느 쪽인지 모르고 같은 규칙으로 움직인다.
 미국 주문이 나가는 길(usorders.place · usorders.cancel)은 이 파일과 화면(main.py)에서만 부른다. 개미·하네스 쪽은 못 부른다.
 
 - snapshot(): {"cash": 주문가능 달러, "cashTotal": 같은 값, "positions": {티커: {code, name, qty, sellable, avg, price, excd}}, "at": 시각}
@@ -92,7 +92,7 @@ class RealUSBroker:
 
 
 class ShadowUSBroker(RealUSBroker):
-    """'지켜보기': 시세는 진짜를 읽고, 주문은 가짜 장부에 즉시 체결한 것으로 친다 (매수는 최우선 매도호가에, 매도는 최우선 매수호가에).
+    """'주문 멈춤': 시세는 진짜를 읽고, 주문은 가짜 장부에 즉시 체결한 것으로 친다 (매수는 최우선 매도호가에, 매도는 최우선 매수호가에).
     상태는 st = {"cash": 달러, "pos": {티커: {qty, avg, name}}, "n": 주문 수}. 진짜 주문 길은 부르지 않는다."""
 
     kind = "shadow"

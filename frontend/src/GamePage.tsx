@@ -71,7 +71,7 @@ function GamePage() {
       const live = t.stage === 'live' && !!lv;
       if (live && lv)
         return { base: t.name, key: 'live', link: t.id, name: `${t.name} (실전)`, live: true, members: lv.members, enabled: lv.mode !== 'off', halted: !!lv.halt, pnl: lv.pnlDay == null ? '' : `오늘 ${money(lv.pnlDay)}`, tone: toneOf(lv.pnlDay), sub: `실전 · ${lv.modeName}` };
-      return { base: t.name, key: t.id, link: t.id, name: t.name, live: false, members: t.members, enabled: t.enabled, halted: !!t.halted, pnl: pctText(t.m.pnlPct), tone: toneOf(t.m.pnlPct), sub: '모의' };
+      return { base: t.name, key: t.id, link: t.id, name: t.name, live: false, members: t.members, enabled: t.enabled, halted: !!t.halted, pnl: pctText(t.m.pnlPct), tone: toneOf(t.m.pnlPct), sub: t.enabled ? '지켜보기' : '꺼짐' };
     });
     return out.sort((a, b) => Number(b.live) - Number(a.live));
   }, [co.data]);
@@ -228,13 +228,13 @@ function GamePage() {
         <span className="g-chip">{status.server ? (status.kis?.configured ? `${mode.name} · 한투 연결` : '예시 데이터') : '예시 데이터 (서버 없음)'}</span>
         {bot && bot.mode !== 'off' && (
           <button type="button" className={`g-chip btn ${bot.halted ? 'halt' : ''}`} onClick={() => openNow('/ants?bot=1')}>
-            봇 {bot.mode === 'live' ? '자동' : '지켜보기'}
+            봇 {bot.mode === 'live' ? '자동' : '주문 멈춤'}
             {bot.halted ? ' · 정지' : ''}
           </button>
         )}
         {usBot && usBot.mode !== 'off' && (
           <button type="button" className={`g-chip btn ${usBot.halted ? 'halt' : ''}`} onClick={() => openNow('/ants?bot=us')}>
-            미국 봇 {usBot.mode === 'live' ? '자동' : '지켜보기'}
+            미국 봇 {usBot.mode === 'live' ? '자동' : '주문 멈춤'}
             {usBot.halted ? ' · 정지' : ''}
           </button>
         )}

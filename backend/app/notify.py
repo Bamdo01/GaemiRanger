@@ -24,7 +24,7 @@ GROUPS = ["돈이 걸린 일", "보안", "시장 소식", "개미와 팀", "자�
 CATS: list[dict] = [
     {"key": "bot_halt", "group": "돈이 걸린 일", "label": "실계좌 봇 정지·손실 경고", "default": True, "locked": True, "desc": "하루·누적 손실 한도, 연속 손실, 주문·시세 오류로 봇이 멈추거나 쉴 때", "sample": "[봇] 정지: 오늘 평가 손실 -10,000원이 하루 한도에 닿음"},
     {"key": "bot_order", "group": "돈이 걸린 일", "label": "실계좌 봇이 낸 주문", "default": True, "locked": False, "desc": "봇이 진짜 주문을 내거나 청산했을 때 ([봇 정지] 단추가 붙음)", "sample": "[봇] 매수 접수 · KODEX 200 2주 · 손절 -2.0% · 목표 +3.0%"},
-    {"key": "bot_report", "group": "돈이 걸린 일", "label": "실계좌 봇 하루 요약·모드 바꿈", "default": True, "locked": False, "desc": "장 마감 뒤 하루 결과와, 꺼짐·지켜보기·자동을 바꿨을 때 (소리 없이)", "sample": "[봇] 오늘 요약 · 평가 손익 +1,200원 · 주문 4번"},
+    {"key": "bot_report", "group": "돈이 걸린 일", "label": "실계좌 봇 하루 요약·모드 바꿈", "default": True, "locked": False, "desc": "장 마감 뒤 하루 결과와, 꺼짐·주문 멈춤·자동을 바꿨을 때 (소리 없이)", "sample": "[봇] 오늘 요약 · 평가 손익 +1,200원 · 주문 4번"},
     {"key": "rule_fired", "group": "돈이 걸린 일", "label": "내 매매 규칙 발동", "default": True, "locked": True, "desc": "손절·익절 규칙이 걸렸을 때. 확인형은 5분 안에 눌러야 해서 꼭 와야 합니다", "sample": "규칙 발동 (확인 후 주문): 삼성전자 -5% 이면 전량 매도"},
     {"key": "security", "group": "보안", "label": "로그인 잠금·복구 코드 사용·승인 요청", "default": True, "locked": True, "desc": "비밀번호 실패로 잠겼거나, 복구 코드로 들어왔거나, 로그인 승인을 물을 때", "sample": "[개미레인저] 로그인 실패 5번 → 10분 잠금"},
     {"key": "move_big", "group": "시장 소식", "label": "보유 종목 큰 급락·급등", "default": True, "locked": False, "desc": "정한 분 사이에 아래 기준 % 이상 움직였을 때만", "sample": "삼성전자 5분 사이 -9.2% (88,100원)", "threshold": "moveTgPct"},
@@ -39,7 +39,7 @@ CATS: list[dict] = [
     {"key": "ant_routine", "group": "개미와 팀", "label": "개미 루틴 결과", "default": True, "locked": False, "desc": "루틴마다 '텔레그램으로도'를 켠 것만 옵니다 (이 스위치는 그 전체 허용)", "sample": "[버핏 개미 · 아침 점검] ..."},
     {"key": "paper", "group": "개미와 팀", "label": "가상 계좌 마감 보고·손절·정지", "default": False, "locked": False, "desc": "진짜 돈이 아닌 가상 계좌의 하루 보고와 손절", "sample": "[가상 하네스] 국내 장 마감 보고"},
     {"key": "hq", "group": "개미와 팀", "label": "운용 본부 보고", "default": False, "locked": False, "desc": "매주 토요일 본부가 가상 계좌를 조정한 결과", "sample": "[운용 본부] 성적이 좋은 팀에 200만원을 더 맡겼습니다"},
-    {"key": "bot_watch", "group": "개미와 팀", "label": "지켜보기(가상 장부) 중인 봇 소식", "default": False, "locked": False, "desc": "진짜 주문 없이 가상 장부로 돌 때의 주문·정지·요약", "sample": "[지켜보기] 매수 접수 · TIGER 200 3주"},
+    {"key": "bot_watch", "group": "개미와 팀", "label": "주문 멈춤(가상 장부) 중인 봇 소식", "default": False, "locked": False, "desc": "진짜 주문 없이 가상 장부로 돌 때의 주문·정지·요약", "sample": "[주문 멈춤] 매수 접수 · TIGER 200 3주"},
     {"key": "guard", "group": "자산 지킴이", "label": "자산 지킴이 질문·위험 알림", "default": True, "locked": False, "desc": "내 기준을 묻거나, 쏠림·손절선 같은 위험을 알릴 때", "sample": "[지킴이] 한 종목이 전체의 53% 입니다"},
 ]
 BY_KEY = {c["key"]: c for c in CATS}

@@ -3,7 +3,7 @@
 원칙 (2026-12-02 사용자 결정으로 바뀜: 전에는 'AI 는 주문을 못 한다'였다)
 - 개미는 여전히 글(주문안 JSON)만 쓴다. 주문은 이 모듈이 한도표로 걸러서 낸다. 한도는 사용자 것이라 개미가 못 바꾼다 (바꾸려는 말은 읽지 않는다)
 - 이 모듈만 개미 쪽(harness)과 주문 쪽(broker→orders)을 둘 다 안다. harness·ants·ai 는 주문 코드를 못 부른다 (시험으로 확인)
-- 스위치 3단 꺼짐 / 지켜보기(가짜 장부, 주문 안 냄) / 자동. 처음은 꺼짐. 자동으로 올릴 때만 비밀번호와 시작 전 점검. Claude 가 켜지 않는다
+- 스위치 3단 꺼짐 / 주문 멈춤(가짜 장부, 주문 안 냄) / 자동. 처음은 꺼짐. 자동으로 올릴 때만 비밀번호와 시작 전 점검. Claude 가 켜지 않는다
 
 한도표는 거래 회사들이 트레이더마다 거는 것을 본뜬다 (2026-12-02 조사, docs/pages/autotrade.md)
 - 주문 전 검사 (SEC 규칙 15c3-5, FIA 2024 모범사례, ESMA RTS 6): 주문 크기·가격 띠·호가 차이·중복 주문·주문 횟수·총 노출 한도, 검사는 거래 코드와 따로
@@ -30,7 +30,7 @@ from .kis import URGENT
 
 FILE = config.DATA / "autotrade.json"
 KST = market.KST
-MODES = {"off": "꺼짐", "watch": "지켜보기", "live": "자동"}
+MODES = {"off": "꺼짐", "watch": "주문 멈춤", "live": "자동"}
 DATA_FAIL_STOP = 4  # 잔고·시세를 이만큼 연속으로 못 받으면 정지 (약 2분)
 BLIND_MISS = 4  # 보유 종목 시세를 이만큼 연속으로 못 받으면 그 종목은 시장가로 정리
 KILL_CONFIRM = 2  # 계좌 손실 한도(하루·누적)는 연속 두 바퀴(약 1분) 확인돼야 발동한다. 잔고와 보유가 한 순간 어긋나 보이는 것에 속지 않으려고. 종목 손절은 시세만 보고 바로 판다
@@ -202,7 +202,7 @@ async def _send(cat: str, text: str, buttons: list | None, silent: bool) -> None
 
 
 async def notify(text: str, buttons: list | None = None, silent: bool = False, cat: str = "bot_order") -> None:
-    """활동 기록에 남기고 텔레그램으로 보낸다 (종류: bot_halt 정지·경고 / bot_order 주문 / bot_report 요약). 지켜보기 중이면 모두 bot_watch (기본 꺼짐).
+    """활동 기록에 남기고 텔레그램으로 보낸다 (종류: bot_halt 정지·경고 / bot_order 주문 / bot_report 요약). 주문 멈춤 중이면 모두 bot_watch (기본 꺼짐).
     텔레그램이 느려도 주문·손절이 기다리지 않게 뒤에서 보낸다"""
     activity.log("autotrade", text, by="봇")
     if not telegram.configured():
@@ -520,7 +520,7 @@ async def _exit(st: dict, b, L: dict, p: dict, q: dict | None, why: str, by: str
         st["fails"] = 0
         st["closing"][code] = {"at": _iso(), "px": r.get("price") or bid, "qty": qty, "why": why, "by": by}
         ev.append(f"매도 접수({by}): {p['name']} {qty}주 — {why}")
-        tag = "[지켜보기] " if b.kind == "shadow" else "[봇] "
+        tag = "[주문 멈춤] " if b.kind == "shadow" else "[봇] "
         await notify(f"{tag}매도 접수 · {p['name']} {qty}주 · {why}", [("봇 정지", "a:halt")] if b.kind == "real" else None, silent=b.kind == "shadow")
     else:
         rec["ok"] = False
@@ -536,7 +536,7 @@ def _order_age_sec(o: dict, now: datetime) -> float:
 
 
 async def _risk_cycle(st: dict, now: datetime, force_flat: str = "") -> list[str]:
-    """보유 감시·청산·위험 한도. AI 와 상관없이 30초마다 돈다 (정지 중에도, 지켜보기에서도)"""
+    """보유 감시·청산·위험 한도. AI 와 상관없이 30초마다 돈다 (정지 중에도, 주문 멈춤에서도)"""
     ev: list[str] = []
     L = limits(st)
     b = make_broker(st)
@@ -673,7 +673,7 @@ async def _exec(st: dict, b, o: dict, made: list[dict]) -> str:
             st["fails"] = 0
             st["intent"][code] = {"stopPct": plan["stopPct"], "targetPct": plan["targetPct"], "at": _iso(now), "who": "", "reason": rec["reason"], "no": r.get("no", "")}
             await notify(
-                f"{'[지켜보기] ' if b.kind == 'shadow' else '[봇] '}매수 접수 · {name} {plan['qty']}주 · 지정가 {plan['price']:,}원 ({plan['amount']:,.0f}원) · 손절 -{plan['stopPct']}% · 목표 +{plan['targetPct']}%\n이유: {rec['reason']}",
+                f"{'[주문 멈춤] ' if b.kind == 'shadow' else '[봇] '}매수 접수 · {name} {plan['qty']}주 · 지정가 {plan['price']:,}원 ({plan['amount']:,.0f}원) · 손절 -{plan['stopPct']}% · 목표 +{plan['targetPct']}%\n이유: {rec['reason']}",
                 [("봇 정지", "a:halt")] if b.kind == "real" else None, silent=b.kind == "shadow",
             )
             _save()
@@ -702,7 +702,7 @@ async def _exec(st: dict, b, o: dict, made: list[dict]) -> str:
         st["day"]["orders"] += 1
         st["fails"] = 0
         st["closing"][code] = {"at": _iso(now), "px": r.get("price") or bid, "qty": qty, "why": rec["reason"], "by": "ai"}
-        await notify(f"{'[지켜보기] ' if b.kind == 'shadow' else '[봇] '}매도 접수 · {name} {qty}주 · 매수호가 {bid:,}원\n이유: {rec['reason']}", [("봇 정지", "a:halt")] if b.kind == "real" else None, silent=b.kind == "shadow")
+        await notify(f"{'[주문 멈춤] ' if b.kind == 'shadow' else '[봇] '}매도 접수 · {name} {qty}주 · 매수호가 {bid:,}원\n이유: {rec['reason']}", [("봇 정지", "a:halt")] if b.kind == "real" else None, silent=b.kind == "shadow")
         _save()
         return f"{tag}접수: {name} {qty}주 매도 (지정가 {bid:,}원)"
 

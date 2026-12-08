@@ -654,7 +654,11 @@ def new_harness(b: HarnessNew):
         a = harness.create(b.name, b.ants)
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
-    activity.log("harness", f"가상 계좌 만듦: {a['name']}")
+    # 새 팀은 꺼짐으로 만든다. 지켜보기를 누르고 금액을 넣어야 돌기 시작한다
+    a["enabled"] = False
+    a["pending"] = True
+    harness._save()
+    activity.log("harness", f"팀 만듦: {a['name']}")
     return {"id": a["id"]}
 
 
@@ -681,6 +685,8 @@ def set_harness(aid: str, b: HarnessOn):
     a = harness.account(aid)
     if not a:
         raise HTTPException(404, "없는 하네스 계좌입니다")
+    if b.on and a.get("pending"):
+        raise HTTPException(409, "먼저 금액을 넣고 지켜보기를 시작해 주세요")
     a["enabled"] = b.on
     if b.on and a.get("halted"):
         # 정지선(-30%)에 걸린 계좌를 다시 켜면 지금 값을 새 기준으로 (안 그러면 바로 다시 멈춘다)
@@ -691,6 +697,25 @@ def set_harness(aid: str, b: HarnessOn):
     return {"ok": True}
 
 
+class WatchStart(BaseModel):
+    amount: float
+
+
+@app.post("/api/harness/{aid}/start", dependencies=api)
+def start_harness(aid: str, b: WatchStart):
+    a = harness.account(aid)
+    if not a:
+        raise HTTPException(404, "없는 팀입니다")
+    if harness.state["running"]:
+        raise HTTPException(409, "개미들이 판단하는 중입니다. 잠시 뒤 다시 해 주세요")
+    try:
+        harness.start_watch(a, b.amount)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    activity.log("harness", f"{a['name']} 지켜보기 시작: {a['start']:,}원")
+    return {"ok": True}
+
+
 @app.post("/api/harness/{aid}/decide", dependencies=api + [Depends(need_kis)])
 async def run_harness(aid: str, b: HarnessRun):
     a = harness.account(aid)
@@ -698,6 +723,8 @@ async def run_harness(aid: str, b: HarnessRun):
         raise HTTPException(404, "없는 하네스 계좌입니다")
     if b.market not in ("kr", "us"):
         raise HTTPException(400, "시장은 kr 또는 us 입니다")
+    if a.get("pending"):
+        raise HTTPException(409, "먼저 금액을 넣고 지켜보기를 시작해 주세요")
     if not ai.configured():
         raise HTTPException(400, "AI 가 연결돼 있지 않습니다")
     if harness.state["running"]:

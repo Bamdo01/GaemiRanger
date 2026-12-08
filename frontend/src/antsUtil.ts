@@ -45,7 +45,7 @@ export type FeedKind = 'chat_user' | 'chat_ant' | 'routine' | 'system' | 'say' |
 export const KIND_PREFIX: Record<FeedKind, string> = { chat_user: '나: ', chat_ant: '', routine: '루틴 · ', system: '', say: '토론 · ', decision: '판단 · ', review: '복기 · ' };
 
 export type When = { type: string; time?: string; days?: number[]; hours?: number };
-export const SOURCE_NAMES: Record<string, string> = { asset: '내 자산', market: '시장', news: '뉴스·공시', lessons: '성적과 교훈', accounts: '가상 계좌' };
+export const SOURCE_NAMES: Record<string, string> = { asset: '내 자산', market: '시장', news: '뉴스·공시', lessons: '성적과 교훈', accounts: '팀 계좌' };
 export const WHEN_TYPES: [string, string][] = [
   ['daily', '매일'],
   ['weekdays', '평일'],

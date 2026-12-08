@@ -1,6 +1,6 @@
 """증권사 창구 (2026-12-02, 실계좌 봇 autotrade.py 용).
 
-진짜(RealBroker)와 '지켜보기'용 가짜(ShadowBroker)가 같은 모양이라, 엔진은 어느 쪽인지 모르고 같은 규칙으로 움직인다.
+진짜(RealBroker)와 '주문 멈춤'용 가짜(ShadowBroker)가 같은 모양이라, 엔진은 어느 쪽인지 모르고 같은 규칙으로 움직인다.
 진짜 주문이 나가는 길(orders.place · orders.cancel)은 이 파일에서만 부른다.
 개미·하네스 쪽 파일은 이 파일도 autotrade.py 도 부르지 못한다 (tests/test_autotrade.py 가 확인).
 
@@ -88,7 +88,7 @@ class RealBroker:
 
 
 class ShadowBroker(RealBroker):
-    """'지켜보기': 시세는 진짜를 읽고, 주문은 가짜 장부에 즉시 체결한 것으로 친다 (매수는 최우선 매도호가, 매도는 최우선 매수호가).
+    """'주문 멈춤': 시세는 진짜를 읽고, 주문은 가짜 장부에 즉시 체결한 것으로 친다 (매수는 최우선 매도호가, 매도는 최우선 매수호가).
     상태는 st = {"cash": 원, "pos": {코드: {qty, avg, name}}, "n": 주문 수}. 진짜 주문 길은 부르지 않는다."""
 
     kind = "shadow"
