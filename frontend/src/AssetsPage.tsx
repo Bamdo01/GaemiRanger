@@ -12,7 +12,6 @@ import LedgerDrawer, { type Candidate, type Prefill } from './LedgerDrawer';
 import { LiveBadge, MovesCard, useFlash } from './Moves';
 import { checksOf, qtyText, usePortfolio, type Portfolio, type Row } from './portfolio';
 import { Seg, type Opt } from './Pickers';
-import PaperCard from './PaperCard';
 import { Modal } from './ui';
 
 // 내 자산: 보기 버튼 없이 한 화면 (2026-11-18). 위 요약 줄, 왼쪽 히트맵, 오른쪽 점검, 아래 표.
@@ -212,7 +211,6 @@ export default function AssetsPage({ palette }: { palette: Palette }) {
           {colorBy === 'profit' ? <Legend palette={palette} scale={30} low="▼ 손실" high="이익 ▲" /> : <Legend palette={palette} />}
         </section>
         {has && <HoldTable port={port} onPick={goStock} onAdd={live ? addFor : undefined} flash={flash} grouped={acct === 'all'} />}
-        {live && acct === 'all' && <PaperCard />}
         </div>
 
         <div className="as-side">
@@ -443,7 +441,6 @@ function MobileAssets(p: {
         )}
       </section>
 
-      {live && p.acct === 'all' && <PaperCard />}
       {live && <AlertsCard max={3} />}
       {live && has && <MovesCard port={port} />}
       {has && <Checks port={port} kospiPct={p.kospiPct} />}
@@ -698,11 +695,9 @@ function HoldTable({ port, onPick, onAdd, flash = {}, grouped = false }: { port:
   return (
     <section className="card" aria-labelledby="h-tbl">
       <div className="card-head">
-        <h2 id="h-tbl">{byAcct ? '계좌별 보유' : '보유 종목 표'}</h2>
+        {/* 2026-12-08 사용자: 계좌별·종목별을 바꾸면 머리가 왼쪽으로 치우친다 → 바뀌는 설명 줄을 빼고 제목·버튼 자리를 고정 */}
+        <h2 id="h-tbl">보유 종목</h2>
         {multi && <Seg id="표 묶음" label="" list={GROUP_BY} cur={mode} onPick={(v) => setMode(v as 'acct' | 'stock')} />}
-        <span className="sub">
-          열 머리를 누르면 정렬 · 금액은 원(달러는 환율로 환산) · 비중은 현금 뺀 투자 기준{byAcct ? ' · 계좌별 손익은 전체 평균단가로 계산한 근삿값' : ''}
-        </span>
       </div>
       <div className="tbl-wrap">
         <table className="tbl">
@@ -720,16 +715,20 @@ function HoldTable({ port, onPick, onAdd, flash = {}, grouped = false }: { port:
             </tr>
           </thead>
           {sections.map(({ g, rows: rs }) => (
-            <tbody key={g?.id ?? 'all'}>
+            <tbody key={g?.id ?? 'all'} className={g ? 'acct-sec' : undefined}>
               {g && (
                 <tr className="acct-grp">
                   <th colSpan={ncol} scope="rowgroup">
-                    <span className="acct-grp-name">{g.name}</span>
-                    <span className="num">{fmt(g.amt)}원</span>
-                    <span className={`num ${tone(g.pnl)}`}>
-                      {arrow(g.pnl)} {signed(g.pnl)}원
-                    </span>
-                    <span className="num sub">투자의 {((g.amt / (port.stockValue || 1)) * 100).toFixed(1)}%</span>
+                    <div className="acct-grp-in">
+                      <span className="acct-grp-name">{g.name}</span>
+                      <span className="acct-grp-n">{g.rows.length}종목</span>
+                      <span className="grow" />
+                      <b className="num">{fmt(g.amt)}원</b>
+                      <span className={`num ${tone(g.pnl)}`}>
+                        {arrow(g.pnl)} {signed(g.pnl)}원
+                      </span>
+                      <span className="num acct-grp-w">{((g.amt / (port.stockValue || 1)) * 100).toFixed(1)}%</span>
+                    </div>
                   </th>
                 </tr>
               )}
