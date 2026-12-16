@@ -1,8 +1,7 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { lazy, StrictMode, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { HashRouter } from 'react-router-dom';
 import App from './App';
-import GamePage from './GamePage';
 import { wantsGame } from './game/prefs';
 import { ServerProvider, StreamProvider } from './api';
 import './styles.css';
@@ -16,6 +15,8 @@ import './toss.css';
 if (location.hash.startsWith('#/game') && window.innerWidth < 900) location.replace('#/market');
 if ((location.hash === '' || location.hash === '#' || location.hash === '#/') && wantsGame()) location.replace('#/game');
 
+const GamePage = lazy(() => import('./GamePage')); // 게임 화면 엔진은 게임을 열 때만 받는다
+
 function Root() {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
@@ -27,7 +28,9 @@ function Root() {
     <ServerProvider>
       <StreamProvider>
         {hash.startsWith('#/game') ? (
-          <GamePage />
+          <Suspense fallback={null}>
+            <GamePage />
+          </Suspense>
         ) : (
           <HashRouter>
             <App />

@@ -1,20 +1,35 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { post, useMode, useServer, useStream } from './api';
-import AssetsPage from './AssetsPage';
 import Login from './Login';
-import MarketPage from './MarketPage';
-import OrderPage from './OrderPage';
-import RulesPage from './RulesPage';
-import LogPage from './LogPage';
-import { AntsRoute } from './AntsPage';
-import SettingsPage from './SettingsPage';
-import TeamRoom from './TeamRoom';
-import StockPage, { StockHome } from './StockPage';
-import HomePage from './HomePage';
 import { useCardTables } from './cardTables';
 import { useIsMobile, usePalette } from './hooks';
 import Icon from './Icon';
+
+// 2026-12-16 속도: 화면(라우트)마다 코드를 따로 받는다. 처음엔 열린 화면 것만, 나머지는 한가할 때 미리 받아 둬서 눌렀을 때 바로 열린다
+const pages = {
+  home: () => import('./HomePage'),
+  market: () => import('./MarketPage'),
+  assets: () => import('./AssetsPage'),
+  order: () => import('./OrderPage'),
+  rules: () => import('./RulesPage'),
+  log: () => import('./LogPage'),
+  ants: () => import('./AntsPage'),
+  team: () => import('./TeamRoom'),
+  stock: () => import('./StockPage'),
+  settings: () => import('./SettingsPage'),
+};
+const HomePage = lazy(pages.home);
+const MarketPage = lazy(pages.market);
+const AssetsPage = lazy(pages.assets);
+const OrderPage = lazy(pages.order);
+const RulesPage = lazy(pages.rules);
+const LogPage = lazy(pages.log);
+const AntsRoute = lazy(() => pages.ants().then((m) => ({ default: m.AntsRoute })));
+const TeamRoom = lazy(pages.team);
+const StockPage = lazy(pages.stock);
+const StockHome = lazy(() => pages.stock().then((m) => ({ default: m.StockHome })));
+const SettingsPage = lazy(pages.settings);
 
 const MENU: [string, string][] = [
   ['home', '홈'],
@@ -37,6 +52,16 @@ export default function App(_: { embedded?: boolean } = {}) {
   const mobile = useIsMobile();
   useEffect(() => setMore(false), [loc.pathname]);
   useCardTables(); // 폰에서 표를 카드로 보여 줄 칸 이름 (company.css)
+  // 한가할 때 나머지 화면 코드를 미리 받아 둔다 (눌렀을 때 바로 열림)
+  useEffect(() => {
+    const run = () => Object.values(pages).forEach((f) => void f());
+    const ric = (window as Window & { requestIdleCallback?: (cb: () => void) => number }).requestIdleCallback;
+    if (typeof ric === 'function') ric.call(window, run);
+    else {
+      const id = window.setTimeout(run, 1500);
+      return () => window.clearTimeout(id);
+    }
+  }, []);
   if (!checked) return null;
   // 서버가 있는데 로그인 안 했으면 로그인 화면만 (계좌 정보 보호)
   if (status.server && !status.loggedIn) return <Login />;
@@ -113,6 +138,7 @@ export default function App(_: { embedded?: boolean } = {}) {
       )}
       <PendingBanner />
       <main className="main">
+        <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<Navigate to={mobile ? '/assets' : '/home'} replace />} />
           <Route path="/home" element={<HomePage />} />
@@ -132,6 +158,7 @@ export default function App(_: { embedded?: boolean } = {}) {
           <Route path="/settings" element={<SettingsPage />} />
           <Route path="/:menu" element={<MenuSoon />} />
         </Routes>
+        </Suspense>
       </main>
       {/* 휴대폰: 아래 탭 (자주 쓰는 4개 + 더보기). 위쪽 메뉴는 숨긴다 */}
       <nav className="tabbar" aria-label="주 메뉴 (휴대폰)">
