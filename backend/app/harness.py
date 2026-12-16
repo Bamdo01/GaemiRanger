@@ -947,7 +947,7 @@ async def run_forever() -> None:
                                 # 마감 보고 뒤 복기: 채점하고 팀원마다 교훈을 고쳐 쓴다
                                 await evolve.review(a, tag)
                     _save()
-                await evolve.hq_tick()
+                # 2026-12-16: 운용 본부 토요일 자동 회의는 끔 (화면에서 본부를 지웠고, 팀 금액 옮기기·해체·생성은 사람이 팀 설정에서 한다)
         except Exception as e:  # noqa: BLE001 - 하네스가 죽지 않게
             state["lastError"] = f"{_now():%H:%M:%S} {e.__class__.__name__}: {e}"[:300]
         await asyncio.sleep(60)
