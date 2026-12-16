@@ -30,6 +30,18 @@ export default function SearchBox({ stocks, onGo }: { stocks: Stock[]; onGo: (co
     };
   }, [t, live]);
   const hits: Hit[] = live ? srv : t ? stocks.filter((x) => x.name.includes(t) || x.code.startsWith(t)).slice(0, 8).map((s) => ({ code: s.code, name: s.name, market: '코스피' })) : [];
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      const el = document.activeElement as HTMLElement | null;
+      const typing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
+      if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        document.getElementById('st-q')?.focus();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
   const go = (c: string) => {
     onGo(c);
     setQ('');
@@ -45,7 +57,11 @@ export default function SearchBox({ stocks, onGo }: { stocks: Stock[]; onGo: (co
         value={q}
         onChange={(e) => setQ(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === 'Enter' && hits[0]) go(hits[0].code);
+          if (e.key === 'Enter' && !e.nativeEvent.isComposing && hits[0]) go(hits[0].code);
+          if (e.key === 'Escape') {
+            setQ('');
+            e.currentTarget.blur();
+          }
         }}
         placeholder="종목명, 코드, 미국 티커"
         autoComplete="off"

@@ -1062,3 +1062,6 @@ button.tb-open:hover { background: rgba(255, 255, 255, 0.04); border-radius: 14p
 .home-chips button, .cb-chips button { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--sec); font-size: 13px; font-weight: 600; cursor: pointer; transition: color 0.15s, border-color 0.15s; }
 .home-chips button:hover, .cb-chips button:hover { color: var(--ink); border-color: var(--sec); }
 .home-chips button:disabled { opacity: 0.5; cursor: default; }
+
+/* 알약 입력창: 안쪽 입력칸의 포커스 선을 껐으니 바깥 알약에 또렷한 표시 */
+.home-ask:focus-within, .cb-row:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(255, 207, 51, 0.25); }
