@@ -4,8 +4,12 @@ export type Palette = 'night';
 export const fmt = (n: number) => Math.round(n).toLocaleString('ko-KR');
 export const fmt2 = (n: number) => n.toLocaleString('ko-KR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export const arrow = (v: number) => (v > 0 ? '▲' : v < 0 ? '▼' : '');
-export const signed = (v: number, f: (n: number) => string = fmt) => (v > 0 ? '+' : v < 0 ? '-' : '') + f(Math.abs(v));
-export const signPct = (v: number, d = 2) => (v > 0 ? '+' : v < 0 ? '-' : '') + Math.abs(v).toFixed(d) + '%';
+/** 부호: 반올림해서 0 으로 보이는 값에는 붙이지 않는다 (+0.0%, -0.00% 가 안 나오게) */
+export const signed = (v: number, f: (n: number) => string = fmt) => {
+  const s = f(Math.abs(v));
+  return (v !== 0 && /[1-9]/.test(s) ? (v > 0 ? '+' : '-') : '') + s;
+};
+export const signPct = (v: number, d = 2) => signed(v, (n) => n.toFixed(d)) + '%';
 /** "▲ +1.28%" 처럼 화살표와 부호를 항상 붙인다 (색만으로 구분하지 않게) */
 export const changeText = (v: number, d = 2) => `${arrow(v)} ${signPct(v, d)}`.trim();
 export const tone = (v: number) => (v > 0 ? 'up' : v < 0 ? 'dn' : 'flat');

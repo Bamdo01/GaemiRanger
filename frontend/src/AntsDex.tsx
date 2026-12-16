@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { edgeOf, type Call, type Lesson, type Stats } from './HarnessParts';
-import { tone } from './lib';
+import { tone, signPct } from './lib';
 
 // 개미 캐릭터 (2026-11-26): 도감, 만들기·고치기 (직접 또는 AI 로 채우기), 한 마리 보기, 계좌 팀 편집
 export type AntSay = { at: string; market: 'kr' | 'us'; account: string; text: string; stance?: string; picks?: { side?: string; code?: string; reason?: string }[]; block?: string[]; orders?: string[]; results?: string[] };
@@ -45,7 +45,7 @@ export type AntCatalog = { roles: Record<string, Item>; personas: Record<string,
 const MK: Record<string, string> = { kr: '국내', us: '미국' };
 const KIND: Record<string, string> = { buy: '사자', sell: '팔자', block: '매수 반대', stance: '비중' };
 const t16 = (iso: string) => `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
-const pct = (n?: number) => `${(n ?? 0) >= 0 ? '+' : ''}${(n ?? 0).toFixed(2)}%`;
+const pct = (n?: number) => signPct(n ?? 0);
 
 /** 개미 한 마리의 성적 (방의 성적 탭): 요약, 교훈, 판단과 결과·발언·복기 */
 export function AntStats({ a }: { a: Ant }) {

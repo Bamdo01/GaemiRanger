@@ -134,11 +134,11 @@ def checklist(m: dict) -> list[dict]:
     if m["ret"] is None:
         add("ret", lab["ret"], "0% 이상", "기록 모으는 중", "wait", "하루 기록이 2개 이상 쌓이면 계산합니다")
     else:
-        add("ret", lab["ret"], "0% 이상", f"{m['ret']:+.2f}%", "ok" if m["ret"] >= n["ret"] else "no", "옮긴 돈은 뺀 수익률. 수수료·세금은 이미 뺐습니다")
+        add("ret", lab["ret"], "0% 이상", f"{_sp(m['ret'], 2)}%", "ok" if m["ret"] >= n["ret"] else "no", "옮긴 돈은 뺀 수익률. 수수료·세금은 이미 뺐습니다")
     if m["vs"] is None:
         add("vs", lab["vs"], "코스피·S&P500 평균 이상", "지수 기록 모으는 중", "wait", "오늘부터 지수를 같이 기록합니다. 이틀 뒤부터 비교할 수 있습니다")
     else:
-        add("vs", lab["vs"], "코스피·S&P500 평균 이상", f"{m['vs']:+.2f}%p ({m['benchDays']}일)", "ok" if m["vs"] >= n["vs"] else "no", f"같은 기간 팀 {m['benchTeam']:+.2f}% / 지수 평균 {m['bench']:+.2f}% (환율 변동 제외)")
+        add("vs", lab["vs"], "코스피·S&P500 평균 이상", f"{_sp(m['vs'], 2)}%p ({m['benchDays']}일)", "ok" if m["vs"] >= n["vs"] else "no", f"같은 기간 팀 {_sp(m['benchTeam'], 2)}% / 지수 평균 {_sp(m['bench'], 2)}% (환율 변동 제외)")
     if m["mdd"] is None:
         add("mdd", lab["mdd"], f"{n['mdd']:.0f}% 이내", "기록 모으는 중", "wait")
         add("worst", lab["worst"], f"{n['worst']:.0f}% 이내", "기록 모으는 중", "wait")
@@ -434,7 +434,7 @@ async def notify_ready() -> list[str]:
             continue
         a["readyAt"] = harness._iso()
         harness._save()
-        text = f"[팀] {a['name']} 이(가) 검증 기준을 모두 채웠습니다 ({m['days']}일 · 수익률 {m['ret']:+.2f}% · 낙폭 {m['mdd']:.1f}%). 실전 투입은 사이트에서 직접 정하세요."
+        text = f"[팀] {a['name']} 이(가) 검증 기준을 모두 채웠습니다 ({m['days']}일 · 수익률 {_sp(m['ret'], 2)}% · 낙폭 {m['mdd']:.1f}%). 실전 투입은 사이트에서 직접 정하세요."
         activity.log("harness", text, by="회사")
         await pol.tell("team_ready", text, silent=True)
         out.append(a["id"])
@@ -454,6 +454,12 @@ async def run_forever() -> None:
 
 # ---------- 규칙 모음 ----------
 WHO = {"user": "내가 정함", "ant": "개미가 정함", "code": "코드가 지킴"}
+
+
+def _sp(v: float, d: int = 1) -> str:
+    """부호 붙은 수 글자. 반올림해 0 이면 부호 없이 (+0.0, -0.0 이 안 나오게)"""
+    t = f"{abs(v):.{d}f}"
+    return ("+" if v > 0 else "-" if v < 0 else "") + t if any(c in "123456789" for c in t) else t
 
 
 def _won(n) -> str:
@@ -687,7 +693,7 @@ def journal(limit: int = 60) -> list[dict]:
         for act in r.get("actions") or []:
             rows.append({"at": r["at"], "kind": "hr" if any(w in act for w in HR_WORDS) else "hq", "team": "운용 본부", "tid": "", "text": str(act)[:140], "detail": ""})
     for r in hq["retired"]:
-        rows.append({"at": r["at"], "kind": "hr", "team": "운용 본부", "tid": "", "text": f"팀 해체: {r['name']} ({r['pnlPct']:+.1f}%) {r.get('reason', '')}"[:140], "detail": ""})
+        rows.append({"at": r["at"], "kind": "hr", "team": "운용 본부", "tid": "", "text": f"팀 해체: {r['name']} ({_sp(r['pnlPct'])}%) {r.get('reason', '')}"[:140], "detail": ""})
     rows.sort(key=lambda x: x["at"], reverse=True)
     return rows[: max(1, min(limit, 200))]
 
@@ -744,7 +750,7 @@ async def today() -> dict:
             if t["side"] == "sell" and t.get("realized") is not None:
                 res = {"text": f"{t['realized']:+,}원", "v": t["realized"]}
             elif t["side"] == "buy" and t["code"] in held:
-                res = {"text": f"지금 {held[t['code']]:+.1f}%", "v": held[t["code"]]}
+                res = {"text": f"지금 {_sp(held[t['code']])}%", "v": held[t["code"]]}
             feed.append({"at": t["at"], "kind": "trade", "tid": a["id"], "team": a["name"], "live": False, "who": None if bot else _face(mgr),
                          "text": f"{t.get('name') or t['code']} {t['qty']}주 {'샀어요' if t['side'] == 'buy' else '팔았어요'}" + (f" · {bot}" if bot else ""), "result": res})
         for r in (a.get("decisions") or [])[-10:]:
@@ -762,7 +768,7 @@ async def today() -> dict:
             for o in st["orders"][-20:]:
                 bot = BOT_BY.get(o.get("by", ""))
                 p = pos.get(o["code"])
-                res = {"text": f"지금 {(p['price'] / p['avg'] - 1) * 100:+.1f}%", "v": p["price"] / p["avg"] - 1} if o["side"] == "buy" and p and p.get("avg") else None
+                res = {"text": f"지금 {_sp((p['price'] / p['avg'] - 1) * 100)}%", "v": p["price"] / p["avg"] - 1} if o["side"] == "buy" and p and p.get("avg") else None
                 feed.append({"at": o["at"], "kind": "order", "tid": live_id, "team": live["name"], "live": True, "shadow": bool(o.get("shadow")), "who": None if bot else _face(mgr),
                              "text": f"{o.get('name') or o['code']} {o['qty']}주 {'샀어요' if o['side'] == 'buy' else '팔았어요'}" + (f" · {bot}" if bot else "") + ("" if o.get("ok") else " · 거절됨"), "result": res})
     rank.sort(key=lambda r: (r["ret"] is None, -(r["ret"] or 0)))

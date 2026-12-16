@@ -6,7 +6,7 @@ import type { View } from './HarnessPage';
 import { TeamBuilder } from './TeamBuilder';
 import { suggestTeam, teamError } from './teamRules';
 import { pctText, toneOf, useCompany, type LiveDept, type Member, type TeamCard } from './company';
-import { fmt } from './lib';
+import { signed } from './lib';
 import { ErrorBox, Loading } from './ui';
 
 // 조직도 (2026-12-03 사용자: 부서·사원 개념. 사원 = 개미, 개미를 모아 팀, 팀은 가상 돈으로 검증하다 쓸만하면 실전 부서로).
@@ -115,7 +115,7 @@ function LiveCard({ l }: { l: LiveDept; next?: string }) {
           {l.us && <span className={`co-chip ${l.us.halt || l.us.mode === 'live' ? 'bad' : l.us.mode === 'watch' ? 'warn' : ''}`}>미국 {l.us.halt ? '정지' : l.us.same ? l.us.modeName : '꺼짐'}</span>}
         </span>
       </span>
-      <b className={`co-slim-v ${toneOf(l.pnlDay)}`}>{l.pnlDay === null || l.mode === 'off' ? '–' : `${l.pnlDay > 0 ? '+' : ''}${fmt(l.pnlDay)}원`}</b>
+      <b className={`co-slim-v ${toneOf(l.pnlDay)}`}>{l.pnlDay === null || l.mode === 'off' ? '–' : `${signed(l.pnlDay)}원`}</b>
     </button>
   );
 }

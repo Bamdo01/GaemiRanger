@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { post, put } from './api';
-import { fmt } from './lib';
+import { fmt, signPct } from './lib';
 
 // 하네스 화면 조각 (2026-11-25): 한도(AI 가 스스로 정함), 운용 본부. 개미 화면은 AntsDex.tsx
 export type Call = { at: string; who: string; mkt: 'kr' | 'us'; kind: 'buy' | 'sell' | 'block' | 'stance'; code: string; name?: string; price: number; stance?: string; ret: number | null; final: boolean };
@@ -185,7 +185,7 @@ export function HqCard({ hq, accounts, ai, reload }: { hq: Hq; accounts: { id: s
       )}
       {hq.retired.length > 0 && (
         <p className="sub">
-          해체한 계좌: {hq.retired.map((r) => `${r.name} (${r.pnlPct >= 0 ? '+' : ''}${r.pnlPct}%)`).join(', ')}
+          해체한 계좌: {hq.retired.map((r) => `${r.name} (${signPct(r.pnlPct, 1)})`).join(', ')}
         </p>
       )}
       {accounts.length > 1 && (

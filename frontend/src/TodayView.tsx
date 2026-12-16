@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { usePoll } from './api';
 import AntFace from './AntFace';
 import { Journal } from './CompanyStatus';
-import { fmt } from './lib';
+import { fmt, signPct } from './lib';
 import { ErrorBox, Loading } from './ui';
 
 // 개미 '오늘' (2026-12-07 사용자: 혁신적으로. 내가 뭘 보고 싶어하는지). 세 가지만:
@@ -62,7 +62,7 @@ export default function TodayView() {
           </span>
           <b className="td-hero-v">{live.equity === null ? '–' : `${fmt(live.equity)}원`}</b>
           <span className={`td-hero-d ${tone(live.pnlDay)}`}>
-            {live.pnlDay === null ? '오늘 기록 전' : `${signed(live.pnlDay)}원${live.pnlPct !== null ? ` (${live.pnlPct > 0 ? '+' : ''}${live.pnlPct.toFixed(2)}%)` : ''} 오늘`}
+            {live.pnlDay === null ? '오늘 기록 전' : `${signed(live.pnlDay)}원${live.pnlPct !== null ? ` (${signPct(live.pnlPct)})` : ''} 오늘`}
           </span>
           <Spark pts={live.intraday} up={(live.pnlDay ?? 0) >= 0} />
           <span className="td-chips">
@@ -96,7 +96,7 @@ export default function TodayView() {
                   {r.name}
                   {r.live ? <small className="dn"> 실전</small> : r.halted ? <small className="dn"> 정지</small> : !r.enabled ? <small> 꺼짐</small> : null}
                 </span>
-                <b className={tone(r.ret)}>{r.ret === null ? '–' : `${r.ret > 0 ? '+' : ''}${r.ret.toFixed(2)}%`}</b>
+                <b className={tone(r.ret)}>{r.ret === null ? '–' : signPct(r.ret)}</b>
               </button>
             </li>
           ))}

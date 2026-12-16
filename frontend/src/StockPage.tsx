@@ -5,7 +5,7 @@ import { post, useMode, usePoll, useServer } from './api';
 import Chart from './Chart';
 import { HOLDINGS, STOCKS, groupCandles, priceLimits, sampleBook, sampleDaily, sampleTrade, tickOf, type Candle, type Stock } from './data';
 import { useIsMobile, useMarket } from './hooks';
-import { arrow, changeText, fmt, krSession, kstTime, shares, signed, tone, won } from './lib';
+import { arrow, changeText, fmt, krSession, kstTime, shares, signed, tone, won, signPct } from './lib';
 import { usePortfolio } from './portfolio';
 import SearchBox from './Search';
 import TossStock from './TossStock';
@@ -284,7 +284,7 @@ function Book({ s, live, onPick, picked }: { s: Stock; live: boolean; onPick: (p
         </span>
         <button type="button" className={`bp num ${tone(x.p - s.prev)} ${x.p === s.price ? 'cur' : ''} ${x.p === picked ? 'picked' : ''}`} onClick={() => onPick(x.p)} title={`${fmt(x.p)}원을 주문 가격으로`}>
           {fmt(x.p)}
-          <small>{(r > 0 ? '+' : '') + r.toFixed(2)}%</small>
+          <small>{signPct(r)}</small>
         </button>
         <span className="bq num">
           {side === 'bid' && (

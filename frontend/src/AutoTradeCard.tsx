@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, post, put, usePoll, useServer, refreshAll } from './api';
-import { fmt, fmt2, signed, tone } from './lib';
+import { fmt, fmt2, signed, tone, signPct } from './lib';
 
 // 실계좌 봇 (2026-12-02): 개미 팀이 사용자 한도 안에서 하루 안에 사고판다. 켜는 것(자동)만 비밀번호.
 // 2026-12-03: 같은 카드를 미국 봇(autotrade_us.py)도 쓴다: market='us' 이면 주소·돈 모양(달러)·시간 글자만 바뀐다.
@@ -204,8 +204,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
                 <li key={p.code}>
                   <b>{p.name}</b> <span className="num">{p.qty}주 · 진입 {won(p.avg)}</span>
                   <span className={`num ${tone(pct)}`}>
-                    {pct >= 0 ? '+' : ''}
-                    {pct.toFixed(2)}%
+                    {signPct(pct)}
                   </span>
                   <small className="sub">
                     손절 -{p.stopPct}% · 목표 +{p.targetPct}%{p.since ? ` · ${t16(p.since)} 부터` : ''}

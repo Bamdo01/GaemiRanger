@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Candle } from './data';
-import { fmt as fmtInt, shares } from './lib';
+import { fmt as fmtInt, shares, signPct } from './lib';
 
 // 캔들 차트 (SVG). 위는 가격과 이동평균, 아래는 거래량. 오른쪽에 가격 눈금.
 const PRICE_H = 340;
@@ -72,8 +72,7 @@ export default function Chart({ candles, label, fmt = fmtInt }: { candles: Candl
           <span>고 {fmt(hk.h)}</span>
           <span>저 {fmt(hk.l)}</span>
           <span className={chg > 0 ? 'up' : chg < 0 ? 'dn' : ''}>
-            종 {fmt(hk.c)} ({chg > 0 ? '+' : ''}
-            {chg.toFixed(2)}%)
+            종 {fmt(hk.c)} ({signPct(chg)})
           </span>
           <span>거래량 {shares(hk.v)}</span>
           {g &&

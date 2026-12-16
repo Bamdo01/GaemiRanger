@@ -11,7 +11,7 @@ import AutoTradeCard from './AutoTradeCard';
 import LivePerf from './LivePerf';
 import { MoveMoney } from './HarnessParts';
 import { dayLabel, MARKET_NAME, pctText, ROLE_NAME, stamp, toneOf, useCompany, type BossNote, type Criterion, type CurvePt, type Meeting, type MeetingPage, type TeamCard, type Talk, type Verify } from './company';
-import { fmt } from './lib';
+import { fmt, signed } from './lib';
 import Icon from './Icon';
 import { Empty, ErrorBox, Loading, Modal, Progress, scrollToEnd, usePageTitle } from './ui';
 
@@ -129,7 +129,7 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
               <span>{members.length}마리</span>
               {isLive && live && live.equity !== null && (
                 <span>
-                  <span className="badge real">진짜 돈</span> 평가 {fmt(live.equity)}원{live.pnlDay !== null ? ` · 오늘 ${live.pnlDay > 0 ? '+' : ''}${fmt(live.pnlDay)}원` : ''}
+                  <span className="badge real">진짜 돈</span> 평가 {fmt(live.equity)}원{live.pnlDay !== null ? ` · 오늘 ${signed(live.pnlDay)}원` : ''}
                 </span>
               )}
               {!a.pending && <span className={isLive ? 'sub' : ''}>지켜보기 {fmt(a.value.total)}원</span>}
