@@ -13,7 +13,7 @@ export const tone = (v: number) => (v > 0 ? 'up' : v < 0 ? 'dn' : 'flat');
 // ---------- 히트맵 색: 상승 초록, 하락 빨강, ±3%에서 가장 진함 ----------
 type RGB = [number, number, number];
 const HEAT: Record<Palette, { base: RGB; up: RGB; dn: RGB; dark: string; light: string }> = {
-  night: { base: [46, 56, 82], up: [44, 172, 100], dn: [214, 76, 82], dark: '#0f1424', light: '#ffffff' },
+  night: { base: [46, 56, 82], up: [44, 172, 100], dn: [214, 76, 82], dark: '#09090b', light: '#ffffff' },
 };
 /** scale: 이 %에서 가장 진하다 (오늘 등락률 3, 내 수익률 30) */
 export function heatColor(pct: number, palette: Palette, scale = 3): { bg: string; ink: string } {

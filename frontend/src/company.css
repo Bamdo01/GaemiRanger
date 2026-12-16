@@ -7,7 +7,7 @@
 .ui-back { position: fixed; inset: 0; z-index: 70; display: flex; align-items: flex-end; justify-content: center; background: rgba(5, 8, 18, 0.62); }
 .ui-modal { width: min(520px, 100%); max-height: 90vh; overflow: auto; padding: 16px 16px calc(18px + env(safe-area-inset-bottom)); background: var(--panel); border: 1px solid var(--line); border-radius: 22px 22px 0 0; box-shadow: 0 -10px 40px rgba(0, 0, 0, 0.5); animation: ui-up 0.18s ease-out; outline: none; }
 .ui-modal-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-.ui-modal-head h2 { margin: 0; font-family: Jua, Pretendard, sans-serif; font-weight: 400; font-size: 20px; }
+.ui-modal-head h2 { margin: 0; font-weight: 800; letter-spacing: -0.02em; font-size: 20px; }
 @keyframes ui-up { from { transform: translateY(18px); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (min-width: 761px) { .ui-back { align-items: center; } .ui-modal { border-radius: 22px; } }
 @media (prefers-reduced-motion: reduce) { .ui-modal { animation: none; } }
@@ -34,7 +34,7 @@
 .badge.bot { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 11px; text-decoration: none; white-space: nowrap; }
 .badge.bot.watch { border-color: var(--accent); color: var(--accent); }
 .badge.bot.live { border-color: var(--dn); color: var(--dn); }
-.badge.bot.halt { border-color: var(--dn); background: var(--dn); color: #0f1424; }
+.badge.bot.halt { border-color: var(--dn); background: var(--dn); color: #09090b; }
 
 /* ---------- 조직도 ---------- */
 .co-org { display: flex; flex-direction: column; gap: 14px; }
@@ -49,7 +49,7 @@
 .co-dept { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .co-dept > header { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; padding-left: 10px; border-left: 4px solid var(--accent); }
 .co-dept.live > header { border-left-color: var(--dn); }
-.co-dept h2 { margin: 0; font-family: Jua, Pretendard, sans-serif; font-weight: 400; font-size: 20px; }
+.co-dept h2 { margin: 0; font-weight: 800; letter-spacing: -0.02em; font-size: 20px; }
 .co-none { margin: 0; padding: 18px 14px; text-align: center; color: var(--sec); border: 1px dashed var(--line); border-radius: 16px; line-height: 1.55; }
 .co-teams { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .co-team { display: flex; flex-direction: column; min-width: 0; overflow: hidden; border-radius: 18px; background: var(--panel); border: 1px solid var(--line); }

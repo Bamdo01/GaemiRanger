@@ -14,7 +14,6 @@ import StockPage, { StockHome } from './StockPage';
 import { useCardTables } from './cardTables';
 import { useIsMobile, usePalette } from './hooks';
 import Icon from './Icon';
-import { NO_GAME_KEY } from './game/prefs';
 
 const MENU: [string, string][] = [
   ['market', '시장'],
@@ -22,12 +21,12 @@ const MENU: [string, string][] = [
   ['order', '주문'],
   ['assets', '내 자산'],
   ['rules', '규칙'],
-  ['ants', '개미'],
+  ['ants', '봇'],
   ['log', '기록'],
   ['settings', '설정'],
 ];
 
-export default function App({ embedded = false }: { embedded?: boolean } = {}) {
+export default function App(_: { embedded?: boolean } = {}) {
   const palette = usePalette();
   const { status, live, checked, refresh } = useServer();
   const mode = useMode();
@@ -45,8 +44,9 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   return (
     <div className="app">
       <header className="top">
-        <Link to={mobile ? '/assets' : '/market'} className="brand">
-          개미레인저
+        <Link to={mobile ? '/assets' : '/market'} className="brand" aria-label="Ranger 처음으로">
+          <span className="brand-orb" aria-hidden />
+          Ranger
         </Link>
         <span className="top-title">{MENU.find(([id]) => loc.pathname.startsWith(`/${id}`))?.[1] ?? ''}</span>
         <nav aria-label="주 메뉴" className="nav">
@@ -57,11 +57,6 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
           ))}
         </nav>
         <span className="grow" />
-        {!mobile && !embedded && (
-          <a href="#/game" className="btn sm" title="게임 화면으로 보기" onClick={() => localStorage.removeItem(NO_GAME_KEY)}>
-            게임으로 보기
-          </a>
-        )}
         {bot && bot.mode !== 'off' && (
           <Link to="/ants?bot=1" className={`badge bot ${bot.halted ? 'halt' : bot.mode}`} aria-label={`실계좌 봇 ${bot.mode === 'live' ? '자동' : '주문 멈춤'}${bot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
             봇 {bot.mode === 'live' ? '자동' : '주문 멈춤'}
@@ -180,7 +175,7 @@ const TABS: [string, string, string][] = [
   ['assets', '내 자산', 'wallet'],
   ['market', '시장', 'grid'],
   ['stock', '종목', 'chart'],
-  ['ants', '개미', 'ant'],
+  ['ants', '봇', 'ant'],
 ];
 const MORE: [string, string][] = [
   ['rules', '규칙'],
