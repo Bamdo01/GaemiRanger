@@ -34,7 +34,7 @@
 .badge.bot { display: inline-flex; align-items: center; min-height: 30px; padding: 4px 11px; text-decoration: none; white-space: nowrap; }
 .badge.bot.watch { border-color: var(--accent); color: var(--accent); }
 .badge.bot.live { border-color: var(--dn); color: var(--dn); }
-.badge.bot.halt { border-color: var(--dn); background: var(--dn); color: #09090b; }
+.badge.bot.halt { border-color: var(--dn); background: var(--dn); color: #0f1424; }
 
 /* ---------- 조직도 ---------- */
 .co-org { display: flex; flex-direction: column; gap: 14px; }

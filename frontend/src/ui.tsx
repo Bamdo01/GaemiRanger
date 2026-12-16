@@ -99,7 +99,7 @@ export function Progress({ value, max, label, tone }: { value: number; max: numb
 export function usePageTitle(title: string) {
   useEffect(() => {
     const before = document.title;
-    document.title = title ? `${title} · Ranger` : 'Ranger';
+    document.title = title ? `${title} · 개미레인저` : '개미레인저';
     return () => {
       document.title = before;
     };

@@ -46,9 +46,8 @@ export default function App(_: { embedded?: boolean } = {}) {
   return (
     <div className="app">
       <header className="top">
-        <Link to={mobile ? '/assets' : '/home'} className="brand" aria-label="Ranger 처음으로">
-          <span className="brand-orb" aria-hidden />
-          Ranger
+        <Link to={mobile ? '/assets' : '/home'} className="brand" aria-label="개미레인저 처음으로">
+          개미레인저
         </Link>
         <span className="top-title">{MENU.find(([id]) => loc.pathname.startsWith(`/${id}`))?.[1] ?? ''}</span>
         <nav aria-label="주 메뉴" className="nav">
