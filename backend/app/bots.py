@@ -7,7 +7,11 @@
   tagline, job, personality, voice, philosophy, motto, likes, dislikes, risk(0~100), color(0~7)
 """
 
+import logging
+
 from . import ants
+
+log = logging.getLogger(__name__)
 
 BOTS: list[dict] = [
     {
@@ -47,12 +51,17 @@ BOTS: list[dict] = [
 
 
 def sync(data: dict) -> list[str]:
-    """BOTS 중 아직 없는 봇을 만든다. 만든 봇 이름 목록을 돌려준다 (저장은 부른 쪽이)"""
+    """BOTS 중 아직 없는 봇을 만든다. 만든 봇 이름 목록을 돌려준다 (저장은 부른 쪽이). 잘못된 줄은 건너뛴다"""
     have = {a.get("name") for a in data.get("ants") or []}
     made = []
     for b in BOTS:
         if b["name"] in have:
             continue
-        ants.create(dict(b), by="개발자")
+        try:
+            ants.create(dict(b), by="개발자")
+        except (ValueError, KeyError) as e:
+            # 개발자가 잘못 적은 줄 하나 때문에 서버가 못 뜨면 안 된다: 그 봇만 건너뛰고 기록한다
+            log.error("봇 목록 '%s' 을(를) 만들 수 없어 건너뜁니다: %s", b.get("name"), e)
+            continue
         made.append(b["name"])
     return made

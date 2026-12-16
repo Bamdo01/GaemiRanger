@@ -203,3 +203,54 @@ def test_draft_card_can_be_dropped_and_view_shows_chat_and_routine_info(client, 
     assert ants.view(ant)["routineN"] == 1 and ants.view(ant)["nextRoutine"] == r["nextRun"]
     r["enabled"] = False
     assert ants.view(ant)["nextRoutine"] is None
+
+
+# ---------- 홈 질문(대화 API) 오류 길 ----------
+def test_chat_api_error_paths(client, monkeypatch, ant):
+    ai_with(monkeypatch)
+    monkeypatch.setattr(ai, "configured", lambda: True)
+    url = f"/api/ants/{ant['id']}/chat"
+    r = client.post("/api/ants/없는봇/chat", json={"text": "안녕"})
+    assert r.status_code == 404 and "봇" in r.json()["detail"] and "개미" not in r.json()["detail"]
+    assert client.post(url, json={}).status_code == 422  # 본문에 text 가 없음
+    assert client.post(url, content="글자만", headers={"content-type": "application/json"}).status_code == 422
+    too_long = client.post(url, json={"text": "가" * (ants.CHAT_TEXT_MAX + 1)})
+    assert too_long.status_code == 400 and str(ants.CHAT_TEXT_MAX) in too_long.json()["detail"]
+    from app import bots
+
+    free = ants.get_by_name(bots.BOTS[0]["name"])  # 팀에 안 든 도우미 봇
+    ants.set_status(free, "rest")
+    rest = client.post(f"/api/ants/{free['id']}/chat", json={"text": "안녕"})
+    assert rest.status_code == 400 and "휴직" in rest.json()["detail"]
+    assert not any(x["kind"] == "chat_user" for x in free.get("feed") or [])  # 실패한 말은 소식에 남지 않음
+
+
+def test_chat_api_keeps_working_when_ai_gives_nothing(client, monkeypatch, ant):
+    """AI 가 빈 답을 주면 안내 문구로 답하고, 말은 한 번으로 센다"""
+    monkeypatch.setattr(ai, "configured", lambda: True)
+
+    async def nothing(system, prompt, *a, **k):
+        return None  # 실제로는 예외지만, 빈 값이 와도 500 이 되면 안 된다
+
+    monkeypatch.setattr(ai, "ask_optional", nothing)
+    r = client.post(f"/api/ants/{ant['id']}/chat", json={"text": "안녕"})
+    assert r.status_code == 200 and "답을 받지 못했어요" in r.json()["reply"]["text"]
+
+
+def test_chat_api_ignores_quote_failures(client, monkeypatch, ant):
+    """종목 시세를 못 받아도 대화는 된다 (그 종목 줄만 빠짐)"""
+    from app import stockctx
+
+    monkeypatch.setattr(ai, "configured", lambda: True)
+    prompts = ai_with(monkeypatch)
+    monkeypatch.setattr(stockctx, "find", lambda text: [{"code": "005930", "name": "삼성전자", "market": "코스피"}])
+    calls = []
+
+    async def boom(code):
+        calls.append(code)
+        raise RuntimeError("시세 서버 다운")
+
+    monkeypatch.setattr(market, "quote_fast", boom)
+    r = client.post(f"/api/ants/{ant['id']}/chat", json={"text": "삼성전자 어때?"})
+    assert r.status_code == 200 and calls == ["005930"]
+    assert not any("질문에 나온 종목" in p for p in prompts)

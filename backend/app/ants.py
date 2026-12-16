@@ -464,9 +464,9 @@ async def chat(ant: dict, text: str, ctx: str) -> dict:
     with ai.tag("개미 대화"):
         raw = await ai.ask_optional(chat_system(ant), _chat_prompt(ant, text, ctx), 900)  # 하루 한도에서 하네스 몫은 남긴다
     try:
-        d = harness._parse(raw, need_orders=False)
+        d = harness._parse(raw or "", need_orders=False)
     except (ValueError, KeyError):
-        d = {"reply": raw}
+        d = {"reply": raw or ""}
     reply = str(d.get("reply") or "").strip()[:1500] or "(답을 받지 못했어요. 다시 말해 주세요)"
     draft = None
     if d.get("routine"):

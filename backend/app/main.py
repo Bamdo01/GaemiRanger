@@ -761,7 +761,7 @@ def new_ant(b: AntIn):
 def put_ant(ant_id: str, b: AntIn):
     x = ants.get(ant_id)
     if not x:
-        raise HTTPException(404, "없는 개미입니다")
+        raise HTTPException(404, "없는 봇입니다")
     try:
         ants.update(x, {k: v for k, v in b.model_dump(exclude_none=True).items() if not (k == "name" and not v)})
     except ValueError as e:
@@ -777,7 +777,7 @@ def put_ant(ant_id: str, b: AntIn):
 def ant_status(ant_id: str, b: AntStatus):
     x = ants.get(ant_id)
     if not x:
-        raise HTTPException(404, "없는 개미입니다")
+        raise HTTPException(404, "없는 봇입니다")
     try:
         ants.set_status(x, b.status)
     except ValueError as e:
@@ -816,7 +816,7 @@ class RoutineIn(BaseModel):
 def _ant_or_404(ant_id: str) -> dict:
     x = ants.get(ant_id)
     if not x:
-        raise HTTPException(404, "없는 개미입니다")
+        raise HTTPException(404, "없는 봇입니다")
     return x
 
 
@@ -892,14 +892,14 @@ async def run_routine(ant_id: str, rid: str):
 async def ant_chat(ant_id: str, b: AntChat):
     x = ants.get(ant_id)
     if not x:
-        raise HTTPException(404, "없는 개미입니다")
+        raise HTTPException(404, "없는 봇입니다")
     if not ai.configured():
         raise HTTPException(503, "AI 가 연결돼 있지 않습니다")
     try:
         r = await ants.chat(x, b.text, _ant_context() + await stockctx.context(b.text))
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
-    activity.log("ai", f"개미 대화: {x['name']}")
+    activity.log("ai", f"봇 대화: {x['name']}")
     return r
 
 
@@ -907,7 +907,7 @@ async def ant_chat(ant_id: str, b: AntChat):
 def ant_feed(ant_id: str, before: str = "", limit: int = 30):
     x = ants.get(ant_id)
     if not x:
-        raise HTTPException(404, "없는 개미입니다")
+        raise HTTPException(404, "없는 봇입니다")
     return ants.feed_page(x, before, limit)
 
 
