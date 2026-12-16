@@ -12,7 +12,7 @@ import LedgerDrawer, { type Candidate, type Prefill } from './LedgerDrawer';
 import { LiveBadge, MovesCard, useFlash } from './Moves';
 import { checksOf, qtyText, usePortfolio, type Portfolio, type Row } from './portfolio';
 import { Seg, type Opt } from './Pickers';
-import { Modal } from './ui';
+import { Modal, Pending } from './ui';
 
 // 내 자산: 보기 버튼 없이 한 화면 (2026-11-18). 위 요약 줄, 왼쪽 히트맵, 오른쪽 점검, 아래 표.
 // 히트맵은 업종으로 묶고, 칸에 보여 줄 값(색과 %)만 고른다. 묶음 고르기와 그룹 편집은 2026-11-18 뺐다.
@@ -73,7 +73,7 @@ export default function AssetsPage({ palette }: { palette: Palette }) {
   if (!port.loaded)
     return (
       <div className="assets">
-        <div className="empty">{port.error ? `잔고를 불러오지 못했습니다: ${port.error}` : '잔고를 불러오는 중입니다…'}</div>
+        <Pending error={port.error} label="잔고를 불러오는 중" />
       </div>
     );
 

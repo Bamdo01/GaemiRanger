@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { Pending } from './ui';
 import { Link, useSearchParams } from 'react-router-dom';
 import { usePoll, useServer } from './api';
 
@@ -85,9 +86,9 @@ export default function LogPage() {
           </div>
           <input className="in log-q" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="찾기 (종목, 거절, IP …)" aria-label="기록에서 찾기" />
         </div>
-        {srv.error && <p className="o-warn">기록을 불러오지 못했습니다: {srv.error}</p>}
+        {srv.error && srv.data && <p className="o-warn">기록을 불러오지 못했습니다: {srv.error}</p>}
         {!srv.data ? (
-          <p className="sub">불러오는 중…</p>
+          <Pending error={srv.error} />
         ) : items.length === 0 ? (
           <p className="sub">이 조건에 맞는 기록이 없습니다.</p>
         ) : (

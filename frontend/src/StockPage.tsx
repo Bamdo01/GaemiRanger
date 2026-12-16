@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Pending } from './ui';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { post, useMode, usePoll, useServer } from './api';
 import Chart from './Chart';
@@ -79,7 +80,7 @@ function KrStockPage() {
     return (
       <div className="soon">
         <h1>{code}</h1>
-        <p>{live ? (detail.error ? `불러오지 못했습니다: ${detail.error}` : '불러오는 중…') : '예시 데이터에 없는 종목입니다. 지금은 코스피 시가총액 상위 50종목만 있습니다.'}</p>
+        {live ? <Pending error={detail.error} /> : <p>예시 데이터에 없는 종목입니다. 지금은 코스피 시가총액 상위 50종목만 있습니다.</p>}
       </div>
     );
 

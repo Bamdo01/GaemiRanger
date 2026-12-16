@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Pending } from './ui';
 import { api, del, post, put, refreshAll, usePoll } from './api';
 import { fmt } from './lib';
 
@@ -137,7 +138,7 @@ export default function LedgerDrawer({ open, prefill, onClose, candidates }: { o
       )}
       <div className="dr-body">
         {!v ? (
-          <p className="sub">{srv.error ? `불러오지 못했습니다: ${srv.error}` : '불러오는 중…'}</p>
+          <Pending error={srv.error} />
         ) : shown === 'accounts' ? (
           <Accounts v={v} run={run} busy={busy} first={noAccount} onMade={() => setTab('new')} />
         ) : shown === 'list' ? (

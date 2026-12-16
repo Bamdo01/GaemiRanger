@@ -9,7 +9,7 @@ import { AntStats, type Ant } from './AntsDex';
 import { fmtAt, markSeen, type FeedKind } from './antsUtil';
 import { useHarness, type View } from './HarnessPage';
 import Icon from './Icon';
-import { scrollToEnd } from './ui';
+import { scrollToEnd, Pending } from './ui';
 
 // 개미 한 마리의 방 (2026-12-01): 위에 얼굴·이름, 탭 [소식 | 프로필 | 루틴 | 성적].
 // 2026-12-07 리메이크: 탭 셋 [소식 | 성적 | 설정], 설정 = 프로필 + 루틴. 팀에서 들어왔으면(?from=팀) 뒤로 가기가 그 팀으로
@@ -38,7 +38,7 @@ export default function AntRoom() {
   if (!h.data)
     return (
       <div className="soon">
-        <p>{h.error ? `불러오지 못했습니다: ${h.error}` : '불러오는 중…'}</p>
+        <Pending error={h.error} />
       </div>
     );
   const a = h.data.ants.find((g) => g.id === id);

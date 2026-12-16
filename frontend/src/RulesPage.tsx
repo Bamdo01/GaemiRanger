@@ -4,7 +4,7 @@ import { del, post, put, refreshAll, useMode, usePoll, useServer, useStream } fr
 import { fmt } from './lib';
 import { useMarket, useHoldings } from './hooks';
 import Rulebook from './Rulebook';
-import { usePageTitle } from './ui';
+import { usePageTitle, Pending } from './ui';
 
 // 규칙: 걸어 두면 서버가 실시간 시세로 지켜보다가 실행한다. 정의서 docs/pages/rules.md
 // 실행 방식 (2026-11-23 사용자: 추천안): 매도 규칙은 알림만/확인 후 주문/자동 주문, 매수는 항상 확인, 알림은 알림만
@@ -169,7 +169,7 @@ function MyRules() {
           <h2>규칙</h2>
         </div>
         {!v ? (
-          <p className="sub">{srv.error ? `불러오지 못했습니다: ${srv.error}` : '불러오는 중…'}</p>
+          <Pending error={srv.error} />
         ) : v.rules.length === 0 ? (
           <div className="empty">
             <button type="button" className="btn pri" onClick={() => setDrawer('')}>

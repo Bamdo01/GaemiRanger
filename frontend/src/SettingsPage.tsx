@@ -6,7 +6,7 @@ import AiLimitCard from './AiLimitCard';
 import { AlertSettings } from './Alerts';
 import { GuardSettings } from './Guard';
 import NotifyCard from './NotifyCard';
-import { usePageTitle } from './ui';
+import { usePageTitle, Pending } from './ui';
 
 // 설정: 비상 정지(C3), 주문 한도(C1), 로그인(C6), 연결 상태, 화면·모드(C5)
 // 한도를 바꾸거나 비상 정지를 풀 때, 모든 기기 로그아웃은 비밀번호를 다시 받는다. 비상 정지 켜기는 바로
@@ -45,7 +45,7 @@ export default function SettingsPage() {
         <p>설정은 서버에 저장됩니다. 서버에 연결해 로그인하면 바꿀 수 있습니다.</p>
       </div>
     );
-  if (!s) return <div className="orders"><p className="sub">{srv.error ? `불러오지 못했습니다: ${srv.error}` : '불러오는 중…'}</p></div>;
+  if (!s) return <div className="orders"><Pending error={srv.error} /></div>;
   const done = async (m: string) => {
     setMsg(m);
     refreshAll();

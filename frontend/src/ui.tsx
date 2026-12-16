@@ -76,6 +76,11 @@ export function ErrorBox({ msg, onRetry }: { msg: string; onRetry?: () => void }
   );
 }
 
+/** 화면 전체가 아직 없을 때: 오류가 있으면 오류 상자, 아니면 회색 줄. 화면마다 같은 모양 */
+export function Pending({ error, onRetry, rows = 4, label }: { error?: string | null; onRetry?: () => void; rows?: number; label?: string }) {
+  return error ? <ErrorBox msg={error} onRetry={onRetry} /> : <Loading rows={rows} label={label} />;
+}
+
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return (
     <div className="ui-empty">

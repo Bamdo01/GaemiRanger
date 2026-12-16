@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Pending } from './ui';
 import { Link, useSearchParams } from 'react-router-dom';
 import { post, refreshAll, useMode, usePoll, useServer } from './api';
 import { tickOf } from './data';
@@ -120,9 +121,9 @@ export default function OrderPage() {
             {msg}
           </p>
         )}
-        {srv.error && <p className="o-warn">주문을 불러오지 못했습니다: {srv.error}</p>}
+        {srv.error && d && <p className="o-warn">주문을 불러오지 못했습니다: {srv.error}</p>}
         {!d ? (
-          <p className="sub">불러오는 중…</p>
+          <Pending error={srv.error} />
         ) : d.orders.length === 0 ? (
           <div className="empty">
             <p>{tab === 'open' ? '미체결 주문이 없습니다.' : tab === 'today' ? '오늘 낸 주문이 없습니다.' : '이 기간에 낸 주문이 없습니다.'}</p>

@@ -4,7 +4,7 @@ import AntFace from './AntFace';
 import AntRoom, { AntRoomView } from './AntRoom';
 import { useHarness, type View } from './HarnessPage';
 import OrgView from './OrgView';
-import { usePageTitle } from './ui';
+import { usePageTitle, Pending } from './ui';
 import { useIsMobile } from './hooks';
 import type { Ant } from './AntsDex';
 import TodayView from './TodayView';
@@ -47,7 +47,7 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   if (!h.data)
     return (
       <div className="soon">
-        <p>{h.error ? `불러오지 못했습니다: ${h.error}` : '불러오는 중…'}</p>
+        <Pending error={h.error} />
       </div>
     );
   const x = h.data;
