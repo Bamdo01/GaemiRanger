@@ -77,3 +77,12 @@ export function until(iso: string | null | undefined, now: number = Date.now()):
   if (min < 60 * 48) return `${Math.floor(min / 60)}시간 뒤`;
   return `${Math.floor(min / 1440)}일 뒤`;
 }
+
+/** 처음 누를 질문 (역할마다 3개). 누르면 바로 보낸다 */
+export const STARTERS: Record<string, string[]> = {
+  strategist: ['오늘 시장 어때?', '내 자산 한 줄 요약', '지금 현금 비중 괜찮아?'],
+  analyst: ['내 보유 종목 점검해 줘', '삼성전자 어때?', '가장 크게 오른 보유 종목은?'],
+  risk: ['내 자산에서 가장 위험한 곳', '손절 규칙 점검해 줘', '한 종목에 쏠려 있어?'],
+  manager: ['오늘 뭘 하면 좋을까?', '내 규칙 중 고칠 것', '이번 주 정리해 줘'],
+};
+export const startersOf = (role: string): string[] => STARTERS[role] ?? STARTERS.strategist;

@@ -5,13 +5,14 @@ import AntFace from './AntFace';
 import type { Ant } from './AntsDex';
 import { useHarness } from './HarnessPage';
 import { useMarket } from './hooks';
-import { ago } from './antsUtil';
+import { ago, startersOf } from './antsUtil';
 import { fmt2, signPct, tone } from './lib';
 import { usePageTitle } from './ui';
 
 // 홈 (2026-12-16 뮤즈 리디자인): 봇에게 묻는 큰 입력창, 봇 고르기 알약, 지수 한 줄, 봇들의 최근 소식.
 // 보내면 그 봇 방으로 간다 (대화는 방의 소식에 남는다).
-const byRecent = (a: Ant, b: Ant) => ((a.last?.at ?? '') < (b.last?.at ?? '') ? 1 : -1);
+// 도우미 봇(개발자가 더한 것)이 맨 앞, 그다음 최근 소식 순
+const byRecent = (a: Ant, b: Ant) => (a.by === '개발자') !== (b.by === '개발자') ? (a.by === '개발자' ? -1 : 1) : (a.last?.at ?? '') < (b.last?.at ?? '') ? 1 : -1;
 
 export default function HomePage() {
   usePageTitle('홈');
@@ -25,8 +26,8 @@ export default function HomePage() {
   const [msg, setMsg] = useState('');
   const bots = (h.data?.ants ?? []).filter((a) => a.status === 'active').sort(byRecent);
   const bot = bots.find((a) => a.id === pick) ?? bots[0];
-  const send = async () => {
-    const t = text.trim();
+  const send = async (q?: string) => {
+    const t = (q ?? text).trim();
     if (!t || !bot || busy) return;
     setBusy(true);
     setMsg('');
@@ -80,6 +81,15 @@ export default function HomePage() {
             </button>
           </div>
         </form>
+        {bot && !text && (
+          <div className="home-chips" role="group" aria-label="질문 고르기">
+            {startersOf(bot.role).map((q) => (
+              <button key={q} type="button" disabled={busy} onClick={() => void send(q)}>
+                {q}
+              </button>
+            ))}
+          </div>
+        )}
         {msg && <p className="o-warn">{msg}</p>}
       </div>
 

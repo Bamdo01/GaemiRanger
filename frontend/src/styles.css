@@ -1056,3 +1056,9 @@ button.tb-open:hover { background: rgba(255, 255, 255, 0.04); border-radius: 14p
 .rl-x { border: 0; background: none; color: var(--sec); font-size: 20px; line-height: 1; cursor: pointer; }
 .rl-x:hover { color: var(--dn); }
 .pending-card .card-head .sub { display: none; }
+
+/* 첫 질문 칩 (2026-12-16 봇 쓸 만하게) */
+.home-chips, .cb-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+.home-chips button, .cb-chips button { height: 34px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line); background: var(--panel); color: var(--sec); font-size: 13px; font-weight: 600; cursor: pointer; transition: color 0.15s, border-color 0.15s; }
+.home-chips button:hover, .cb-chips button:hover { color: var(--ink); border-color: var(--sec); }
+.home-chips button:disabled { opacity: 0.5; cursor: default; }

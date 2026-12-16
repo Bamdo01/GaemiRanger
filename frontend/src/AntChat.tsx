@@ -1,3 +1,4 @@
+import { startersOf } from './antsUtil';
 import { useEffect, useRef, useState } from 'react';
 import { del, post, refreshAll, usePoll } from './api';
 import type { Ant } from './AntsDex';
@@ -36,6 +37,23 @@ export function ChatBar({ a, left, busy, onSend }: { a: Ant; left: number; busy:
         <p className="o-warn" role="alert">
           {err}
         </p>
+      )}
+      {!text && !busy && !rest && (
+        <div className="cb-chips" role="group" aria-label="질문 고르기">
+          {startersOf(a.role).map((q) => (
+            <button
+              key={q}
+              type="button"
+              onClick={async () => {
+                setErr('');
+                const e = await onSend(q);
+                if (e) setErr(e);
+              }}
+            >
+              {q}
+            </button>
+          ))}
+        </div>
       )}
       <div className="cb-row">
         <textarea

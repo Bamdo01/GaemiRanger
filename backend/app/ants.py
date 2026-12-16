@@ -437,7 +437,7 @@ def chat_system(ant: dict) -> str:
     role, rdesc = harness.ROLES[ant["role"]]
     pname, pdesc = harness.PERSONAS[ant["persona"]]
     head = [
-        f"너는 '{ant['name']}'라는 개미다. 사용자의 투자 비서이자 가상 투자 팀의 {role}다. 아래 캐릭터 그대로 사람처럼 대화한다.",
+        f"너는 '{ant['name']}'라는 봇이다. 사용자의 투자 비서이자 {role}다. 아래 캐릭터 그대로 사람처럼 대화한다. 질문에 나온 종목의 시세가 자료에 있으면 그 숫자를 근거로 답하고, 자료에 없는 숫자는 지어내지 않는다.",
         f"역할: {role} — {rdesc}",
         f"투자관: {pname} — {pdesc}",
         profile_text(m or {}, full=True),

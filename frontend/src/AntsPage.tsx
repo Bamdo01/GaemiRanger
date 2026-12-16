@@ -100,9 +100,11 @@ function AntList({ x, selected = '' }: { x: View; reload?: () => void; selected?
   const rest = x.ants.filter((a) => a.status === 'rest').sort(byRecent);
   const open = (id: string) => nav(`/ants/people/${id}`);
   // 팀별로 묶는다. 한 개미가 여러 팀에 있으면 팀마다 나온다
+  const helpers = active.filter((a) => a.by === '개발자');
   const groups: { key: string; name: string; ants: Ant[] }[] = [
-    ...x.accounts.map((t) => ({ key: t.id, name: t.name, ants: active.filter((a) => a.teams.some((m) => m.id === t.id)) })),
-    { key: '-', name: '소속 없음', ants: active.filter((a) => a.teams.length === 0) },
+    { key: 'helper', name: '도우미', ants: helpers },
+    ...x.accounts.map((t) => ({ key: t.id, name: t.name, ants: active.filter((a) => a.by !== '개발자' && a.teams.some((m) => m.id === t.id)) })),
+    { key: '-', name: '소속 없음', ants: active.filter((a) => a.by !== '개발자' && a.teams.length === 0) },
   ].filter((g) => g.ants.length > 0);
   return (
     <div className="al">

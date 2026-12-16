@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import activity, ai, alerts, ants, auth, autotrade, autotrade_us, company, evolve, guard, config, harness, ledger, market, notify, orders, prices, realtime, routines, rules, settings, stockdata, telegram, usorders, views
+from . import activity, ai, alerts, ants, auth, autotrade, autotrade_us, company, evolve, guard, config, harness, ledger, market, notify, orders, prices, realtime, routines, rules, settings, stockctx, stockdata, telegram, usorders, views
 from .kis import URGENT, KISError, kis
 from .universe import UNIVERSE
 
@@ -896,7 +896,7 @@ async def ant_chat(ant_id: str, b: AntChat):
     if not ai.configured():
         raise HTTPException(503, "AI 가 연결돼 있지 않습니다")
     try:
-        r = await ants.chat(x, b.text, _ant_context())
+        r = await ants.chat(x, b.text, _ant_context() + await stockctx.context(b.text))
     except ValueError as e:
         raise HTTPException(400, str(e)) from e
     activity.log("ai", f"개미 대화: {x['name']}")
