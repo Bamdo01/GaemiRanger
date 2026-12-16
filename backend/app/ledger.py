@@ -11,7 +11,7 @@ import json
 import os
 import re
 import time
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import HTTPException
 from pydantic import BaseModel
@@ -48,8 +48,14 @@ class RecordIn(BaseModel):
 def load() -> dict:
     try:
         d = json.loads(FILE.read_text("utf-8"))
+    except FileNotFoundError:
+        d = {}
     except (OSError, ValueError):
         d = {}
+        try:  # 읽을 수 없는 파일을 빈 값으로 덮어쓰지 않는다: 원본을 옆에 보관
+            FILE.replace(FILE.with_name(f"{FILE.name}.corrupt-{datetime.now().strftime('%Y%m%d-%H%M%S')}"))
+        except OSError:
+            pass
     d.setdefault("accounts", [])
     d.setdefault("records", [])
     d.setdefault("prices", {})

@@ -9,7 +9,8 @@ const ROUTES = ['/home', '/market', '/stock/005930', '/stock/AAPL', '/order', '/
 (async () => {
   const b = await chromium.launch();
   const bad = [];
-  for (const [w, h] of [[1280, 800], [1024, 768], [1920, 1080]]) {
+  const SIZES = (process.env.SIZES || '1280x800,1024x768,1920x1080').split(',').map((x) => x.split('x').map(Number)); // 예: SIZES=853x600,2560x1440
+  for (const [w, h] of SIZES) {
     const p = await b.newPage({ viewport: { width: w, height: h } });
     const errs = [];
     p.on('console', (m) => { if (m.type() === 'error' && !/ERR_TUNNEL|Failed to load resource/.test(m.text())) errs.push(m.text()); });
@@ -29,12 +30,23 @@ const ROUTES = ['/home', '/market', '/stock/005930', '/stock/AAPL', '/order', '/
           const r = el.getBoundingClientRect();
           if (r.width && r.right > innerWidth + 1 && !el.closest('.mbar-run')) over.push(el.tagName + '.' + String(el.className).slice(0, 30));
         });
+        // 서로 겹치는 칸: 패널·카드끼리 (한쪽이 다른 쪽 안에 든 것은 제외) 면적 200px² 넘게 겹치면
+        const boxes = [...document.querySelectorAll('.st3-col, .panel, .card, .home-card, .co-team, .al-group, .sum-item, .st-head, .stock-order, .rl-group')]
+          .filter((el) => { const cs = getComputedStyle(el); return cs.display !== 'none' && cs.visibility !== 'hidden' && cs.position !== 'fixed' && el.offsetWidth > 20 && el.offsetHeight > 20; });
+        const lap = [];
+        for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) {
+          const a = boxes[i], b = boxes[j];
+          if (a.contains(b) || b.contains(a)) continue;
+          const ra = a.getBoundingClientRect(), rb = b.getBoundingClientRect();
+          const w = Math.min(ra.right, rb.right) - Math.max(ra.left, rb.left), h = Math.min(ra.bottom, rb.bottom) - Math.max(ra.top, rb.top);
+          if (w > 8 && h > 8 && w * h > 200) lap.push(String(a.className).slice(0, 18) + '×' + String(b.className).slice(0, 18));
+        }
         const text = document.body.innerText.trim();
-        return { hScroll: de.scrollWidth > innerWidth + 1, over: [...new Set(over)].slice(0, 4), len: text.length, ants: (text.match(/개미/g) || []).length };
+        return { lap: [...new Set(lap)].slice(0, 3), hScroll: de.scrollWidth > innerWidth + 1, over: [...new Set(over)].slice(0, 4), len: text.length, ants: (text.match(/개미/g) || []).length };
       });
       const name = `${w}${r.replace(/[\/?=&]/g, '_')}.png`;
       await p.screenshot({ path: `${out}/${name}` });
-      if (errs.length || info.hScroll || info.len < 40) bad.push({ w, r, errs: errs.slice(0, 2), hScroll: info.hScroll, over: info.over, len: info.len });
+      if (errs.length || info.hScroll || info.len < 40 || info.lap.length) bad.push({ w, r, errs: errs.slice(0, 2), hScroll: info.hScroll, over: info.over, len: info.len, lap: info.lap });
       if (info.ants) console.log(`참고 ${w} ${r}: '개미' 글자 ${info.ants}개`);
     }
     await p.close();

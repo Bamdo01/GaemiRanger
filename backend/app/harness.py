@@ -107,7 +107,11 @@ def load() -> dict:
             try:
                 data.update(json.loads(FILE.read_text("utf-8")))
             except (OSError, ValueError):
-                pass
+                # 읽을 수 없는 파일을 새 기본값으로 조용히 덮어쓰지 않는다: 원본을 옆에 보관한다 (손으로 고치다 틀린 경우 등)
+                try:
+                    FILE.replace(FILE.with_name(f"{FILE.name}.corrupt-{datetime.now().strftime('%Y%m%d-%H%M%S')}"))
+                except OSError:
+                    pass
         if not data.get("accounts"):
             data["accounts"] = [_new_account("paper1", "가상 하네스 (AI)")]
             _save()
