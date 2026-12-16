@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { botName } from './HarnessPage';
 import { Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { post } from './api';
 import AntFace from './AntFace';
@@ -15,7 +16,7 @@ import { ErrorBox, Loading } from './ui';
 /** 개미 얼굴을 겹쳐서 한 줄로 */
 export function Faces({ members, size = 34 }: { members: Member[]; size?: number }) {
   return (
-    <span className="co-faces" aria-label={`봇 ${members.map((m) => m.name).join(', ')}`}>
+    <span className="co-faces" aria-label={`봇 ${members.map((m) => botName(m.name)).join(', ')}`}>
       {members.slice(0, 6).map((m) => (
         <AntFace key={m.id} color={m.color} role={m.role} temper={m.temper} face={m.face} size={size} />
       ))}

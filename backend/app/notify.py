@@ -20,7 +20,7 @@ FILE = config.DATA / "notify_settings.json"
 LOG = config.DATA / "notify_log.jsonl"
 
 # 묶음 이름 → 이 묶음에 속하는 종류들 (화면 순서)
-GROUPS = ["돈이 걸린 일", "보안", "시장 소식", "개미와 팀", "자산 지킴이"]
+GROUPS = ["돈이 걸린 일", "보안", "시장 소식", "봇과 팀", "자산 지킴이"]
 CATS: list[dict] = [
     {"key": "bot_halt", "group": "돈이 걸린 일", "label": "실계좌 봇 정지·손실 경고", "default": True, "locked": True, "desc": "하루·누적 손실 한도, 연속 손실, 주문·시세 오류로 봇이 멈추거나 쉴 때", "sample": "[봇] 정지: 오늘 평가 손실 -10,000원이 하루 한도에 닿음"},
     {"key": "bot_order", "group": "돈이 걸린 일", "label": "실계좌 봇이 낸 주문", "default": True, "locked": False, "desc": "봇이 진짜 주문을 내거나 청산했을 때 ([봇 정지] 단추가 붙음)", "sample": "[봇] 매수 접수 · KODEX 200 2주 · 손절 -2.0% · 목표 +3.0%"},
@@ -34,12 +34,12 @@ CATS: list[dict] = [
     {"key": "volume", "group": "시장 소식", "label": "거래량 급증", "default": False, "locked": False, "desc": "최근 5분 거래량이 평소의 몇 배일 때", "sample": "SK하이닉스 거래량 급증: 최근 5분 31만주"},
     {"key": "news", "group": "시장 소식", "label": "보유 종목 뉴스", "default": False, "locked": False, "desc": "보유 종목의 새 뉴스 제목. 앱 알림함에는 계속 쌓입니다", "sample": "삼성전자: ○○ 발표"},
     {"key": "disclosure", "group": "시장 소식", "label": "보유 종목 공시", "default": False, "locked": False, "desc": "보유 국내 종목의 새 공시 (DART)", "sample": "삼성전자 공시: 주요사항보고서"},
-    {"key": "team_ready", "group": "개미와 팀", "label": "모의 팀이 검증 기준을 다 채움", "default": True, "locked": False, "desc": "실전 투입을 생각해 볼 만한 팀이 생겼을 때 한 번", "sample": "[팀] 균형 5인이 검증 기준을 모두 채웠습니다"},
-    {"key": "ai_limit", "group": "개미와 팀", "label": "Claude 사용 한도 경고", "default": True, "locked": False, "desc": "5시간·주간 한도가 80%, 95% 를 넘거나 막혔을 때 (한도 창마다 단계마다 한 번)", "sample": "[AI 한도] 5시간 한도 82% 를 넘었습니다 · 2시간 10분 뒤 초기화"},
-    {"key": "ant_routine", "group": "개미와 팀", "label": "개미 루틴 결과", "default": True, "locked": False, "desc": "루틴마다 '텔레그램으로도'를 켠 것만 옵니다 (이 스위치는 그 전체 허용)", "sample": "[버핏 개미 · 아침 점검] ..."},
-    {"key": "paper", "group": "개미와 팀", "label": "가상 계좌 마감 보고·손절·정지", "default": False, "locked": False, "desc": "진짜 돈이 아닌 가상 계좌의 하루 보고와 손절", "sample": "[가상 하네스] 국내 장 마감 보고"},
-    {"key": "hq", "group": "개미와 팀", "label": "운용 본부 보고", "default": False, "locked": False, "desc": "매주 토요일 본부가 가상 계좌를 조정한 결과", "sample": "[운용 본부] 성적이 좋은 팀에 200만원을 더 맡겼습니다"},
-    {"key": "bot_watch", "group": "개미와 팀", "label": "주문 멈춤(가상 장부) 중인 봇 소식", "default": False, "locked": False, "desc": "진짜 주문 없이 가상 장부로 돌 때의 주문·정지·요약", "sample": "[주문 멈춤] 매수 접수 · TIGER 200 3주"},
+    {"key": "team_ready", "group": "봇과 팀", "label": "모의 팀이 검증 기준을 다 채움", "default": True, "locked": False, "desc": "실전 투입을 생각해 볼 만한 팀이 생겼을 때 한 번", "sample": "[팀] 균형 5인이 검증 기준을 모두 채웠습니다"},
+    {"key": "ai_limit", "group": "봇과 팀", "label": "Claude 사용 한도 경고", "default": True, "locked": False, "desc": "5시간·주간 한도가 80%, 95% 를 넘거나 막혔을 때 (한도 창마다 단계마다 한 번)", "sample": "[AI 한도] 5시간 한도 82% 를 넘었습니다 · 2시간 10분 뒤 초기화"},
+    {"key": "ant_routine", "group": "봇과 팀", "label": "봇 루틴 결과", "default": True, "locked": False, "desc": "루틴마다 '텔레그램으로도'를 켠 것만 옵니다 (이 스위치는 그 전체 허용)", "sample": "[버핏 개미 · 아침 점검] ..."},
+    {"key": "paper", "group": "봇과 팀", "label": "가상 계좌 마감 보고·손절·정지", "default": False, "locked": False, "desc": "진짜 돈이 아닌 가상 계좌의 하루 보고와 손절", "sample": "[가상 하네스] 국내 장 마감 보고"},
+    {"key": "hq", "group": "봇과 팀", "label": "운용 본부 보고", "default": False, "locked": False, "desc": "매주 토요일 본부가 가상 계좌를 조정한 결과", "sample": "[운용 본부] 성적이 좋은 팀에 200만원을 더 맡겼습니다"},
+    {"key": "bot_watch", "group": "봇과 팀", "label": "주문 멈춤(가상 장부) 중인 봇 소식", "default": False, "locked": False, "desc": "진짜 주문 없이 가상 장부로 돌 때의 주문·정지·요약", "sample": "[주문 멈춤] 매수 접수 · TIGER 200 3주"},
     {"key": "guard", "group": "자산 지킴이", "label": "자산 지킴이 질문·위험 알림", "default": True, "locked": False, "desc": "내 기준을 묻거나, 쏠림·손절선 같은 위험을 알릴 때", "sample": "[지킴이] 한 종목이 전체의 53% 입니다"},
 ]
 BY_KEY = {c["key"]: c for c in CATS}

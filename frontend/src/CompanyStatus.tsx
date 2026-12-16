@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { botName } from './HarnessPage';
+import { signPct } from './lib';
 import { useNavigate } from 'react-router-dom';
 import { usePoll } from './api';
 import { stamp, type AgendaItem, type InboxItem, type JournalRow, type Outcome } from './company';
@@ -10,12 +12,12 @@ const OUT_KIND: Record<string, string> = { buy: '사자', sell: '팔자', block:
 /** 판단 하나의 뒷일: 그 뒤 가격이 어떻게 됐고 맞았는지. 아직 채점 전이면 그렇다고 쓴다 */
 export function outcomeText(o: Outcome): string {
   const what = `${OUT_KIND[o.kind] ?? o.kind}${o.stance ? ` ${o.stance}` : ''} ${o.cname || o.code}`;
-  return o.ret === null ? `${what} · 채점 전` : `${what} · 그 뒤 ${o.ret > 0 ? '+' : ''}${o.ret.toFixed(1)}% ${o.hit ? '맞음' : '틀림'}`;
+  return o.ret === null ? `${what} · 채점 전` : `${what} · 그 뒤 ${signPct(o.ret, 1)} ${o.hit ? '맞음' : '틀림'}`;
 }
 
 export function OutcomeChip({ o, name = false }: { o: Outcome; name?: boolean }) {
   const cls = o.ret === null ? 'wait' : o.hit ? 'ok' : 'no';
-  return <span className={`co-out ${cls}`}>{name && o.name ? `${o.name} ` : ''}{outcomeText(o)}</span>;
+  return <span className={`co-out ${cls}`}>{name && o.name ? `${botName(o.name)} ` : ''}{outcomeText(o)}</span>;
 }
 
 export function OutcomeList({ list }: { list?: Outcome[] }) {

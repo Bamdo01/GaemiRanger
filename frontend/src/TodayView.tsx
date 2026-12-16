@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { botName } from './HarnessPage';
 import { useNavigate } from 'react-router-dom';
 import { usePoll } from './api';
 import AntFace from './AntFace';
@@ -115,7 +116,7 @@ export default function TodayView() {
                   <span className="td-who">{f.who ? <AntFace color={f.who.color} role={f.who.role} temper={f.who.temper} face={f.who.face} size={36} /> : <span className="td-rule" aria-hidden="true">규</span>}</span>
                   <span className="td-body">
                     <span className="td-head">
-                      <b>{f.who?.name ?? '규칙'}</b>
+                      <b>{f.who ? botName(f.who.name) : '규칙'}</b>
                       <small>
                         {when(f.at)} · {f.live ? <span className="dn">{f.shadow ? '주문 멈춤' : '실전'}</span> : f.team}
                       </small>

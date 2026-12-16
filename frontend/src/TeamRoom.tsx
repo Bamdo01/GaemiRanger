@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api, post, put, refreshAll, usePoll } from './api';
 import AntFace from './AntFace';
-import { AccountPanels, useHarness, type Acct, type View } from './HarnessPage';
+import { AccountPanels, useHarness, type Acct, type View, botName } from './HarnessPage';
 import { Faces } from './OrgView';
 import { GraphTab } from './TeamGraph';
 import { OutcomeList } from './CompanyStatus';
@@ -275,7 +275,7 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
                     <div className="co-say">
                       <div className="co-bubble">
                         <div className="co-bubble-head">
-                          <b>{it.n.reply.name}</b>
+                          <b>{botName(it.n.reply.name)}</b>
                           <small>{it.n.reply.at.slice(11, 16)}</small>
                         </div>
                         <p>{it.n.reply.text}</p>
@@ -370,7 +370,7 @@ function MeetingView({ m }: { m: Meeting }) {
         <AntFace color={d.color} role="manager" temper={d.temper} face={d.face} size={36} />
         <div className="co-bubble">
           <div className="co-bubble-head">
-            <b>{d.name || '결정자'}</b>
+            <b>{d.name ? botName(d.name) : '결정자'}</b>
             <small>최종 판단</small>
           </div>
           {d.error ? <p className="o-warn">판단에 실패했습니다: {d.error}</p> : <p>{d.view || '(판단 글이 없습니다)'}</p>}
