@@ -40,7 +40,7 @@ export function ChatBar({ a, left, busy, onSend }: { a: Ant; left: number; busy:
       <div className="cb-row">
         <textarea
           ref={box}
-          className="in cb-in"
+          className="cb-in"
           rows={1}
           value={text}
           maxLength={500}
@@ -60,8 +60,8 @@ export function ChatBar({ a, left, busy, onSend }: { a: Ant; left: number; busy:
             }
           }}
         />
-        <button type="submit" className="btn pri cb-send" disabled={busy || rest || !text.trim()}>
-          {busy ? '…' : '보내기'}
+        <button type="submit" className="cb-send" disabled={busy || rest || !text.trim()} aria-label="보내기">
+          {busy ? '…' : '↑'}
         </button>
       </div>
       <p className="sub cb-note">
