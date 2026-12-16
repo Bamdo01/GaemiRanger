@@ -11,11 +11,13 @@ import { AntsRoute } from './AntsPage';
 import SettingsPage from './SettingsPage';
 import TeamRoom from './TeamRoom';
 import StockPage, { StockHome } from './StockPage';
+import HomePage from './HomePage';
 import { useCardTables } from './cardTables';
 import { useIsMobile, usePalette } from './hooks';
 import Icon from './Icon';
 
 const MENU: [string, string][] = [
+  ['home', '홈'],
   ['market', '시장'],
   ['stock', '종목'],
   ['order', '주문'],
@@ -44,7 +46,7 @@ export default function App(_: { embedded?: boolean } = {}) {
   return (
     <div className="app">
       <header className="top">
-        <Link to={mobile ? '/assets' : '/market'} className="brand" aria-label="Ranger 처음으로">
+        <Link to={mobile ? '/assets' : '/home'} className="brand" aria-label="Ranger 처음으로">
           <span className="brand-orb" aria-hidden />
           Ranger
         </Link>
@@ -113,7 +115,8 @@ export default function App(_: { embedded?: boolean } = {}) {
       <PendingBanner />
       <main className="main">
         <Routes>
-          <Route path="/" element={<Navigate to={mobile ? '/assets' : '/market'} replace />} />
+          <Route path="/" element={<Navigate to={mobile ? '/assets' : '/home'} replace />} />
+          <Route path="/home" element={<HomePage />} />
           <Route path="/market" element={<MarketPage palette={palette} />} />
           <Route path="/assets" element={<AssetsPage palette={palette} />} />
           <Route path="/account" element={<Navigate to="/assets" replace />} />
