@@ -91,6 +91,9 @@ def apply_offline(setter=setattr) -> None:
     setter(httpx.AsyncHTTPTransport, "handle_async_request", blocked_async)
 
 
+DATA_MODE = "normal"  # normal | empty(보유·돈·기록 0) | full(보유 100·소식 300·규칙 50·봇 30·기록 500)
+
+
 def fake_market() -> None:
     """가짜 모드의 시세·잔고를 한 번 채운다 (보유 종목 몇 개와 히트맵 종목). 실제 값이 아님"""
     import random
@@ -106,6 +109,15 @@ def fake_market() -> None:
         chg = r.uniform(-0.04, 0.05)
         market.quotes[code] = {"code": code, "name": name, "sector": sector, "price": price, "prev": round(price / (1 + chg), -1), "cap": round(r.uniform(5, 400), 1), "vol": int(r.uniform(1e5, 5e6)), "at": now, "live": True}
     held = [("005930", 40), ("000660", 5), ("373220", 8)]
+    if DATA_MODE == "full":  # 보유 100종목: 히트맵 50종목 + 가짜 종목 50개
+        for i in range(50):
+            code = f"9{i:05d}"
+            r = random.Random(code)
+            price = round(r.uniform(1_000, 90_000), -1)
+            market.quotes[code] = {"code": code, "name": f"시험종목{i + 1}", "sector": ["반도체", "금융", "바이오", "자동차", "통신"][i % 5], "price": price, "prev": round(price / (1 + r.uniform(-0.05, 0.06)), -1), "cap": 1.0, "vol": 1000, "at": now, "live": True}
+        held = [(c, 3 + i % 40) for i, c in enumerate([u[0] for u in UNIVERSE] + [f"9{i:05d}" for i in range(50)])]
+    if DATA_MODE == "empty":
+        held = []
     holdings = []
     for code, qty in held:
         q = market.quotes[code]
@@ -116,7 +128,9 @@ def fake_market() -> None:
     # 해외 보유 하나 (나스닥100 ETF): 내 자산에서 눌러 종목 화면으로 가는 길을 시험 서버에서 볼 수 있게
     overseas = [{"symbol": "QQQM", "name": "나스닥 100", "qty": 3.0, "avg": 205.0, "price": 214.5, "excd": "NAS", "sellable": 3.0}]
     market.balance.clear()
-    market.balance.update({"holdings": holdings, "cash": 3_000_000, "overseas": overseas, "usdCash": 0.0, "at": now})
+    if DATA_MODE == "empty":
+        overseas = []
+    market.balance.update({"holdings": holdings, "cash": 0 if DATA_MODE == "empty" else 3_000_000, "overseas": overseas, "usdCash": 0.0, "at": now})
 
 
 async def fake_market_poll() -> None:
@@ -413,17 +427,66 @@ def seed() -> None:
     alerts._load()
 
 
+def seed_full() -> None:
+    """가득 찬 상태 (D1): 봇 30마리, 소식 300개, 규칙 50개, 알림·활동 기록 500줄"""
+    import json
+
+    from app import activity, alerts, ants, harness, market, rules
+    from tools import fakes
+
+    harness.load()
+    roles = ["strategist", "analyst", "risk", "manager"]
+    personas = list(harness.PERSONAS)
+    for i in range(27):
+        ants.create({"name": f"시험 봇 {i + 1}", "role": roles[i % 4], "persona": personas[i % len(personas)], "temper": ["cons", "mid", "aggr"][i % 3], "color": i % 8, "tagline": "가득 찬 상태 시험용 봇 " * 2}, by="개발자")
+    a = ants.get_by_name("혼자 개미") or ants.all_()[0]
+    for i in range(300):
+        ants.add_feed(a, "chat_ant" if i % 2 else "chat_user", f"시험 대화 {i + 1}: " + "아주 긴 글을 넣어도 화면이 깨지지 않아야 합니다. " * (1 + i % 4))
+    harness._save()
+    now = datetime.now(market.KST)
+    rows = []
+    for i in range(500):
+        at = (now - timedelta(minutes=i * 7)).isoformat(timespec="seconds")
+        rows.append({"id": f"f{i}", "at": at, "kind": "move" if i % 2 else "news", "code": "005930", "name": "삼성전자", "title": f"시험 알림 {i + 1}: 삼성전자 5분 사이 {(-1) ** i * (1 + i % 4)}% " + "긴 제목 " * (i % 5), "detail": "시험", "link": "", "ai": ""})
+        activity.log("settings", f"시험 활동 {i + 1}")
+    alerts.FILE.write_text("".join(json.dumps(x, ensure_ascii=False) + "\n" for x in rows), "utf-8")
+    alerts.recent.clear()
+    alerts._load()
+    fake_market()  # 보유 100종목을 먼저 채워야 규칙을 걸 수 있다
+    codes = [h["code"] for h in market.balance["holdings"]]
+
+    async def go() -> None:
+        for i in range(50):
+            code = codes[i % len(codes)]
+            kind = ["stop", "take", "trail", "alert"][i % 4]
+            body = {"code": code, "kind": kind, "days": 30}
+            if kind in ("stop", "take"):
+                body.update(mode="notify", qty=None, pct=3 + i % 9)
+            elif kind == "trail":
+                body.update(mode="confirm", qty=None, pct=4)
+            else:
+                body.update(dir="above", price=1_000_000 + i)
+            await rules.add(rules.RuleIn(**body))
+
+    asyncio.run(go())
+
+
 def main(argv: list[str] | None = None) -> None:
     ap = argparse.ArgumentParser(description="화면 확인용 시험 서버")
     ap.add_argument("--live", action="store_true", help="한투 시세만 진짜로 읽기 (backend/.env). 주문은 막힘")
     ap.add_argument("--port", type=int, default=8002)
     ap.add_argument("--no-seed", action="store_true", help="예시 기록을 만들지 않음 (--live 는 항상 안 만듦)")
+    ap.add_argument("--data", choices=["normal", "empty", "full"], default="normal", help="empty: 보유·돈·기록 없음 / full: 보유 100종목·소식 300·규칙 50·봇 30·기록 500줄")
     args = ap.parse_args(argv)
     prepare_env(args.live)
     from app import config, main as app_main, market
 
     if args.live and not config.kis_configured():
         print("경고: backend/.env 에 한투 키가 없어 --live 여도 가짜 데이터처럼 보입니다")
+    global DATA_MODE
+    DATA_MODE = args.data
+    if args.data == "empty":
+        args.no_seed = True
     apply_safety()
     if not args.live:
         apply_offline()
@@ -437,6 +500,8 @@ def main(argv: list[str] | None = None) -> None:
             seed()
             seed_autotrade()
             seed_company()
+            if args.data == "full":
+                seed_full()
         except Exception as e:  # noqa: BLE001 - 시드가 깨져도 서버는 띄우되 눈에 띄게 알린다
             print(f"경고: 예시 기록을 만들지 못했습니다 ({e.__class__.__name__}: {e})")
     if not (BACK.parent / "frontend" / "dist").exists():

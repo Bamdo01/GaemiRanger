@@ -3,6 +3,7 @@
 const { chromium } = require('playwright');
 const fs = require('fs');
 const out = process.argv[2] || 'sweep-shots';
+const BASE = process.env.BASE || 'http://127.0.0.1:8002';
 fs.mkdirSync(out, { recursive: true });
 const ROUTES = ['/home', '/market', '/stock/005930', '/stock/AAPL', '/order', '/assets', '/rules', '/rules?tab=mine', '/ants', '/ants?tab=team', '/ants?tab=people', '/ants/people/ant1', '/ants/team/paper1', '/log', '/settings'];
 (async () => {
@@ -13,11 +14,11 @@ const ROUTES = ['/home', '/market', '/stock/005930', '/stock/AAPL', '/order', '/
     const errs = [];
     p.on('console', (m) => { if (m.type() === 'error' && !/ERR_TUNNEL|Failed to load resource/.test(m.text())) errs.push(m.text()); });
     p.on('pageerror', (e) => errs.push(String(e)));
-    await p.goto('http://127.0.0.1:8002/');
+    await p.goto(BASE + '/');
     await p.evaluate(() => fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'test-password-1234' }) }));
     for (const r of ROUTES) {
       errs.length = 0;
-      await p.goto('http://127.0.0.1:8002/?v=' + Date.now() + '#' + r);
+      await p.goto(BASE + '/?v=' + Date.now() + '#' + r);
       await p.waitForTimeout(1500);
       const info = await p.evaluate(() => {
         const de = document.documentElement;

@@ -161,7 +161,7 @@ export default function AssetsPage({ palette }: { palette: Palette }) {
           <span className="sum-k">투자 / 현금</span>
           <b className="sum-v">{fmt(port.stockValue)}원</b>
           <span className="sum-s">
-            현금 {fmt(port.cash)}원 ({((port.cash / port.total) * 100).toFixed(1)}%)
+            현금 {fmt(port.cash)}원 ({(port.total ? (port.cash / port.total) * 100 : 0).toFixed(1)}%)
           </span>
         </div>
         {best && worst && (
