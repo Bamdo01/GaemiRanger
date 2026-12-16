@@ -69,8 +69,7 @@ export default function RulesPage() {
 
 function MyRules() {
   const { live } = useServer();
-  const mode = useMode();
-  const srv = usePoll<View>(live ? '/api/rules' : null, 5000, true);
+    const srv = usePoll<View>(live ? '/api/rules' : null, 5000, true);
   const [sp, setSp] = useSearchParams();
   const [drawer, setDrawer] = useState<string | null>(sp.get('new'));
   const [msg, setMsg] = useState('');
@@ -88,7 +87,7 @@ function MyRules() {
     return (
       <div className="soon">
         <h1>규칙</h1>
-        <p>규칙은 한투 계좌에 연결된 서버에서만 걸 수 있습니다. 지금은 예시 화면입니다.</p>
+        <p>서버에 연결되면 볼 수 있습니다</p>
       </div>
     );
   const v = srv.data;
@@ -105,6 +104,11 @@ function MyRules() {
     }
   };
   const watching = v?.rules.filter((r) => r.state === 'watching').length ?? 0;
+  const groups = useMemo(() => {
+    const m = new Map<string, Rule[]>();
+    for (const r of v?.rules ?? []) m.set(r.code, [...(m.get(r.code) ?? []), r]);
+    return [...m.entries()];
+  }, [v]);
 
   return (
     <>
@@ -112,7 +116,7 @@ function MyRules() {
         <div className="sum-item">
           <span className="sum-k">감시 중</span>
           <b className="sum-v">{v ? `${watching}개` : '-'}</b>
-          <span className="sum-s">{v ? (v.halted ? '모두 정지 중' : v.marketOpen ? '장중 · 실시간으로 지켜보는 중' : '장 마감 · 장중에만 발동') : '불러오는 중'}</span>
+          <span className="sum-s">{v ? (v.halted ? '모두 정지' : v.marketOpen ? '장중' : '장 마감') : ''}</span>
         </div>
         <div className="sum-item">
           <span className="sum-k">확인 대기</span>
@@ -141,7 +145,6 @@ function MyRules() {
         </button>
       </section>
 
-      {v?.halted && <p className="o-warn">모두 정지 중입니다. 어떤 규칙도 발동하지 않습니다.</p>}
       {msg && (
         <p className={msg.startsWith('안 됨') ? 'o-warn' : 'o-ok'} role="status">
           {msg}
@@ -152,7 +155,6 @@ function MyRules() {
         <section className="card pending-card" aria-labelledby="h-pend">
           <div className="card-head">
             <h2 id="h-pend">확인 대기</h2>
-            <span className="sub">5분 안에 [주문]을 눌러야 나갑니다. 지나면 취소</span>
           </div>
           <ul className="pend-list">
             {v.pending.map((p) => (
@@ -170,80 +172,47 @@ function MyRules() {
           <p className="sub">{srv.error ? `불러오지 못했습니다: ${srv.error}` : '불러오는 중…'}</p>
         ) : v.rules.length === 0 ? (
           <div className="empty">
-            <p>아직 규칙이 없습니다.</p>
             <button type="button" className="btn pri" onClick={() => setDrawer('')}>
-              첫 규칙 만들기
+              ＋ 규칙
             </button>
           </div>
         ) : (
-          <div className="tbl-wrap">
-            <table className="tbl od-tbl">
-              <thead>
-                <tr>
-                  <th scope="col">종목</th>
-                  <th scope="col">규칙</th>
-                  <th scope="col" className="num">
-                    지금
-                  </th>
-                  <th scope="col" className="num">
-                    발동 가격
-                  </th>
-                  <th scope="col">발동까지</th>
-                  <th scope="col">실행</th>
-                  <th scope="col">상태</th>
-                  <th scope="col" />
-                </tr>
-              </thead>
-              <tbody>
-                {v.rules.map((r) => (
-                  <tr key={r.id} className={r.state === 'watching' ? undefined : 'dim'}>
-                    <td className="od-name">
-                      <Link to={`/stock/${r.code}`} className="tname">
-                        {r.name} <small>{r.code}</small>
-                      </Link>
-                    </td>
-                    <td data-l="규칙">
-                      <b>{r.kindName}</b> <span className="sub">{r.text.split(': ')[1]}</span>
-                    </td>
-                    <td className="num" data-l="지금">
-                      {r.now ? fmt(r.now) : '-'}
-                      {!r.live && r.state === 'watching' && <small className="sub" title="실시간 자리가 없거나 아직 안 받음"> 조회</small>}
-                    </td>
-                    <td className="num" data-l="발동 가격">
-                      {r.trigger ? fmt(r.trigger) : '-'}
-                    </td>
-                    <td data-l="발동까지">{r.state === 'watching' && r.dist !== null ? <Dist d={r.dist} /> : '-'}</td>
-                    <td data-l="실행">{r.modeName}</td>
-                    <td data-l="상태">
-                      <span className={`st rs-${r.state}`}>{STATE[r.state]}</span>
-                      {r.result && <small className="sub"> {r.result}</small>}
-                    </td>
-                    <td className="num od-btns">
-                      {r.state === 'watching' ? (
-                        <button type="button" className="btn sm" disabled={busy} onClick={() => run(() => put(`/api/rules/${r.id}`, { state: 'paused' }), '멈췄습니다')}>
-                          멈춤
-                        </button>
-                      ) : (
-                        <button type="button" className="btn sm" disabled={busy} onClick={() => run(() => put(`/api/rules/${r.id}`, { state: 'watching' }), '다시 켰습니다')}>
-                          {r.state === 'paused' ? '켜기' : '다시 켜기'}
-                        </button>
-                      )}
+          <div className="rl-groups">
+            {groups.map(([code, list]) => (
+              <section key={code} className="rl-group" aria-label={list[0].name}>
+                <Link to={`/stock/${code}`} className="rl-stock">
+                  {list[0].name} <small>{code}</small>
+                </Link>
+                <ul className="rl-list">
+                  {list.map((r) => (
+                    <li key={r.id} className={`rl-card${r.state === 'watching' ? '' : ' dim'}`}>
+                      <span className={`rl-kind k-${r.kind}`}>{r.kindName}</span>
+                      <span className="rl-text">{r.text.split(': ')[1]}</span>
+                      <span className="rl-px num">
+                        {r.now ? fmt(r.now) : '-'}
+                        {r.trigger ? <small> → {fmt(r.trigger)}</small> : null}
+                      </span>
+                      <span className="rl-dist">{r.state === 'watching' && r.dist !== null ? <Dist d={r.dist} /> : <span className={`st rs-${r.state}`}>{STATE[r.state]}</span>}</span>
+                      <span className="rl-mode">{r.modeName}</span>
                       <button
                         type="button"
-                        className="btn sm"
+                        className="rl-sw"
+                        role="switch"
+                        aria-checked={r.state === 'watching'}
+                        aria-label={r.state === 'watching' ? '멈추기' : '켜기'}
                         disabled={busy}
-                        onClick={() => window.confirm(`"${r.text}" 규칙을 지울까요?`) && run(() => del(`/api/rules/${r.id}`), '지웠습니다')}
-                      >
-                        지우기
+                        onClick={() => run(() => put(`/api/rules/${r.id}`, { state: r.state === 'watching' ? 'paused' : 'watching' }), r.state === 'watching' ? '멈췄습니다' : '켰습니다')}
+                      />
+                      <button type="button" className="rl-x" aria-label="지우기" disabled={busy} onClick={() => window.confirm(`"${r.text}" 규칙을 지울까요?`) && run(() => del(`/api/rules/${r.id}`), '지웠습니다')}>
+                        ×
                       </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </div>
         )}
-        <p className="sub">{mode.name}</p>
       </section>
 
       {drawer !== null && <RuleDrawer code={drawer} onClose={close} onDone={(m) => setMsg(m)} />}

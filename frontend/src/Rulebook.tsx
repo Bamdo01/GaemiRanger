@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { usePoll, useServer } from './api';
 import { ErrorBox, Loading } from './ui';
@@ -10,6 +11,7 @@ const WHO: Record<string, string> = { user: '내가 정함', ant: '봇이 정함
 export default function Rulebook() {
   const { live } = useServer();
   const d = usePoll<RB>(live ? '/api/rulebook' : null, 30_000, true);
+  const [open, setOpen] = useState('');
   if (!live)
     return (
       <div className="soon">
@@ -19,7 +21,7 @@ export default function Rulebook() {
     );
   if (!d.data) return d.error ? <ErrorBox msg={d.error} /> : <Loading rows={6} label="규칙을 불러오는 중" />;
   const rb = d.data;
-  const jump = (id: string) => document.getElementById(`rb-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const sec = rb.sections.find((x) => x.id === open) ?? rb.sections[0];
   return (
     <div className="rb">
       <section className="rb-chips" aria-label="지금 상태">
@@ -45,67 +47,53 @@ export default function Rulebook() {
         })}
       </section>
 
-      <nav className="rb-nav" aria-label="규칙 묶음으로 바로 가기">
-        {rb.sections.map((s) => (
-          <button key={s.id} type="button" onClick={() => jump(s.id)}>
-            {s.title}
+      <div className="seg rb-tabs" role="group" aria-label="규칙 묶음">
+        {rb.sections.map((x) => (
+          <button key={x.id} type="button" aria-pressed={sec?.id === x.id} onClick={() => setOpen(x.id)}>
+            {x.title}
           </button>
         ))}
-      </nav>
-
-      <div className="rb-grid">
-        {rb.sections.map((s) => (
-          <Section key={s.id} s={s} />
-        ))}
       </div>
+
+      {sec && <Section key={sec.id} s={sec} />}
     </div>
   );
 }
 
 function Section({ s }: { s: RuleSection }) {
   return (
-    <section className="card rb-sec" id={`rb-${s.id}`} aria-labelledby={`h-rb-${s.id}`}>
-      <div className="card-head">
-        <h2 id={`h-rb-${s.id}`}>{s.title}</h2>
-        {s.to && (
-          <Link to={s.to} className="link">
-            바꾸러 가기
-          </Link>
-        )}
-      </div>
-      {s.rows && <Rows rows={s.rows} />}
+    <section className="rb-sec" aria-label={s.title}>
+      {s.to && (
+        <Link to={s.to} className="rb-edit">
+          바꾸기 ›
+        </Link>
+      )}
+      {s.rows && <Tiles rows={s.rows} />}
       {s.groups?.map((g) => (
         <div key={g.name} className="rb-group">
           <h3>{g.name}</h3>
-          <Rows rows={g.rows} />
+          <Tiles rows={g.rows} />
         </div>
       ))}
     </section>
   );
 }
 
-function Rows({ rows }: { rows: RuleRow[] }) {
+/** 값 하나가 타일 하나: 이름은 작게, 값은 크게. 누가 정하는지는 점 색(내가=노랑, 봇=보라, 코드=초록), 자세한 말은 마우스를 올리면 */
+function Tiles({ rows }: { rows: RuleRow[] }) {
   return (
-    <ul className="rb-rows">
+    <ul className="rb-tiles">
       {rows.map((r) => (
-        <li key={r.k} className={`rb-row${r.v.length > 26 ? ' long' : ''}`}>
+        <li key={r.k} className={`rb-tile${r.v.length > 18 ? ' wide' : ''}`} title={[WHO[r.who], r.note].filter(Boolean).join(' · ')}>
           <span className="rb-k">
-            <span>{r.k}</span>
-            <span className={`rb-who ${r.who}`}>{WHO[r.who]}</span>
+            <i className={`rb-who-dot ${r.who}`} aria-hidden="true" />
+            {r.k}
           </span>
-          <span className="rb-v">{r.v}</span>
-          {(r.note || r.to) && (
-            <span className="rb-note">
-              {r.note}
-              {r.to && (
-                <>
-                  {' '}
-                  <Link to={r.to} className="link">
-                    바꾸러 가기
-                  </Link>
-                </>
-              )}
-            </span>
+          <b className="rb-v">{r.v}</b>
+          {r.to && (
+            <Link to={r.to} className="rb-edit sm">
+              바꾸기 ›
+            </Link>
           )}
         </li>
       ))}
