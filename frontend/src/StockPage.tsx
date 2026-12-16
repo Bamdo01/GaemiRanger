@@ -64,6 +64,7 @@ function KrStockPage() {
     if (s) save(LAST_KEY, s.code);
   }, [s]);
   const [orderSeen, setOrderSeen] = useState(false);
+  const [tab, setTab] = useState<'chart' | 'info' | 'mine'>('chart');
   const loaded = !!s;
   useEffect(() => {
     // 주문 칸이 화면에 보이면 아래 고정 버튼을 숨긴다 (같은 버튼이 두 번 보이지 않게)
@@ -90,17 +91,28 @@ function KrStockPage() {
   const go = (c: string) => navigate(`/stock/${c}`);
 
   return (
-    <div className="stock">
-      <StockHead s={s} live={live} watched={watched} onWatch={() => setWatch(watched ? watch.filter((c) => c !== s.code) : [...watch, s.code])} onGo={go} stocks={stocks} />
-      <div className="st-grid">
+    <div className="stock st3">
+      <aside className="st3-col st3-left">
+        <SearchBox stocks={stocks} onGo={go} />
         <WatchList stocks={stocks} watch={watch} held={port.rows.map((r) => r.code)} cur={s.code} onGo={go} />
-        <ChartPanel s={s} live={live} />
+      </aside>
+      <main className="st3-col st3-center">
+        <StockHead s={s} live={live} watched={watched} onWatch={() => setWatch(watched ? watch.filter((c) => c !== s.code) : [...watch, s.code])} onAsk={() => navigate(`/home?ask=${encodeURIComponent(`${s.name} 지금 어떻게 봐?`)}`)} />
+        <div className="seg st3-tabs" role="group" aria-label="종목 보기">
+          {CENTER_TABS.map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
+              {l}
+            </button>
+          ))}
+        </div>
+        {tab === 'chart' ? <ChartPanel s={s} live={live} /> : tab === 'info' ? <Info s={s} live={live} /> : <MyHolding s={s} port={port} />}
+        <p className="st-foot">
+          {status.kr.code !== 'closed' ? `${status.kr.label} · ${kstTime(at)} 기준` : status.kr.label} · {live ? (mode.real ? '한투 실전 계좌 · 주문은 실제 돈으로 나갑니다' : '한투 모의투자 계좌 · 주문은 모의로 실제 접수됩니다') : '예시 데이터 (차트·호가·주문 모두 예시)'}
+        </p>
+      </main>
+      <aside className="st3-col st3-right">
         <OrderArea s={s} live={live} cash={port.cash} heldQty={port.rows.find((r) => r.code === s.code)?.sellable ?? 0} />
-      </div>
-      <div className="st-bottom">
-        <Info s={s} live={live} />
-        <MyHolding s={s} port={port} />
-      </div>
+      </aside>
       <div className={`st-cta${orderSeen ? ' hide' : ''}`}>
         <button type="button" className="st-cta-sell" onClick={() => goOrder('sell')}>
           팔기
@@ -109,15 +121,18 @@ function KrStockPage() {
           사기
         </button>
       </div>
-      <p className="st-foot">
-        {status.kr.code !== 'closed' ? `${status.kr.label} · ${kstTime(at)} 기준` : status.kr.label} · {live ? (mode.real ? '한투 실전 계좌 · 주문은 실제 돈으로 나갑니다' : '한투 모의투자 계좌 · 주문은 모의로 실제 접수됩니다') : '예시 데이터 (차트·호가·주문 모두 예시)'}
-      </p>
     </div>
   );
 }
 
+const CENTER_TABS: ['chart' | 'info' | 'mine', string][] = [
+  ['chart', '차트'],
+  ['info', '정보'],
+  ['mine', '내 보유'],
+];
+
 /* ---------- 머리 ---------- */
-function StockHead({ s, live, watched, onWatch, onGo, stocks }: { s: Stock; live: boolean; watched: boolean; onWatch: () => void; onGo: (c: string) => void; stocks: Stock[] }) {
+function StockHead({ s, live, watched, onWatch, onAsk }: { s: Stock; live: boolean; watched: boolean; onWatch: () => void; onAsk: () => void }) {
   const d = s.price - s.prev;
   const daily = useMemo(() => (live ? [] : sampleDaily(s)), [s, live]);
   const today = live ? { o: s.open ?? 0, h: s.high ?? 0, l: s.low ?? 0 } : daily[daily.length - 1];
@@ -157,7 +172,9 @@ function StockHead({ s, live, watched, onWatch, onGo, stocks }: { s: Stock; live
         ))}
       </dl>
       <span className="grow" />
-      <SearchBox stocks={stocks} onGo={onGo} />
+      <button type="button" className="btn glow st-ask" onClick={onAsk}>
+        봇에게 묻기
+      </button>
     </section>
   );
 }

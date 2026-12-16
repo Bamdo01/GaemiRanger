@@ -986,3 +986,32 @@ button.tb-open:hover { background: rgba(255, 255, 255, 0.04); border-radius: 14p
 .cb-note { text-align: center; }
 .al-row { border-radius: 16px; }
 .al-row.sel { background: var(--seg); }
+
+/* 종목 3단 (2026-12-16 뮤즈, PC): 왼쪽 검색·관심·보유 | 가운데 가격·탭(차트·정보·내 보유) | 오른쪽 호가·주문 */
+.stock.st3 { display: grid; grid-template-columns: 260px minmax(0, 1fr) 330px; gap: 12px; padding: 12px 16px 16px; background: var(--bg); overflow: hidden; }
+.st3-col { min-height: 0; overflow-y: auto; border-radius: 20px; background: var(--panel); border: 1px solid var(--line); display: flex; flex-direction: column; }
+.st3-left { padding: 12px 10px; gap: 10px; }
+.st3-left .st-search { width: 100%; }
+.st3-left .st-search input { border-radius: 999px; padding: 0 16px; background: var(--seg); border-color: transparent; }
+.st3-left .panel-t { background: transparent; padding: 0; }
+.st3-left .wl-head { grid-template-columns: minmax(0, 1fr) auto 62px; }
+.st3-left .wl button { grid-template-columns: minmax(0, 1fr) auto 62px; padding: 9px 8px; border-radius: 12px; }
+.st3-left .wl button.on { box-shadow: none; background: var(--seg-on); }
+.st3-left .wl-name { white-space: normal; overflow: visible; word-break: keep-all; font-size: 13.5px; }
+.st3-center { padding: 18px 20px 10px; gap: 14px; }
+.st3-center .st-head { padding: 0; background: transparent; align-items: center; }
+.st3-center .st-name h1 { font-size: 22px; letter-spacing: -0.02em; }
+.st3-center .st-price b { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; }
+.st3-center .panel-t { background: transparent; padding: 0; flex: 1 1 auto; }
+.st3-center .chart { min-height: 0; flex: 1 1 auto; }
+.st3-tabs { align-self: flex-start; border-radius: 999px; }
+.st3-tabs button { border-radius: 999px; padding: 0 16px; }
+.st3-center .st-foot { background: transparent; padding: 0; margin-top: auto; }
+.st-ask { height: 38px; padding: 0 18px; font-weight: 700; }
+.star { border-radius: 999px; }
+.star.on { border-color: transparent; background: var(--seg-on); color: #ffd36e; }
+.st3-right { padding: 12px; gap: 12px; }
+.st3-right .panel-t { background: transparent; padding: 0; }
+.st3-right .st-book { flex: 0 0 auto; }
+@media (max-width: 1180px) { .stock.st3 { grid-template-columns: 220px minmax(0, 1fr) 300px; } }
+@media (max-width: 900px) { .stock.st3 { grid-template-columns: minmax(0, 1fr); overflow-y: auto; } .st3-col { overflow: visible; } }

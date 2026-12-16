@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { post } from './api';
 import AntFace from './AntFace';
 import type { Ant } from './AntsDex';
@@ -19,7 +19,8 @@ export default function HomePage() {
   const mk = useMarket();
   const nav = useNavigate();
   const [pick, setPick] = useState('');
-  const [text, setText] = useState('');
+  const [sp] = useSearchParams();
+  const [text, setText] = useState(() => (sp.get('ask') ?? '').slice(0, 500));
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const bots = (h.data?.ants ?? []).filter((a) => a.status === 'active').sort(byRecent);
@@ -52,6 +53,7 @@ export default function HomePage() {
           <textarea
             value={text}
             rows={2}
+            autoFocus
             maxLength={500}
             disabled={busy || !bot}
             placeholder={bot ? `${bot.name}에게 묻기` : '봇 불러오는 중'}
