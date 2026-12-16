@@ -25,5 +25,24 @@ const BASE = process.env.BASE || 'http://127.0.0.1:8002';
   ok('Enter 로 보내기 → 대화방', (await p.url()).includes('/ants/'));
   await p.focus('.cb-in'); await p.keyboard.type('하나'); await p.keyboard.press('Shift+Enter'); await p.keyboard.type('둘');
   ok('Shift+Enter 줄바꿈', (await p.inputValue('.cb-in')).includes('\n'));
+  // 홈: 쓰던 글 유지, 고른 봇 기억, 오류 때 글 남음
+  await p.goto(BASE + '/?v=3#/home'); await p.waitForTimeout(1500);
+  const pills = await p.$$('.home-pill');
+  if (pills.length > 1) {
+    const name = (await pills[1].innerText()).trim();
+    await pills[1].click();
+    await p.fill('.home-ask textarea', '새로고침 시험');
+    await p.waitForTimeout(200);
+    await p.goto(BASE + '/?v=4#/home'); await p.waitForTimeout(1500);
+    ok('새로고침해도 글 유지', (await p.inputValue('.home-ask textarea')) === '새로고침 시험');
+    ok('고른 봇 기억', (await p.$eval('.home-pill[aria-pressed=true]', (e) => e.textContent.trim())) === name);
+    await p.route('**/api/ants/*/chat', (r) => r.fulfill({ status: 500, contentType: 'application/json', body: '{"detail":"시험 오류"}' }));
+    await p.press('.home-ask textarea', 'Enter'); await p.waitForTimeout(1200);
+    ok('오류 때 글이 남음', (await p.inputValue('.home-ask textarea')) === '새로고침 시험' && !!(await p.$('.o-warn')));
+    await p.unroute('**/api/ants/*/chat');
+    await p.press('.home-ask textarea', 'Enter'); await p.waitForTimeout(2500);
+    await p.goto(BASE + '/?v=5#/home'); await p.waitForTimeout(1500);
+    ok('보낸 뒤 글 비움', (await p.inputValue('.home-ask textarea')) === '');
+  } else ok('봇이 2마리 이상', false);
   await b.close();
 })();

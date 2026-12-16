@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { post } from './api';
 import AntFace from './AntFace';
@@ -14,14 +14,35 @@ import { usePageTitle } from './ui';
 // 도우미 봇(개발자가 더한 것)이 맨 앞, 그다음 최근 소식 순
 const byRecent = (a: Ant, b: Ant) => (a.by === '개발자') !== (b.by === '개발자') ? (a.by === '개발자' ? -1 : 1) : (a.last?.at ?? '') < (b.last?.at ?? '') ? 1 : -1;
 
+// 마지막에 고른 봇은 기억(기기에), 쓰던 글은 새로고침해도 유지(탭에). 저장소를 못 쓰는 환경이면 조용히 건너뜀
+const store = (kind: 'local' | 'session') => {
+  try {
+    return kind === 'local' ? window.localStorage : window.sessionStorage;
+  } catch {
+    return null;
+  }
+};
+const PICK_KEY = 'home.bot';
+const DRAFT_KEY = 'home.draft';
+
 export default function HomePage() {
   usePageTitle('홈');
   const h = useHarness();
   const mk = useMarket();
   const nav = useNavigate();
-  const [pick, setPick] = useState('');
+  const [pick, setPick] = useState(() => store('local')?.getItem(PICK_KEY) ?? '');
   const [sp] = useSearchParams();
-  const [text, setText] = useState(() => (sp.get('ask') ?? '').slice(0, 500));
+  const [text, setText] = useState(() => (sp.get('ask') ?? store('session')?.getItem(DRAFT_KEY) ?? '').slice(0, 500));
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) {
+      first.current = false;
+      return;
+    }
+    const ss = store('session');
+    if (text) ss?.setItem(DRAFT_KEY, text);
+    else ss?.removeItem(DRAFT_KEY);
+  }, [text]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const bots = (h.data?.ants ?? []).filter((a) => a.status === 'active').sort(byRecent);
@@ -33,6 +54,7 @@ export default function HomePage() {
     setMsg('');
     try {
       await post(`/api/ants/${bot.id}/chat`, { text: t });
+      store('session')?.removeItem(DRAFT_KEY);
       nav(`/ants/people/${bot.id}`);
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
@@ -70,7 +92,10 @@ export default function HomePage() {
           <div className="home-ask-row">
             <div className="home-pills" role="group" aria-label="물어볼 봇">
               {bots.slice(0, 8).map((a) => (
-                <button key={a.id} type="button" className="home-pill" aria-pressed={a.id === bot?.id} onClick={() => setPick(a.id)}>
+                <button key={a.id} type="button" className="home-pill" aria-pressed={a.id === bot?.id} onClick={() => {
+                    setPick(a.id);
+                    store('local')?.setItem(PICK_KEY, a.id);
+                  }}>
                   <AntFace color={a.color} role={a.role} size={18} />
                   {a.name}
                 </button>
