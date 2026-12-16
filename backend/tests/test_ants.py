@@ -68,7 +68,7 @@ def test_update_keeps_risk_unless_temper_really_changes():
 # ---------- 옛 개미 ----------
 def test_old_ants_without_new_fields_still_work():
     harness.load()
-    old = [x for x in ants.all_()]
+    old = [x for x in ants.all_() if x["by"] != "개발자"]  # 개발자 봇(bots.py)은 새 칸이 있는 채로 생긴다
     assert len(old) == 6
     for x in old:  # 새 칸이 없던 때의 모양으로 되돌린다
         for k in (*ants.TEXT_FIELDS[1:], "likes", "dislikes", "risk", "face"):

@@ -1,6 +1,6 @@
 import { useEffect, useId, useState } from 'react';
 import { post, put } from './api';
-import AntFace, { ANT_COLORS, FACE_ACCS, FACE_MOODS } from './AntFace';
+import AntFace, { ANT_COLORS } from './AntFace';
 import type { View } from './HarnessPage';
 import type { Ant } from './AntsDex';
 
@@ -31,8 +31,8 @@ type TagKey = 'likes' | 'dislikes';
 type TextField = { k: TextKey; label: string; rows: number; ph: string };
 
 const TEXT: TextField[] = [
-  { k: 'name', label: '이름', rows: 1, ph: '비우면 자동 (예: 버핏 개미)' },
-  { k: 'tagline', label: '한 줄 소개', rows: 1, ph: '예: 배당을 먼저 보는 느긋한 개미' },
+  { k: 'name', label: '이름', rows: 1, ph: '예: 시황 브리퍼' },
+  { k: 'tagline', label: '한 줄 소개', rows: 1, ph: '예: 배당을 먼저 보는 봇' },
   { k: 'job', label: '맡은 일', rows: 3, ph: '예: 배당을 10년 넘게 늘린 회사를 찾아 오래 들고 간다' },
   { k: 'personality', label: '성격', rows: 4, ph: '예: 느긋하고 말수가 적다. 급등주 이야기가 나오면 한숨부터 쉰다' },
   { k: 'voice', label: '말투', rows: 2, ph: '예: 존댓말, 짧게, 숫자부터' },
@@ -135,27 +135,11 @@ function FaceEditor({ color, face, role, risk, onColor, onFace }: { color: numbe
     <div className="ed ed-face">
       <div className="ed-face-top">
         <AntFace color={color} role={role} temper={temperOf(risk)} face={face} size={88} />
-        <div className="ant-colors" role="radiogroup" aria-label="몸 색">
+        <div className="ant-colors" role="radiogroup" aria-label="색">
           {ANT_COLORS.map((c, i) => (
             <button key={c} type="button" role="radio" aria-checked={color === i} aria-label={`색 ${i + 1}`} style={{ background: c }} onClick={() => onColor(i)} />
           ))}
         </div>
-      </div>
-      <div className="ed-chips" role="group" aria-label="머리 소품">
-        <span className="ed-chip-k">머리 소품</span>
-        {FACE_ACCS.map(([k, label]) => (
-          <button key={k} type="button" aria-pressed={face.acc === k} onClick={() => onFace({ ...face, acc: k })}>
-            {label}
-          </button>
-        ))}
-      </div>
-      <div className="ed-chips" role="group" aria-label="표정">
-        <span className="ed-chip-k">표정</span>
-        {FACE_MOODS.map(([k, label]) => (
-          <button key={k} type="button" aria-pressed={face.mood === k} onClick={() => onFace({ ...face, mood: k })}>
-            {label}
-          </button>
-        ))}
       </div>
     </div>
   );
@@ -475,7 +459,7 @@ function FaceCard({ c }: { c: Ctx }) {
   const changed = color !== a.color || face.acc !== a.face.acc || face.mood !== a.face.mood;
   return (
     <div className="pf-card">
-      <div className="pf-k">얼굴 꾸미기</div>
+      <div className="pf-k">색</div>
       <FaceEditor color={color} face={face} role={a.role} risk={a.risk} onColor={setColor} onFace={setFace} />
       {changed && <SaveRow msg={msg} onCancel={() => { setColor(a.color); setFace(a.face); }} onSave={() => save({ color, face }, () => undefined)} />}
     </div>
@@ -493,7 +477,7 @@ export function AntProfile({ a, x, reload }: Ctx) {
     setBusy(true);
     setMsg('');
     try {
-      const hint = `이미 있는 개미의 빈 칸만 채운다. 이름 ${a.name}, ${a.title}, 성향 ${x.catalog.tempers[a.temper]?.name}, 말버릇 ${a.motto || '없음'}, 투자 철학 ${a.philosophy || '없음'}. 역할·투자관·성향은 그대로 두고 어울리게.`;
+      const hint = `이미 있는 봇의 빈 칸만 채운다. 이름 ${a.name}, ${a.title}, 성향 ${x.catalog.tempers[a.temper]?.name}, 말버릇 ${a.motto || '없음'}, 투자 철학 ${a.philosophy || '없음'}. 역할·투자관·성향은 그대로 두고 어울리게.`;
       const d = await post<Record<string, unknown>>('/api/ants/generate', { hint });
       const patch: Record<string, unknown> = {};
       for (const k of texts) if (!val(a, k) && typeof d[k] === 'string' && d[k]) patch[k] = d[k];
@@ -514,7 +498,7 @@ export function AntProfile({ a, x, reload }: Ctx) {
     <section className="pf" aria-label={`${a.name} 프로필`}>
       <div className="pf-top">
         <span className="sub">
-          {a.by === '본부' ? '운용 본부가 뽑음' : a.by === '기본' ? '처음부터 있던 개미' : '내가 만듦'} · {a.createdAt.slice(0, 10)}
+          {a.by === '개발자' ? '개발자가 더함' : a.by === '본부' ? '운용 본부가 뽑음' : a.by === '기본' ? '처음부터 있던 봇' : '내가 만듦'} · {a.createdAt.slice(0, 10)}
         </span>
         <span className="grow" />
         {x.ai && empty > 0 && (

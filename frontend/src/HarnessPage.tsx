@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { usePoll, useServer } from './api';
 import { arrow, changeText, fmt, fmt2, signed, tone } from './lib';
@@ -41,12 +41,17 @@ export type View = { accounts: Acct[]; ants: Ant[]; catalog: Catalog; limits: Li
 const MK: Record<string, string> = { kr: '국내', us: '미국' };
 const t16 = (iso: string) => `${iso.slice(5, 10).replace('-', '/')} ${iso.slice(11, 16)}`;
 
-/** 개미 화면과 팀 화면이 같이 쓰는 데이터 */
+/** 봇 이름: 끝의 ' 개미' 를 뗀다 ('버핏 개미 2' → '버핏 2') */
+export const botName = (n: string) => n.replace(/ 개미(?= \d+$|$)/, '') || n;
+
+/** 봇 화면과 팀 화면이 같이 쓰는 데이터 */
 export function useHarness() {
   const { live } = useServer();
   const [v, setV] = useState(0);
   const d = usePoll<View>(live ? `/api/harness?v=${v}` : null, 15_000, true);
-  return { live, data: d.data, error: d.error, reload: () => setV((n) => n + 1) };
+  // 2026-12-16 뮤즈 리디자인: 옛 이름 끝의 ' 개미' 는 화면에서 뗀다 (저장된 이름은 그대로)
+  const data = useMemo(() => (d.data ? { ...d.data, ants: d.data.ants.map((a) => ({ ...a, name: botName(a.name) })) } : null), [d.data]);
+  return { live, data, error: d.error, reload: () => setV((n) => n + 1) };
 }
 
 /** 팀 방의 계좌 탭: 요약, 켜기·끄기, 한도, 보유, 매매 내역 (회의는 회의 탭, 팀 구성은 구성 탭) */

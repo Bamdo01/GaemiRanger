@@ -68,7 +68,7 @@ export default function Login() {
     return (
       <div className="login">
         <div className="login-card" role="status" aria-live="polite">
-          <span className="brand">개미레인저</span>
+          <span className="brand"><span className="brand-orb" aria-hidden />Ranger</span>
           <h1>텔레그램 승인 대기</h1>
           <p>텔레그램으로 로그인 요청을 보냈습니다. 봇 메시지에서 [승인]을 누르면 들어가집니다.</p>
           <p className="sub">남은 시간 {Math.floor(wait.left / 60)}:{String(wait.left % 60).padStart(2, '0')}</p>
@@ -88,7 +88,7 @@ export default function Login() {
           submit();
         }}
       >
-        <span className="brand">개미레인저</span>
+        <span className="brand"><span className="brand-orb" aria-hidden />Ranger</span>
         <h1>{useCode ? '복구 코드로 로그인' : '로그인'}</h1>
         {!status.loginReady && <p className="o-warn">서버에 비밀번호가 아직 설정되지 않았습니다. backend/.env 의 APP_PASSWORD= 뒤에 비밀번호를 쓰고 서버를 다시 켜 주세요.</p>}
         <label htmlFor="pw">비밀번호</label>

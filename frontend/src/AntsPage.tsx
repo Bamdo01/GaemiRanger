@@ -6,7 +6,6 @@ import { useHarness, type View } from './HarnessPage';
 import OrgView from './OrgView';
 import { usePageTitle } from './ui';
 import { useIsMobile } from './hooks';
-import { AntCreate } from './AntEdit';
 import type { Ant } from './AntsDex';
 import TodayView from './TodayView';
 import { ago, KIND_PREFIX, seenAt, type FeedKind } from './antsUtil';
@@ -19,7 +18,7 @@ type Top = 'today' | 'team' | 'people';
 const TOPS: [Top, string][] = [
   ['today', '오늘'],
   ['team', '팀'],
-  ['people', '사원'],
+  ['people', '봇'],
 ];
 
 /** 주소 /ants 와 /ants/people/:id. 휴대폰은 목록 → 방으로 넘어가고, PC 는 왼쪽 목록 + 오른쪽 방을 같이 보여 준다 */
@@ -41,7 +40,7 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   if (!h.live)
     return (
       <div className="soon">
-        <h1>개미</h1>
+        <h1>봇</h1>
         <p>서버에 연결됐을 때 볼 수 있습니다.</p>
       </div>
     );
@@ -60,7 +59,7 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   const count: Record<Top, string> = { today: '', team: String(x.accounts.length), people: String(active) };
   return (
     <div className="assets harness ants-page">
-      <div className="seg al-tabs" role="group" aria-label="개미 화면 고르기">
+      <div className="seg al-tabs" role="group" aria-label="봇 화면 고르기">
         {TOPS.map(([k, label]) => (
           <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
             {label}
@@ -79,7 +78,7 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
           <div className="ants-left">
             <AntList x={x} reload={h.reload} selected={sel?.id} />
           </div>
-          <div className="ants-right">{sel ? <AntRoomView key={sel.id} x={x} a={sel} reload={h.reload} embedded /> : <p className="sub">왼쪽에서 개미를 골라 주세요.</p>}</div>
+          <div className="ants-right">{sel ? <AntRoomView key={sel.id} x={x} a={sel} reload={h.reload} embedded /> : <p className="sub"></p>}</div>
         </div>
       )}
     </div>
@@ -93,10 +92,9 @@ function byRecent(a: Ant, b: Ant): number {
   return x === y ? a.name.localeCompare(b.name, 'ko') : x < y ? 1 : -1;
 }
 
-function AntList({ x, reload, selected = '' }: { x: View; reload: () => void; selected?: string }) {
+function AntList({ x, selected = '' }: { x: View; reload?: () => void; selected?: string }) {
   const roleName = (a: Ant) => x.catalog.roles[a.role]?.name ?? '';
   const nav = useNavigate();
-  const [adding, setAdding] = useState(false);
   const [showRest, setShowRest] = useState(false);
   const active = x.ants.filter((a) => a.status === 'active').sort(byRecent);
   const rest = x.ants.filter((a) => a.status === 'rest').sort(byRecent);
@@ -108,23 +106,8 @@ function AntList({ x, reload, selected = '' }: { x: View; reload: () => void; se
   ].filter((g) => g.ants.length > 0);
   return (
     <div className="al">
-      <button type="button" className="al-new" onClick={() => setAdding(!adding)} aria-expanded={adding}>
-        ＋ 새 개미
-      </button>
-      {adding && (
-        <section className="card" aria-label="새 개미 만들기">
-          <AntCreate
-            x={x}
-            done={(id) => {
-              setAdding(false);
-              reload();
-              if (id) open(id);
-            }}
-          />
-        </section>
-      )}
       {active.length === 0 ? (
-        <p className="sub al-empty">일하는 개미가 없습니다. 새 개미를 만들어 보세요.</p>
+        <p className="sub al-empty">일하는 봇이 없습니다</p>
       ) : (
         groups.map((g) => (
           <section key={g.key} className="al-group" aria-label={g.name}>
@@ -142,7 +125,7 @@ function AntList({ x, reload, selected = '' }: { x: View; reload: () => void; se
       {rest.length > 0 && (
         <>
           <button type="button" className="btn sm al-rest" aria-pressed={showRest} onClick={() => setShowRest(!showRest)}>
-            휴직 {rest.length}마리 {showRest ? '숨기기' : '보기'}
+            쉬는 봇 {rest.length}
           </button>
           {showRest && (
             <ul className="al-list rest">

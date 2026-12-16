@@ -49,7 +49,8 @@ def test_fresh_ledger_has_ant_teams():
     for a in (solo, team):
         roles = [m["role"] for m in harness.team_of(a)]
         assert roles.count("manager") == 1
-    assert len({x["id"] for x in d["ants"]}) == len(d["ants"]) == 6
+    assert len({x["id"] for x in d["ants"]}) == len(d["ants"])
+    assert len([x for x in d["ants"] if x["by"] != "개발자"]) == 6  # 옛 팀에서 옮긴 개미 (개발자 봇은 bots.py)
 
 
 # ---------- 코드가 강제하는 안전장치 ----------

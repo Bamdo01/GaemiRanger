@@ -215,7 +215,7 @@ function MeetingsTab({ a, x, isLive, reload }: { a: Acct; x: View; isLive: boole
       await post(`/api/teams/${a.id}/notes`, { text: t });
       setSay('');
       setNv((n) => n + 1);
-      setMsg(`한마디를 남겼습니다. 다음 회의에서 개미들이 읽습니다 (${notes.data?.hours ?? 36}시간 안)`);
+      setMsg(`한마디를 남겼습니다. 다음 회의에서 봇들이 읽습니다 (${notes.data?.hours ?? 36}시간 안)`);
       scrollToEnd(bottom.current);
     } catch (e) {
       setMsg(err(e));

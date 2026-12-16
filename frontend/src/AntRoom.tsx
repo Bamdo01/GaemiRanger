@@ -31,7 +31,7 @@ export default function AntRoom() {
   if (!h.live)
     return (
       <div className="soon">
-        <h1>개미</h1>
+        <h1>봇</h1>
         <p>서버에 연결됐을 때 볼 수 있습니다.</p>
       </div>
     );
@@ -45,7 +45,7 @@ export default function AntRoom() {
   if (!a)
     return (
       <div className="soon">
-        <h1>없는 개미입니다</h1>
+        <h1>없는 봇입니다</h1>
         <p>
           <Link className="btn" to="/ants?tab=people">
             사원 목록으로
@@ -108,7 +108,7 @@ export function AntRoomView({ x, a, reload, embedded = false }: { x: View; a: An
           </button>
         </header>
         {msg && <p className="o-warn">{msg}</p>}
-        <div className="seg ar-tabs" role="group" aria-label="개미 방 탭">
+        <div className="seg ar-tabs" role="group" aria-label="봇 방 탭">
           {TABS.map(([k, label]) => (
             <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
               {label}

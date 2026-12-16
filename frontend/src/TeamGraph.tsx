@@ -130,7 +130,7 @@ export function GraphTab({ tid, live }: { tid: string; live: boolean }) {
     setMsg('');
   };
   const add = (f: string, t: string) => {
-    if (!f || !t || f === t) return setMsg('보내는 개미와 받는 개미를 다르게 골라 주세요');
+    if (!f || !t || f === t) return setMsg('보내는 봇와 받는 봇를 다르게 골라 주세요');
     if (isMgr(f)) return setMsg('최종 결정자는 마지막에 판단하므로 넘길 수 없습니다');
     if (edges.some((e) => e.from === f && e.to === t)) return setMsg('이미 있는 연결입니다');
     set([...edges, { from: f, to: t, w: 2 }]);
@@ -164,7 +164,7 @@ export function GraphTab({ tid, live }: { tid: string; live: boolean }) {
       <p className="sub">화살표 = 의견을 넘김 · 굵을수록 믿음 높음 · 선이 없으면 혼자 판단 (매수 반대와 한도는 그대로)</p>
       {g.note && <p className="sub">{g.note}</p>}
       <GraphView g={g} edges={edges} picked={picked} onNode={can ? onNode : undefined} onEdge={can ? cycle : undefined} />
-      {can && <p className="sub">개미 둘을 차례로 누르면 연결 · 선 가운데 단추로 믿음 변경·삭제</p>}
+      {can && <p className="sub">봇 둘을 차례로 누르면 연결 · 선 가운데 단추로 믿음 변경·삭제</p>}
       <ul className="tg-list">
         {edges.length === 0 && <li className="sub">연결이 없습니다. 모두 혼자 판단하고, 결정자는 모두의 의견을 읽습니다.</li>}
         {edges.map((e) => (
@@ -194,8 +194,8 @@ export function GraphTab({ tid, live }: { tid: string; live: boolean }) {
       {can && (
         <>
           <div className="tg-add">
-            <select className="dd" value={from} aria-label="보내는 개미" onChange={(e) => setFrom(e.target.value)}>
-              <option value="">보내는 개미</option>
+            <select className="dd" value={from} aria-label="보내는 봇" onChange={(e) => setFrom(e.target.value)}>
+              <option value="">보내는 봇</option>
               {g.nodes.filter((n) => n.role !== 'manager').map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.name}
@@ -203,8 +203,8 @@ export function GraphTab({ tid, live }: { tid: string; live: boolean }) {
               ))}
             </select>
             <span>→</span>
-            <select className="dd" value={to} aria-label="받는 개미" onChange={(e) => setTo(e.target.value)}>
-              <option value="">받는 개미</option>
+            <select className="dd" value={to} aria-label="받는 봇" onChange={(e) => setTo(e.target.value)}>
+              <option value="">받는 봇</option>
               {g.nodes.map((n) => (
                 <option key={n.id} value={n.id}>
                   {n.name}

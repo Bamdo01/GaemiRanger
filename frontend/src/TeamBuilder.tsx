@@ -54,7 +54,7 @@ function Picker({ title, list, roleName, onPick, onClose }: { title: string; lis
           </button>
         </div>
         {list.length === 0 ? (
-          <p className="sub tp-empty">고를 수 있는 개미가 없어요. 개미 목록에서 새 개미를 만들어 보세요.</p>
+          <p className="sub tp-empty">고를 수 있는 봇이 없습니다</p>
         ) : (
           <ul className="tp-list">
             {list.map((a) => (
@@ -111,7 +111,7 @@ export function TeamBuilder({ ants, roles, value, onChange, edit, onOpen }: { an
           const a = byId(id);
           return (
             <li key={id}>
-              {a ? <Card a={a} roleName={roleName(a)} onOpen={!edit && onOpen ? () => onOpen(a.id) : undefined} onRemove={edit ? () => remove(id) : undefined} /> : <span className="sub">없는 개미 {id}</span>}
+              {a ? <Card a={a} roleName={roleName(a)} onOpen={!edit && onOpen ? () => onOpen(a.id) : undefined} onRemove={edit ? () => remove(id) : undefined} /> : <span className="sub">없는 봇 {id}</span>}
             </li>
           );
         })}
@@ -155,7 +155,7 @@ export function TeamPanel({ aid, team, ants, roles, onOpen, reload, reviewing, o
   return (
     <section className="card" aria-labelledby={`h-team-${aid}`}>
       <div className="card-head">
-        <h2 id={`h-team-${aid}`}>팀 개미 {team.length}마리</h2>
+        <h2 id={`h-team-${aid}`}>팀원 {team.length}</h2>
         <span className="grow" />
         <button type="button" className="btn sm" disabled={reviewing} onClick={onReview}>
           {reviewing ? '복기하는 중…' : '지금 복기'}

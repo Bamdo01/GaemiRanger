@@ -44,7 +44,7 @@ export type Auto = {
 
 const t16 = (iso: string) => iso.slice(11, 16);
 const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
-const BY: Record<string, string> = { ai: '개미', stop: '손절', target: '목표', time: '시간 정리', eod: '마감 청산', kill: '한도 청산', user: '직접 청산', blind: '시세 끊김' };
+const BY: Record<string, string> = { ai: '봇', stop: '손절', target: '목표', time: '시간 정리', eod: '마감 청산', kill: '한도 청산', user: '직접 청산', blind: '시세 끊김' };
 /** 눌렀을 때 아래에 열리는 확인 칸. 열리면 화면 가운데로 끌어온다 (안 그러면 폰에서 화면 밖에 열려 못 본다) */
 function Ask({ label, msg, children }: { label: string; msg: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);

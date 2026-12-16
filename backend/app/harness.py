@@ -123,6 +123,11 @@ def load() -> dict:
 
             ants.migrate(data)
             _save()
+        # 2026-12-16 개발자가 코드(bots.py)로 더한 봇
+        from . import bots
+
+        if bots.sync(data):
+            _save()
     return data
 
 
