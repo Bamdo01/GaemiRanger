@@ -4,6 +4,7 @@ import { post, useMode, useServer, useStream } from './api';
 import Login from './Login';
 import { useCardTables } from './cardTables';
 import { usePalette } from './hooks';
+import { NO_GAME_KEY } from './game/prefs';
 import Icon from './Icon';
 
 // 2026-12-16 속도: 화면(라우트)마다 코드를 따로 받는다. 처음엔 열린 화면 것만, 나머지는 한가할 때 미리 받아 둬서 눌렀을 때 바로 열린다
@@ -43,7 +44,7 @@ const MENU: [string, string][] = [
   ['settings', '설정'],
 ];
 
-export default function App(_: { embedded?: boolean } = {}) {
+export default function App({ embedded = false }: { embedded?: boolean } = {}) {
   const palette = usePalette();
   const { status, live, checked, refresh } = useServer();
   const mode = useMode();
@@ -82,6 +83,12 @@ export default function App(_: { embedded?: boolean } = {}) {
           ))}
         </nav>
         <span className="grow" />
+        {/* 2026-12-17 사용자: 게임으로 가는 길이 없다 → 넓은 화면에서 다시 보인다 (게임 안 컴퓨터 창에서는 숨김) */}
+        {!embedded && (
+          <a href="#/game" className="btn sm top-game" title="게임 화면으로 보기" onClick={() => localStorage.removeItem(NO_GAME_KEY)}>
+            게임으로 보기
+          </a>
+        )}
         {bot && bot.mode !== 'off' && (
           <Link to="/ants?bot=1" className={`badge bot ${bot.halted ? 'halt' : bot.mode}`} aria-label={`한투 국내 ${bot.mode === 'live' ? '자동' : '꺼짐'}${bot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
             국내 {bot.mode === 'live' ? '자동' : '꺼짐'}

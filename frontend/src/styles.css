@@ -1081,3 +1081,5 @@ button.tb-open:hover { background: rgba(255, 255, 255, 0.04); border-radius: 14p
 
 /* textarea 는 .in 의 높이 34px·위아래 여백 0 에서 글자가 위로 붙어 잘림: 팀 방 사장 한마디 */
 textarea.in { padding: 9px 12px; height: auto; min-height: 42px; line-height: 1.4; resize: none; }
+/* 게임으로 보기: 게임 화면은 넓은 화면 전용 (main.tsx 가 900px 아래는 돌려보낸다) */
+@media (max-width: 899px) { .top-game { display: none; } }
