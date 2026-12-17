@@ -15,8 +15,8 @@ export function teamError(ids: string[], byId: ById): string | null {
   const rest = ants.find((a) => a && a.status !== 'active');
   if (rest) return `${rest.name} 은 휴직 중이라 넣을 수 없습니다`;
   const managers = ants.filter((a) => a && a.role === 'manager').length;
-  if (managers === 0) return '팀장 스킬이 하나 필요합니다';
-  if (managers > 1) return `팀장은 하나만 둘 수 있습니다 (지금 ${managers}개)`;
+  if (managers === 0) return '결정자가 하나 필요합니다';
+  if (managers > 1) return `결정자는 하나만 둘 수 있습니다 (지금 ${managers}개)`;
   return null;
 }
 

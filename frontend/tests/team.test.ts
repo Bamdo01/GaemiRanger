@@ -17,7 +17,7 @@ const ANTS: TeamAnt[] = [
 const by = (id: string) => ANTS.find((a) => a.id === id);
 
 test('결정자가 0마리나 2마리면 저장할 수 없다', () => {
-  assert.match(teamError(['a3', 'a4'], by) ?? '', /팀장/);
+  assert.match(teamError(['a3', 'a4'], by) ?? '', /결정/);
   assert.match(teamError(['a1', 'a2', 'a3'], by) ?? '', /하나만/);
 });
 
@@ -61,5 +61,5 @@ test('추천 구성: 결정자 1 · 전략가 1 · 리스크 1 · 분석가 2, �
   assert.equal(teamError(s, byId), null, '추천은 저장할 수 있는 팀이다');
   assert.ok(!s.includes('a8'), '쉬는 개미는 뺀다');
   assert.deepEqual(suggestTeam([]), []);
-  assert.match(teamError(suggestTeam(ants.filter((a) => a.role !== 'manager')), byId) ?? '', /팀장/, '팀장이 없으면 추천이 못 채우고 화면이 이유를 보여 준다');
+  assert.match(teamError(suggestTeam(ants.filter((a) => a.role !== 'manager')), byId) ?? '', /결정/, '결정자가 없으면 추천이 못 채우고 화면이 이유를 보여 준다');
 });

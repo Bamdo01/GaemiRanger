@@ -131,7 +131,7 @@ export function GraphTab({ tid, live }: { tid: string; live: boolean }) {
   };
   const add = (f: string, t: string) => {
     if (!f || !t || f === t) return setMsg('보내는 스킬과 받는 스킬을 다르게 골라 주세요');
-    if (isMgr(f)) return setMsg('팀장은 마지막에 판단하므로 넘길 수 없습니다');
+    if (isMgr(f)) return setMsg('결정자는 마지막에 판단하므로 넘길 수 없습니다');
     if (edges.some((e) => e.from === f && e.to === t)) return setMsg('이미 있는 연결입니다');
     set([...edges, { from: f, to: t, w: 2 }]);
   };

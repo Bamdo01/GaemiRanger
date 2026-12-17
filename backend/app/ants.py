@@ -146,7 +146,7 @@ def update(ant: dict, f: dict) -> None:
         for acc in teams_of(ant["id"]):
             roles = [c["role"] if m.get("ant") == ant["id"] else (get(m.get("ant", "")) or {}).get("role") for m in acc.get("team") or []]
             if roles.count("manager") != 1:
-                raise ValueError(f"'{acc['name']}' 팀에는 팀장 스킬이 꼭 하나여야 해서 역할을 바꿀 수 없습니다. 먼저 팀을 고치세요")
+                raise ValueError(f"'{acc['name']}' 팀에는 결정자가 꼭 하나여야 해서 역할을 바꿀 수 없습니다. 먼저 팀을 고치세요")
     if "temper" in c and "risk" not in c and c["temper"] != ant.get("temper"):
         ant.pop("risk", None)  # 성향만 바꿨으면 예전 숫자는 맞지 않으니 지운다 (성향이 기준)
     ant.update(c)
@@ -231,7 +231,7 @@ def check_team(team: list) -> list[dict]:
         seen.add(aid)
         out.append({"ant": aid})
     if sum(1 for m in out if get(m["ant"])["role"] == "manager") != 1:
-        raise ValueError("팀장 스킬이 꼭 하나 있어야 합니다")
+        raise ValueError("결정자가 꼭 하나 있어야 합니다")
     return out
 
 

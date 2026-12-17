@@ -8,15 +8,17 @@ import { usePageTitle, Pending } from './ui';
 import { useIsMobile } from './hooks';
 import type { Ant } from './AntsDex';
 import TodayView from './TodayView';
+import AcctView from './AcctView';
 import { ago, KIND_PREFIX, seenAt, type FeedKind } from './antsUtil';
 
 // 개미 (2026-12-01): 그록봇처럼 개미 목록 → 개미마다 방.
 // 2026-12-07 리메이크 (사용자: 중구난방, 사원에서 개미를 누르면 조직으로 튐): 위쪽 탭 [팀 | 사원 | 일지].
 // 팀 = 결재함·지금·팀 목록 (OrgView), 사원 = 개미 목록과 개미 방 (/ants/people/:id), 일지 = 회사 업무 일지. 팀 하나는 /ants/team/:id (TeamRoom)
 // 2026-12-07: [오늘 | 팀 | 사원]. 오늘 = 진짜 돈·팀 순위·방금 한 일 (일지는 오늘 맨 아래 '전체 기록')
-type Top = 'today' | 'team' | 'people';
-// 2026-12-17 사용자: 순서는 팀 · 스킬 · 기록 ('오늘' 이름은 기록으로). 처음 열면 팀
+type Top = 'acct' | 'today' | 'team' | 'people';
+// 2026-12-17 사용자: 순서는 계좌 · 팀 · 스킬 · 기록 ('오늘' 이름은 기록으로). 처음 열면 계좌
 const TOPS: [Top, string][] = [
+  ['acct', '계좌'],
   ['team', '팀'],
   ['people', '스킬'],
   ['today', '기록'],
@@ -36,7 +38,7 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   const nav = useNavigate();
   const q = sp.get('tab');
   // 개미를 골랐으면 언제나 사원 탭 (이전에는 주소에서 탭이 빠져 조직으로 튀었다)
-  const tab: Top = selected || q === 'people' ? 'people' : q === 'log' || q === 'today' ? 'today' : 'team';
+  const tab: Top = selected || q === 'people' ? 'people' : q === 'log' || q === 'today' ? 'today' : q === 'team' || sp.get('bot') ? 'team' : 'acct';
   usePageTitle(TOPS.find(([k]) => k === tab)![1]);
   if (!h.live)
     return (
@@ -54,10 +56,10 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   const x = h.data;
   // 옛 주소 (?tab=accounts&a=paper2) 는 그 팀의 방으로
   if (q === 'accounts') return <Navigate to={sp.get('a') ? `/ants/team/${encodeURIComponent(sp.get('a')!)}?tab=perf` : '/ants'} replace />;
-  const setTab = (t: Top) => nav(t === 'team' ? '/ants' : `/ants?tab=${t === 'today' ? 'log' : t}`, { replace: true });
+  const setTab = (t: Top) => nav(t === 'acct' ? '/ants' : `/ants?tab=${t === 'today' ? 'log' : t}`, { replace: true });
   const active = x.ants.filter((a) => a.status === 'active').length;
   const sel = x.ants.find((a) => a.id === selected) ?? [...x.ants].filter((a) => a.status === 'active').sort(byRecent)[0];
-  const count: Record<Top, string> = { today: '', team: String(x.accounts.length), people: String(active) };
+  const count: Record<Top, string> = { acct: '', today: '', team: String(x.accounts.length), people: String(active) };
   return (
     <div className="assets harness ants-page">
       <div className="seg al-tabs" role="group" aria-label="화면 고르기">
@@ -68,7 +70,9 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
           </button>
         ))}
       </div>
-      {tab === 'today' ? (
+      {tab === 'acct' ? (
+        <AcctView />
+      ) : tab === 'today' ? (
         <TodayView />
       ) : tab === 'team' ? (
         <OrgView x={x} reload={h.reload} />

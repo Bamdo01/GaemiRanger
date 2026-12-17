@@ -228,13 +228,13 @@ function GamePage() {
         <span className="g-chip">{status.server ? (status.kis?.configured ? `${mode.name} · 한투 연결` : '예시 데이터') : '예시 데이터 (서버 없음)'}</span>
         {bot && bot.mode !== 'off' && (
           <button type="button" className={`g-chip btn ${bot.halted ? 'halt' : ''}`} onClick={() => openNow('/ants?bot=1')}>
-            팀장 {bot.mode === 'live' ? '자동' : '꺼짐'}
+            국내 {bot.mode === 'live' ? '자동' : '꺼짐'}
             {bot.halted ? ' · 정지' : ''}
           </button>
         )}
         {usBot && usBot.mode !== 'off' && (
           <button type="button" className={`g-chip btn ${usBot.halted ? 'halt' : ''}`} onClick={() => openNow('/ants?bot=us')}>
-            미국 팀장 {usBot.mode === 'live' ? '자동' : '꺼짐'}
+            미국 {usBot.mode === 'live' ? '자동' : '꺼짐'}
             {usBot.halted ? ' · 정지' : ''}
           </button>
         )}

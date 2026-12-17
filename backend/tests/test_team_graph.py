@@ -105,7 +105,7 @@ def test_graph_validation():
     s, an, r, g = ids["strategist"], ids["analyst"], ids["risk"], ids["manager"]
     bad = [
         ([{"from": s, "to": s, "w": 2}], "자기 자신"),
-        ([{"from": g, "to": s, "w": 2}], "팀장"),
+        ([{"from": g, "to": s, "w": 2}], "결정"),
         ([{"from": s, "to": "없는개미", "w": 2}], "없는 스킬"),
         ([{"from": s, "to": an, "w": 4}], "믿음"),
         ([{"from": s, "to": an, "w": 2}, {"from": s, "to": an, "w": 3}], "두 번"),

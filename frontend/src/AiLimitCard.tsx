@@ -31,7 +31,7 @@ export default function AiLimitCard() {
     <section className="card lim" aria-labelledby="h-lim">
       <div className="card-head">
         <h2 id="h-lim">Claude 한도</h2>
-        {d.paused && <span className="co-chip bad">팀장만 남기고 쉬는 중</span>}
+        {d.paused && <span className="co-chip bad">자동매매만 남기고 쉬는 중</span>}
       </div>
       {rows.length === 0 ? (
         <p className="sub">아직 읽은 값이 없습니다</p>

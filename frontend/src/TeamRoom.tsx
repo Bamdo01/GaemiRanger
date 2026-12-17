@@ -442,7 +442,7 @@ function SettingsTab({ a, x, isLive, card, reload }: { a: Acct; x: View; isLive:
         </div>
         {down && (
           <div className="co-confirm" role="dialog" aria-label="실전에서 내리기">
-            <p>실전에서 내리고 끌까요? 국내·미국 팀장 자동이 모두 꺼져 있어야 합니다.</p>
+            <p>실전에서 내리고 끌까요? 국내·미국 자동매매가 모두 꺼져 있어야 합니다.</p>
             <div className="em-form">
               <button type="button" className="btn pri" disabled={busy} onClick={leaveLive}>
                 {busy ? '바꾸는 중…' : '실전에서 내리기'}
@@ -585,10 +585,10 @@ function PromoteDialog({ d, name, card, onClose, onDone }: { d: Verify; name: st
           <b>{name}</b>
         </p>
         <p className="co-dlg-warn">실전에는 진짜 돈이 걸립니다.</p>
-        <p>이 팀의 팀장이 국내·미국 실계좌를 맡습니다{d.promote.liveTeam ? ` (${d.promote.liveTeam} 은(는) 꺼짐으로 돌아갑니다)` : ''}. 자동 여부는 지금 상태({d.promote.modeName}) 그대로입니다.</p>
+        <p>한투 계좌(국내·미국)에 이 팀을 연결합니다{d.promote.liveTeam ? ` (${d.promote.liveTeam} 은(는) 꺼짐으로 돌아갑니다)` : ''}. 자동 여부는 지금 상태({d.promote.modeName}) 그대로입니다.</p>
         {d.promote.needPassword && (
           <label className="dr-field">
-            <span>팀장 자동이 도는 중이라 비밀번호가 필요합니다</span>
+            <span>자동매매가 도는 중이라 비밀번호가 필요합니다</span>
             <input className="in" type="password" autoComplete="current-password" value={pw} onChange={(e) => setPw(e.target.value)} />
           </label>
         )}

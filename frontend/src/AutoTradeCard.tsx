@@ -46,7 +46,7 @@ export type Auto = {
 
 const t16 = (iso: string) => iso.slice(11, 16);
 const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
-export const BY: Record<string, string> = { ai: '팀장', stop: '손절', target: '목표', time: '시간 정리', eod: '마감 청산', kill: '한도 청산', user: '직접 청산', blind: '시세 끊김' };
+export const BY: Record<string, string> = { ai: '판단', stop: '손절', target: '목표', time: '시간 정리', eod: '마감 청산', kill: '한도 청산', user: '직접 청산', blind: '시세 끊김' };
 /** 눌렀을 때 아래에 열리는 확인 칸. 열리면 화면 가운데로 끌어온다 (안 그러면 폰에서 화면 밖에 열려 못 본다) */
 function Ask({ label, msg, children }: { label: string; msg: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -126,12 +126,12 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
     <section className="card at-card" aria-labelledby="h-at">
       <div className="card-head">
         <h2 id="h-at">
-          {us ? '미국 팀장' : '팀장 (국내)'} <span className="badge real">실전</span>
+          {us ? '미국' : '국내'} <span className="badge real">실전</span>
         </h2>
         <span className={`hn-state${a.mode === 'live' && !a.halt ? ' on' : ''}${a.halt ? ' at-halt' : ''}`}>{stateText}</span>
       </div>
 
-      <div className="seg at-mode" role="group" aria-label="팀장 모드">
+      <div className="seg at-mode" role="group" aria-label="자동매매 모드">
         {MODES.map(([m, label]) => (
           <button key={m} type="button" aria-pressed={a.mode === m} disabled={busy} onClick={() => setMode(m)}>
             {label}
@@ -142,7 +142,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
 
       {a.halt && (
         <div className="at-alert" role="alert">
-          <b>{a.halt.kind === 'day' ? '오늘은 쉽니다' : '팀장이 멈췄습니다'}</b>
+          <b>{a.halt.kind === 'day' ? '오늘은 쉽니다' : '멈췄습니다'}</b>
           <span>{a.halt.why}</span>
           <small className="sub">
             {t16(a.halt.at)} · {a.halt.kind === 'day' ? '다음 거래일에 다시 돕니다' : '다시 켜려면 비밀번호가 필요합니다'}
@@ -198,7 +198,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
 
       {a.last.positions && a.last.positions.length > 0 && (
         <>
-          <h3 className="at-h">팀장이 산 종목</h3>
+          <h3 className="at-h">자동매매로 산 종목</h3>
           <ul className="at-pos">
             {a.last.positions.map((p) => {
               const pct = p.avg ? (p.price / p.avg - 1) * 100 : 0;
@@ -219,12 +219,12 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
       )}
       {a.last.foreign && a.last.foreign.length > 0 && (
         <p className="sub at-foreign">
-          팀장이 건드리지 않는 보유: {a.last.foreign.map((f) => `${f.name} ${f.qty}주`).join(', ')} · 이 계좌에서 직접 사고팔지 마세요
+          자동매매가 건드리지 않는 보유: {a.last.foreign.map((f) => `${f.name} ${f.qty}주`).join(', ')} · 이 계좌에서 직접 사고팔지 마세요
         </p>
       )}
 
       <div className="at-actions">
-        <button type="button" className="btn sm danger" disabled={busy || a.mode === 'off' || !!a.halt} onClick={() => run(() => post(`${base}/halt`, {}), '팀장을 멈췄습니다')}>
+        <button type="button" className="btn sm danger" disabled={busy || a.mode === 'off' || !!a.halt} onClick={() => run(() => post(`${base}/halt`, {}), '자동매매를 멈췄습니다')}>
           정지
         </button>
         <button
@@ -232,7 +232,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
           className="btn sm"
           disabled={busy || a.mode === 'off' || !a.last.positions?.length}
           onClick={() => {
-            if (window.confirm('팀장이 산 종목을 지금 전부 시장가로 팝니다. 계속할까요?')) void run(() => post(`${base}/flatten`, {}), '전량 청산을 요청했습니다');
+            if (window.confirm('자동매매로 산 종목을 지금 전부 시장가로 팝니다. 계속할까요?')) void run(() => post(`${base}/flatten`, {}), '전량 청산을 요청했습니다');
           }}
         >
           전량 청산
@@ -311,7 +311,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
         </Ask>
       )}
 
-      <h3 className="at-h">결정 팀</h3>
+      <h3 className="at-h">연결 팀</h3>
       <div className="at-team">
         {teamId ? (
           a.teamFrom === teamId ? (
@@ -326,7 +326,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
         ) : a.mode === 'live' ? (
           <b>{a.teams.find((t) => t.id === a.teamFrom)?.name ?? '(팀 없음)'}</b>
         ) : (
-          <select className="dd" aria-label="결정 팀 고르기" value={a.teamFrom} onChange={(e) => e.target.value && run(() => put(`${base}/team`, { source: e.target.value }), '팀을 바꿨습니다')}>
+          <select className="dd" aria-label="연결 팀 고르기" value={a.teamFrom} onChange={(e) => e.target.value && run(() => put(`${base}/team`, { source: e.target.value }), '팀을 바꿨습니다')}>
             <option value="">팀을 고르세요</option>
             {a.teams.map((t) => (
               <option key={t.id} value={t.id}>
