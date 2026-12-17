@@ -685,6 +685,8 @@ def set_harness(aid: str, b: HarnessOn):
     a = harness.account(aid)
     if not a:
         raise HTTPException(404, "없는 하네스 계좌입니다")
+    if b.on and not config.PAPER:
+        raise HTTPException(409, "가상 매매는 껐습니다. 실전만 합니다")
     if b.on and a.get("pending"):
         raise HTTPException(409, "먼저 금액을 넣고 지켜보기를 시작해 주세요")
     a["enabled"] = b.on
@@ -706,6 +708,8 @@ def start_harness(aid: str, b: WatchStart):
     a = harness.account(aid)
     if not a:
         raise HTTPException(404, "없는 팀입니다")
+    if not config.PAPER:
+        raise HTTPException(409, "가상 매매는 껐습니다. 실전만 합니다")
     if harness.state["running"]:
         raise HTTPException(409, "개미들이 판단하는 중입니다. 잠시 뒤 다시 해 주세요")
     try:
@@ -723,6 +727,8 @@ async def run_harness(aid: str, b: HarnessRun):
         raise HTTPException(404, "없는 하네스 계좌입니다")
     if b.market not in ("kr", "us"):
         raise HTTPException(400, "시장은 kr 또는 us 입니다")
+    if not config.PAPER:
+        raise HTTPException(409, "가상 매매는 껐습니다. 실전만 합니다")
     if a.get("pending"):
         raise HTTPException(409, "먼저 금액을 넣고 지켜보기를 시작해 주세요")
     if not ai.configured():

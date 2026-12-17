@@ -7,7 +7,7 @@ import { fmt, fmt2, signed, tone, signPct } from './lib';
 // 개미 > 계좌 탭 맨 위. 서버 autotrade.py 의 한도표(fields)를 그대로 그려서 화면과 서버가 어긋나지 않는다.
 type Field = { key: string; label: string; unit: string; group: string; min: number | string; max: number | string; step: number; kind: 'int' | 'float' | 'time' };
 type Pos = { code: string; name: string; qty: number; avg: number; price: number; stopPct: number; targetPct: number; since: string };
-type Ord = { at: string; side: 'buy' | 'sell'; code: string; name: string; qty: number; price: number; kind: string; ok: boolean; msg: string; by: string; reason: string; shadow: boolean; stopPct?: number; targetPct?: number };
+export type Ord = { at: string; side: 'buy' | 'sell'; code: string; name: string; qty: number; price: number; kind: string; ok: boolean; msg: string; by: string; reason: string; shadow: boolean; stopPct?: number; targetPct?: number };
 type Dec = { at: string; view: string; orders: { side?: string; code?: string; amountKrw?: number }[]; results: string[]; error: string; manager?: string; limitsIgnored?: boolean };
 type Check = { name: string; ok: boolean; detail: string; block: boolean };
 type Halt = { kind: 'day' | 'bot'; at: string; why: string; flat: boolean };
@@ -28,6 +28,8 @@ export type Auto = {
   clock?: { since_open: number; to_close: number; ny: string };
   effPos: number;
   orders: Ord[];
+  /** 처음부터의 실전 주문 (가짜 주문은 서버가 뺀다) */
+  trades?: Ord[];
   decisions: Dec[];
   team: { id: string; name: string; role: string }[];
   teamFrom: string;
@@ -44,7 +46,7 @@ export type Auto = {
 
 const t16 = (iso: string) => iso.slice(11, 16);
 const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
-const BY: Record<string, string> = { ai: '봇', stop: '손절', target: '목표', time: '시간 정리', eod: '마감 청산', kill: '한도 청산', user: '직접 청산', blind: '시세 끊김' };
+export const BY: Record<string, string> = { ai: '봇', stop: '손절', target: '목표', time: '시간 정리', eod: '마감 청산', kill: '한도 청산', user: '직접 청산', blind: '시세 끊김' };
 /** 눌렀을 때 아래에 열리는 확인 칸. 열리면 화면 가운데로 끌어온다 (안 그러면 폰에서 화면 밖에 열려 못 본다) */
 function Ask({ label, msg, children }: { label: string; msg: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -59,7 +61,7 @@ function Ask({ label, msg, children }: { label: string; msg: string; children: R
   );
 }
 
-const MODES: [Auto['mode'], string][] = [['off', '꺼짐'], ['watch', '주문 멈춤'], ['live', '자동']];
+const MODES: [Auto['mode'], string][] = [['off', '꺼짐'], ['live', '자동']];
 
 /** teamId 를 주면 팀 방 '실전' 탭 안: 결정 팀 고르기 대신 '이 팀에 맡기기' (2026-12-07: 국내·미국은 한 팀이 맡는다) */
 export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?: 'kr' | 'us'; teamId?: string }) {
@@ -117,7 +119,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
   const n = (k: string) => Number(L[k]);
   const pnl = a.last.pnlDay ?? 0;
   const dayLoss = n(us ? 'dailyLossUsd' : 'dailyLossWon');
-  const stateText = a.halt ? (a.halt.kind === 'day' ? '오늘 정지' : '정지') : a.cooling ? '쉬는 중' : a.mode === 'live' ? '자동 운전 중' : a.mode === 'watch' ? '지켜보는 중' : '꺼짐';
+  const stateText = a.halt ? (a.halt.kind === 'day' ? '오늘 정지' : '정지') : a.cooling ? '쉬는 중' : a.mode === 'live' ? '자동 운전 중' : '꺼짐';
   const groups = [...new Set(a.fields.map((f) => f.group))];
 
   return (
@@ -159,7 +161,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
       {a.mode !== 'off' && (
         <dl className="lim-grid at-sum">
           <div>
-            <dt>평가 {a.mode === 'watch' ? '(주문 멈춤)' : ''}</dt>
+            <dt>평가</dt>
             <dd className="num">{a.last.equity ? won(a.last.equity) : '-'}</dd>
           </div>
           <div>

@@ -1,5 +1,5 @@
 import { usePoll } from './api';
-import type { Auto, DayRow } from './AutoTradeCard';
+import { BY, type Auto, type DayRow, type Ord } from './AutoTradeCard';
 import { fmt } from './lib';
 import { ErrorBox, Loading } from './ui';
 
@@ -13,6 +13,11 @@ function Market({ a, us }: { a: Auto; us: boolean }) {
   const money = (v: number) => (us ? `${sign(v)}$${Math.abs(v).toFixed(2)}` : `${sign(v)}${fmt(Math.abs(Math.round(v)))}원`);
   const plain = (v: number) => (us ? `$${v.toFixed(2)}` : `${fmt(Math.round(v))}원`);
   const hist: DayRow[] = [...(a.history ?? [])].reverse();
+  const byDay = new Map(hist.map((h) => [h.day, h]));
+  const trades: Ord[] = a.trades ?? a.orders;
+  const groups = new Map<string, Ord[]>();
+  for (const o of [...trades].reverse()) groups.set(o.at.slice(0, 10), [...(groups.get(o.at.slice(0, 10)) ?? []), o]);
+  const days = [...groups.entries()];
   const sumPnl = (a.history ?? []).reduce((s, h) => s + h.pnl, 0);
   const winRate = a.stats.n ? Math.round((a.stats.win / a.stats.n) * 100) : null;
   return (
@@ -21,9 +26,8 @@ function Market({ a, us }: { a: Auto; us: boolean }) {
         <h2>
           {us ? '미국' : '국내'} <span className="badge real">진짜 돈</span>
         </h2>
-        <span className={`co-chip ${a.mode === 'live' ? 'bad' : a.mode === 'watch' ? 'warn' : ''}`}>{a.modeName}</span>
+        <span className={`co-chip ${a.mode === 'live' ? 'bad' : ''}`}>{a.modeName}</span>
       </div>
-      {a.mode === 'watch' && <p className="sub">주문 멈춤 중에는 주문을 내지 않습니다. 아래 숫자는 실제 계좌 그대로입니다.</p>}
       <div className="co-tiles">
         <div className="co-tile">
           <span>평가금</span>
@@ -45,43 +49,38 @@ function Market({ a, us }: { a: Auto; us: boolean }) {
         </div>
       </div>
       <h3 className="at-h">
-        날마다 <small className="sub">{hist.length ? `${hist.length}일 · 합계 ${money(sumPnl)}` : ''}</small>
+        거래내역 <small className="sub">{trades.length ? `${trades.length}건 · 합계 ${money(sumPnl)}` : ''}</small>
       </h3>
-      {hist.length === 0 ? (
-        <p className="sub">하루가 끝나면 여기에 쌓입니다 (2026-12-07부터 기록).</p>
+      {days.length === 0 ? (
+        <p className="sub">아직 실전 주문이 없습니다.</p>
       ) : (
-        <ul className="lp-days">
-          {hist.slice(0, 30).map((h) => (
-            <li key={h.day}>
-              <span>{h.day.slice(5).replace('-', '/')}</span>
-              <b className={tone(h.pnl)}>{money(h.pnl)}</b>
-              <small>
-                청산 {h.closed} · 주문 {h.orders}
-                {h.mode !== 'live' ? ` · ${h.mode === 'watch' ? '주문 멈춤' : '꺼짐'}` : ''}
-              </small>
-            </li>
-          ))}
-        </ul>
-      )}
-      <h3 className="at-h">
-        오늘 주문 <small className="sub">{a.orders.length}건</small>
-      </h3>
-      {a.orders.length === 0 ? (
-        <p className="sub">오늘은 주문이 없습니다.</p>
-      ) : (
-        <ul className="lp-days">
-          {[...a.orders].reverse().slice(0, 10).map((o, i) => (
-            <li key={i}>
-              <span>{o.at.slice(11, 16)}</span>
-              <b className={o.side === 'buy' ? 'up' : 'dn'}>
-                {o.side === 'buy' ? '매수' : '매도'} {o.name || o.code}
-              </b>
-              <small>
-                {o.qty}주{o.shadow ? ' · 멈춤 기록' : o.ok ? '' : ' · 거절'}
-              </small>
-            </li>
-          ))}
-        </ul>
+        <div className="lp-log">
+          {days.map(([day, list]) => {
+            const h = byDay.get(day);
+            return (
+              <section key={day} className="lp-day">
+                <header>
+                  <b>{day.slice(5).replace('-', '/')}</b>
+                  <span className="sub">{list.length}건</span>
+                  <span className="grow" />
+                  {h && <b className={tone(h.pnl)}>{money(h.pnl)}</b>}
+                </header>
+                <ul className="lp-trades">
+                  {list.map((o, i) => (
+                    <li key={i} className={o.ok ? '' : 'no'}>
+                      <time>{o.at.slice(11, 16)}</time>
+                      <b className={o.side === 'buy' ? 'up' : 'dn'}>{o.side === 'buy' ? '매수' : '매도'}</b>
+                      <span className="lp-name">{o.name || o.code}</span>
+                      <span className="num">{o.qty}주</span>
+                      <span className="num">{us ? `$${o.price.toFixed(2)}` : `${fmt(o.price)}원`}</span>
+                      <span className="sub">{o.ok ? BY[o.by] ?? o.by : '거절'}</span>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            );
+          })}
+        </div>
       )}
     </section>
   );
@@ -94,7 +93,7 @@ export default function LivePerf({ tid }: { tid: string }) {
   if (!kr.data && !us.data) return kr.error ? <ErrorBox msg={kr.error} /> : <Loading rows={4} label="실전 성적을 불러오는 중" />;
   const list: [Auto, boolean][] = [];
   if (kr.data && kr.data.teamFrom === tid) list.push([kr.data, false]);
-  if (us.data && us.data.teamFrom === tid && (us.data.mode !== 'off' || us.data.stats.n > 0 || (us.data.history ?? []).length > 0)) list.push([us.data, true]);
+  if (us.data && us.data.teamFrom === tid && (us.data.mode !== 'off' || (us.data.trades ?? []).length > 0)) list.push([us.data, true]);
   if (list.length === 0) return <p className="sub">이 팀이 진짜 돈으로 움직인 기록이 없습니다.</p>;
   return (
     <div className="lp-wrap">

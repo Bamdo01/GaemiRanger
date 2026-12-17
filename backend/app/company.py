@@ -174,7 +174,7 @@ def _us_brief(live_id: str) -> dict:
 
 def next_meeting(a: dict) -> str:
     """팀 카드에 붙는 '다음 회의' 한 줄. 장이 닫혀 있거나 꺼진 팀이면 빈 글자"""
-    if not a.get("enabled") or not ai.configured() or settings.get("emergency"):
+    if not config.PAPER or not a.get("enabled") or not ai.configured() or settings.get("emergency"):
         return ""
     now = datetime.now(market.KST)
     out = []
@@ -614,7 +614,7 @@ def agenda() -> list[dict]:
     out.append({"tone": "", "text": f"국내 {kr['label']} · 미국 {us['label']}"})
     if ai.configured() and not settings.get("emergency"):
         for a in harness.load()["accounts"]:
-            if not a.get("enabled"):
+            if not config.PAPER or not a.get("enabled"):
                 continue
             for mkt, sess in (("kr", kr), ("us", us)):
                 if sess["code"] != "regular":
@@ -734,7 +734,7 @@ async def today() -> dict:
             "kr": _bot_block(autotrade, kr, live_id), "us": _bot_block(autotrade_us, us, live_id),
         }
     rank, feed = [], []
-    for a in d["accounts"]:
+    for a in d["accounts"] if config.PAPER else []:  # 2026-12-17: 가상 팀은 순위·소식에서 뺀다 (실전만)
         val = await harness.valuation(a)
         m = metrics(a, val)
         members = harness.team_of(a)
@@ -766,6 +766,8 @@ async def today() -> dict:
                 continue
             pos = {p["code"]: p for p in (st["last"] or {}).get("positions") or []}
             for o in st["orders"][-20:]:
+                if o.get("shadow") and not config.PAPER:
+                    continue
                 bot = BOT_BY.get(o.get("by", ""))
                 p = pos.get(o["code"])
                 res = {"text": f"지금 {_sp((p['price'] / p['avg'] - 1) * 100)}%", "v": p["price"] / p["avg"] - 1} if o["side"] == "buy" and p and p.get("avg") else None

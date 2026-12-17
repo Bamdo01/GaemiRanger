@@ -14,6 +14,7 @@ HERE = pathlib.Path(__file__).parent
 for k in list(os.environ):
     if k.startswith(("KIS_", "TELEGRAM_", "APP_PASSWORD", "ANTHROPIC_", "CLAUDE_", "DART_", "SESSION_SECRET")):
         del os.environ[k]
+os.environ["GR_PAPER"] = "1"  # 가짜 거래 엔진 시험은 그대로 (실서버는 꺼짐)
 os.environ["GR_ENV_FILE"] = str(HERE / "test.env")
 os.environ["GR_DATA_DIR"] = tempfile.mkdtemp(prefix="gaemi-test-")
 

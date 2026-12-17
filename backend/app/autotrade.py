@@ -141,6 +141,8 @@ def load() -> dict:
     base = _fresh()
     base.update({k: v for k, v in d.items() if k in base})
     base["limits"] = {**DEFAULT_LIMITS, **(base.get("limits") or {})}
+    if base["mode"] == "watch" and not config.PAPER:
+        base["mode"], base["shadow"] = "off", None  # 2026-12-17: '주문 멈춤'(가짜 장부)은 없앴다. 남은 것은 꺼짐으로
     data.update(base)
     return data
 
@@ -845,8 +847,8 @@ async def preflight(st: dict | None = None) -> dict:
 
 
 async def set_mode(mode: str, password: str = "", force: bool = False) -> dict:
-    if mode not in MODES:
-        raise HTTPException(400, "모드는 off · watch · live 중 하나입니다")
+    if mode not in MODES or (mode == "watch" and not config.PAPER):
+        raise HTTPException(400, "모드는 꺼짐 · 자동 중 하나입니다")
     st = load()
     L = limits(st)
     async with _order_lock:
@@ -976,6 +978,11 @@ def brief() -> dict:
     return {"mode": st["mode"], "halted": bool(h), "why": h["why"] if h else "", "kind": h["kind"] if h else ""}
 
 
+def _real(orders: list) -> list:
+    """실전 주문만 (2026-12-17 사용자: 가짜 거래는 안 한다. 옛 '주문 멈춤' 기록은 파일에만 남기고 화면에는 안 보인다)"""
+    return orders if config.PAPER else [o for o in orders if not o.get("shadow")]
+
+
 async def view() -> dict:
     st = load()
     L = limits(st)
@@ -986,9 +993,9 @@ async def view() -> dict:
     return {
         "mode": st["mode"], "modeName": MODES[st["mode"]], "limits": L, "defaults": DEFAULT_LIMITS,
         "fields": [{"key": k, "label": lb, "unit": u, "group": gp, "min": lo, "max": hi, "step": sp, "kind": kd} for k, lb, u, gp, lo, hi, sp, kd in FIELDS],
-        "halt": st["halt"], "cooling": halt_reason({**st, "halt": None}, now), "day": st["day"], "peak": st["peak"], "last": st["last"], "stats": st["stats"], "history": st["history"][-120:], "intraday": st["intraday"]["pts"],
+        "halt": st["halt"], "cooling": halt_reason({**st, "halt": None}, now), "day": st["day"], "peak": st["peak"], "last": st["last"], "stats": st["stats"], "history": [h for h in st["history"][-120:] if config.PAPER or h.get("mode") != "watch"], "intraday": st["intraday"]["pts"],
         "ramp": {"days": len(st["liveDays"]), "need": L["rampDays"], "factor": ramp_factor(st, L)}, "effPos": round(eff),
-        "orders": [o for o in st["orders"] if o["at"].startswith(day)][-30:], "decisions": st["decisions"][-12:], "changed": st["changed"][-10:],
+        "orders": [o for o in _real(st["orders"]) if o["at"].startswith(day)][-30:], "trades": _real(st["orders"]), "decisions": st["decisions"][-12:], "changed": st["changed"][-10:],
         "team": [{"id": m["id"], "name": harness.agent_name(m), "role": m["role"]} for m in harness.team_of({"team": st["team"]})], "teamFrom": st["teamFrom"], "teamAt": st.get("teamAt", ""),
         "teams": [{"id": a["id"], "name": a["name"], "n": len(a["team"])} for a in harness.load()["accounts"]],
         "ai": ai.configured(), "telegram": telegram.configured(), "deciding": _deciding["on"], "blockWhy": decision_block(st, now), "session": market.kr_session(now),

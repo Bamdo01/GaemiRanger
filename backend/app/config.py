@@ -76,6 +76,8 @@ if len(SESSION_SECRET) < 32:
     SESSION_SECRET = _f.read_text("utf-8").strip()
 SESSION_HOURS = 12
 
+# 가짜 거래(가상 팀 매매, 봇 '주문 멈춤') 켜기. 2026-12-17 사용자: 실전만 한다, 백테스트는 나중에 따로 → 기본 꺼짐. 시험은 켠다
+PAPER = os.getenv("GR_PAPER", "").lower() in ("1", "true")
 ORDER_LIMIT_WON = int(os.getenv("ORDER_LIMIT_WON", "3000000"))
 KIS_ACCOUNT_NAME = "한투 실전" if REAL else "한투 모의"
 import re as _re

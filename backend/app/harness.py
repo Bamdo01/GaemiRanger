@@ -925,7 +925,7 @@ async def run_forever() -> None:
                 await members.refresh()
                 from . import evolve
 
-                for a in load()["accounts"]:
+                for a in load()["accounts"] if config.PAPER else []:  # 2026-12-17: 가상 팀 매매는 끔 (실전만)
                     if a.get("pending"):
                         continue  # 아직 금액을 안 넣은 팀: 기록도 보고도 없다
                     await check_stops(a)

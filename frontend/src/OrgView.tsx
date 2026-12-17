@@ -6,10 +6,9 @@ import AntFace from './AntFace';
 import type { View } from './HarnessPage';
 import { TeamBuilder } from './TeamBuilder';
 import { suggestTeam, teamError } from './teamRules';
-import { pctText, toneOf, useCompany, type LiveDept, type Member, type TeamCard } from './company';
+import { toneOf, useCompany, type LiveDept, type Member, type TeamCard } from './company';
 import { signed } from './lib';
 import { ErrorBox, Loading } from './ui';
-import { useLiveOnly } from './viewPrefs';
 
 // 조직도 (2026-12-03 사용자: 부서·사원 개념. 사원 = 개미, 개미를 모아 팀, 팀은 가상 돈으로 검증하다 쓸만하면 실전 부서로).
 // 실전 부서 = 진짜 돈(실계좌 봇, 한 번에 한 팀) / 모의 부서 = 가상 돈 팀들. 같은 개미가 여러 팀에 들어갈 수 있어 '대기 사원'은 두지 않는다 (2026-12-03 사용자)
@@ -28,7 +27,6 @@ export function Faces({ members, size = 34 }: { members: Member[]; size?: number
 export default function OrgView({ x, reload }: { x: View; reload: () => void }) {
   const c = useCompany();
   const [adding, setAdding] = useState(false);
-  const [liveOnly, setLiveOnly] = useLiveOnly();
   const [sp] = useSearchParams();
   const nav = useNavigate();
   if (!c.data) return c.error ? <ErrorBox msg={c.error} onRetry={c.reload} /> : <Loading rows={4} label="조직도를 불러오는 중" />;
@@ -55,11 +53,6 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
         <header>
           <h2 id="h-co-teams">팀</h2>
           <span className="grow" />
-          {o.live && o.teams.some((t) => t.stage === 'paper') && (
-            <button type="button" className="btn sm" aria-pressed={!liveOnly} onClick={() => setLiveOnly(!liveOnly)}>
-              {liveOnly ? `지켜보기 ${o.teams.filter((t) => t.stage === 'paper').length}개 보기` : '실전만 보기'}
-            </button>
-          )}
           <button type="button" className={`btn sm${adding ? '' : ' pri'}`} aria-expanded={adding} onClick={() => setAdding(!adding)}>
             {adding ? '닫기' : '＋ 새 팀'}
           </button>
@@ -75,7 +68,7 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
               </li>
             )}
             {o.teams
-              .filter((t) => t.stage === 'paper' && !(liveOnly && o.live))
+              .filter((t) => t.stage === 'paper')
               .map((t) => (
                 <li key={t.id}>
                   <TeamCardView t={t} />
@@ -92,19 +85,15 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
 /** 팀 카드 (2026-12-07 줄임): 얼굴 · 이름 · 모의/실전 · 숫자 하나 · 마지막 회의 한 줄. 누르면 팀 방 */
 function TeamCardView({ t }: { t: TeamCard }) {
   const nav = useNavigate();
-  const status = t.halted ? '정지' : t.enabled && t.check.ready ? '검증 통과' : '';
   return (
     <button type="button" className="co-team co-team-slim" onClick={() => nav(`/ants/team/${t.id}`)} aria-label={`${t.name} 팀 방 열기`}>
       <Faces members={t.members} size={30} />
       <span className="co-slim-main">
         <b>{t.name}</b>
         <span className="co-slim-sub">
-          <span className="co-chip">{t.enabled ? '지켜보기' : '꺼짐'}</span>
-          {status && <span className={`co-chip ${t.check.ready ? 'ok' : 'bad'}`}>{status}</span>}
-          <span className="co-slim-last">{t.pending ? '' : t.last ? (t.last.error ? '판단 실패' : t.last.view || '') : '회의 전'}</span>
+          <span className="co-chip">꺼짐</span>
         </span>
       </span>
-      <b className={`co-slim-v ${toneOf(t.pending ? null : t.m.ret)}`}>{t.pending || t.m.ret === null ? '–' : pctText(t.m.ret)}</b>
     </button>
   );
 }
@@ -120,7 +109,7 @@ function LiveCard({ l }: { l: LiveDept; next?: string }) {
         <span className="co-slim-sub">
           <span className="co-chip bad">실전</span>
           <span className={`co-chip ${tone}`}>국내 {l.halt ? '정지' : l.modeName}</span>
-          {l.us && <span className={`co-chip ${l.us.halt || l.us.mode === 'live' ? 'bad' : l.us.mode === 'watch' ? 'warn' : ''}`}>미국 {l.us.halt ? '정지' : l.us.same ? l.us.modeName : '꺼짐'}</span>}
+          {l.us && <span className={`co-chip ${l.us.halt || l.us.mode === 'live' ? 'bad' : ''}`}>미국 {l.us.halt ? '정지' : l.us.same ? l.us.modeName : '꺼짐'}</span>}
         </span>
       </span>
       <b className={`co-slim-v ${toneOf(l.pnlDay)}`}>{l.pnlDay === null || l.mode === 'off' ? '–' : `${signed(l.pnlDay)}원`}</b>

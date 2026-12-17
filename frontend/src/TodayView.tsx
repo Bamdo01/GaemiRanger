@@ -53,9 +53,9 @@ export default function TodayView() {
   const t = usePoll<Today>('/api/company/today', 30_000, true);
   const nav = useNavigate();
   const [all, setAll] = useState(false);
-  const [liveOnly, setLiveOnly] = useLiveOnly();
+  const [liveOnly] = useLiveOnly();
   if (!t.data) return t.error ? <ErrorBox msg={t.error} /> : <Loading rows={5} label="오늘을 불러오는 중" />;
-  const { live, rank } = t.data;
+  const { live } = t.data;
   // 실전만 보기: 지켜보기 팀 순위는 감추고, 방금 한 일은 실전 것만
   const hasLive = !!live;
   const only = liveOnly && hasLive;
@@ -83,33 +83,6 @@ export default function TodayView() {
           <span className="td-hero-k">진짜 돈</span>
           <b className="td-hero-v">실전 팀 없음</b>
         </div>
-      )}
-
-      {!only && (
-      <section className="td-sec" aria-labelledby="h-td-rank">
-        <h2 id="h-td-rank">
-          팀 순위 <small>지켜보기</small>
-        </h2>
-        <ol className="td-rank">
-          {rank.map((r, i) => (
-            <li key={r.tid}>
-              <button type="button" className={r.live ? 'live' : ''} onClick={() => nav(`/ants/team/${r.tid}`)}>
-                <b className="td-no">{i + 1}</b>
-                <span className="td-faces" aria-hidden="true">
-                  {r.faces.slice(0, 3).map((f) => (
-                    <AntFace key={f.id} color={f.color} role={f.role} temper={f.temper} face={f.face} size={26} />
-                  ))}
-                </span>
-                <span className="td-name">
-                  {r.name}
-                  {r.live ? <small className="dn"> 실전</small> : r.halted ? <small className="dn"> 정지</small> : !r.enabled ? <small> 꺼짐</small> : null}
-                </span>
-                <b className={tone(r.ret)}>{r.ret === null ? '–' : signPct(r.ret)}</b>
-              </button>
-            </li>
-          ))}
-        </ol>
-      </section>
       )}
 
       <section className="td-sec" aria-labelledby="h-td-feed">
@@ -142,11 +115,6 @@ export default function TodayView() {
         </button>
         {all && <Journal liveTid={only ? live!.tid : undefined} />}
       </section>
-      {hasLive && (
-        <button type="button" className="btn sm td-all" aria-pressed={!liveOnly} onClick={() => setLiveOnly(!liveOnly)}>
-          {liveOnly ? '지켜보기 팀도 보기' : '실전만 보기'}
-        </button>
-      )}
     </div>
   );
 }
