@@ -3,7 +3,7 @@ import { Link, Navigate, NavLink, Route, Routes, useLocation, useParams } from '
 import { post, useMode, useServer, useStream } from './api';
 import Login from './Login';
 import { useCardTables } from './cardTables';
-import { useIsMobile, usePalette } from './hooks';
+import { usePalette } from './hooks';
 import Icon from './Icon';
 
 // 2026-12-16 속도: 화면(라우트)마다 코드를 따로 받는다. 처음엔 열린 화면 것만, 나머지는 한가할 때 미리 받아 둬서 눌렀을 때 바로 열린다
@@ -19,7 +19,7 @@ const pages = {
   stock: () => import('./StockPage'),
   settings: () => import('./SettingsPage'),
 };
-const HomePage = lazy(pages.home);
+// 홈 숨김 (2026-12-17): pages.home 은 미리 불러오기 목록에만 남김
 const MarketPage = lazy(pages.market);
 const AssetsPage = lazy(pages.assets);
 const OrderPage = lazy(pages.order);
@@ -32,7 +32,7 @@ const StockHome = lazy(() => pages.stock().then((m) => ({ default: m.StockHome }
 const SettingsPage = lazy(pages.settings);
 
 const MENU: [string, string][] = [
-  ['home', '홈'],
+  // 2026-12-17 사용자: 홈은 일단 숨긴다 (코드는 남김, /home 은 내 자산으로)
   ['market', '시장'],
   ['stock', '종목'],
   ['order', '주문'],
@@ -49,7 +49,6 @@ export default function App(_: { embedded?: boolean } = {}) {
   const mode = useMode();
   const [more, setMore] = useState(false);
   const loc = useLocation();
-  const mobile = useIsMobile();
   useEffect(() => setMore(false), [loc.pathname]);
   useCardTables(); // 폰에서 표를 카드로 보여 줄 칸 이름 (company.css)
   // 한가할 때 나머지 화면 코드를 미리 받아 둔다 (눌렀을 때 바로 열림)
@@ -71,7 +70,7 @@ export default function App(_: { embedded?: boolean } = {}) {
   return (
     <div className="app">
       <header className="top">
-        <Link to={mobile ? '/assets' : '/home'} className="brand" aria-label="개미레인저 처음으로">
+        <Link to="/assets" className="brand" aria-label="개미레인저 처음으로">
           개미레인저
         </Link>
         <span className="top-title">{MENU.find(([id]) => loc.pathname.startsWith(`/${id}`))?.[1] ?? ''}</span>
@@ -140,8 +139,8 @@ export default function App(_: { embedded?: boolean } = {}) {
       <main className="main">
         <Suspense fallback={null}>
         <Routes>
-          <Route path="/" element={<Navigate to={mobile ? '/assets' : '/home'} replace />} />
-          <Route path="/home" element={<HomePage />} />
+          <Route path="/" element={<Navigate to="/assets" replace />} />
+          <Route path="/home" element={<Navigate to="/assets" replace />} />
           <Route path="/market" element={<MarketPage palette={palette} />} />
           <Route path="/assets" element={<AssetsPage palette={palette} />} />
           <Route path="/account" element={<Navigate to="/assets" replace />} />
