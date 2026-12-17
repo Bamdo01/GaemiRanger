@@ -18,7 +18,7 @@ type Top = 'today' | 'team' | 'people';
 const TOPS: [Top, string][] = [
   ['today', '오늘'],
   ['team', '팀'],
-  ['people', '봇'],
+  ['people', '스킬'],
 ];
 
 /** 주소 /ants 와 /ants/people/:id. 휴대폰은 목록 → 방으로 넘어가고, PC 는 왼쪽 목록 + 오른쪽 방을 같이 보여 준다 */
@@ -40,7 +40,7 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   if (!h.live)
     return (
       <div className="soon">
-        <h1>봇</h1>
+        <h1>스킬</h1>
         <p>서버에 연결됐을 때 볼 수 있습니다.</p>
       </div>
     );
@@ -59,7 +59,7 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   const count: Record<Top, string> = { today: '', team: String(x.accounts.length), people: String(active) };
   return (
     <div className="assets harness ants-page">
-      <div className="seg al-tabs" role="group" aria-label="봇 화면 고르기">
+      <div className="seg al-tabs" role="group" aria-label="화면 고르기">
         {TOPS.map(([k, label]) => (
           <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
             {label}
@@ -109,7 +109,7 @@ function AntList({ x, selected = '' }: { x: View; reload?: () => void; selected?
   return (
     <div className="al">
       {active.length === 0 ? (
-        <p className="sub al-empty">일하는 봇이 없습니다</p>
+        <p className="sub al-empty">일하는 스킬이 없습니다</p>
       ) : (
         groups.map((g) => (
           <section key={g.key} className="al-group" aria-label={g.name}>
@@ -127,7 +127,7 @@ function AntList({ x, selected = '' }: { x: View; reload?: () => void; selected?
       {rest.length > 0 && (
         <>
           <button type="button" className="btn sm al-rest" aria-pressed={showRest} onClick={() => setShowRest(!showRest)}>
-            쉬는 봇 {rest.length}
+            쉬는 스킬 {rest.length}
           </button>
           {showRest && (
             <ul className="al-list rest">

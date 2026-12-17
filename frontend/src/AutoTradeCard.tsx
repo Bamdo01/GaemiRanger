@@ -46,7 +46,7 @@ export type Auto = {
 
 const t16 = (iso: string) => iso.slice(11, 16);
 const err = (e: unknown) => `안 됨: ${e instanceof Error ? e.message : String(e)}`;
-export const BY: Record<string, string> = { ai: '봇', stop: '손절', target: '목표', time: '시간 정리', eod: '마감 청산', kill: '한도 청산', user: '직접 청산', blind: '시세 끊김' };
+export const BY: Record<string, string> = { ai: '팀장', stop: '손절', target: '목표', time: '시간 정리', eod: '마감 청산', kill: '한도 청산', user: '직접 청산', blind: '시세 끊김' };
 /** 눌렀을 때 아래에 열리는 확인 칸. 열리면 화면 가운데로 끌어온다 (안 그러면 폰에서 화면 밖에 열려 못 본다) */
 function Ask({ label, msg, children }: { label: string; msg: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -126,12 +126,12 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
     <section className="card at-card" aria-labelledby="h-at">
       <div className="card-head">
         <h2 id="h-at">
-          {us ? '미국 봇' : '실계좌 봇'} <span className="badge real">실전</span>
+          {us ? '미국 팀장' : '팀장 (국내)'} <span className="badge real">실전</span>
         </h2>
         <span className={`hn-state${a.mode === 'live' && !a.halt ? ' on' : ''}${a.halt ? ' at-halt' : ''}`}>{stateText}</span>
       </div>
 
-      <div className="seg at-mode" role="group" aria-label="봇 모드">
+      <div className="seg at-mode" role="group" aria-label="팀장 모드">
         {MODES.map(([m, label]) => (
           <button key={m} type="button" aria-pressed={a.mode === m} disabled={busy} onClick={() => setMode(m)}>
             {label}
@@ -142,7 +142,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
 
       {a.halt && (
         <div className="at-alert" role="alert">
-          <b>{a.halt.kind === 'day' ? '오늘은 쉽니다' : '봇이 멈췄습니다'}</b>
+          <b>{a.halt.kind === 'day' ? '오늘은 쉽니다' : '팀장이 멈췄습니다'}</b>
           <span>{a.halt.why}</span>
           <small className="sub">
             {t16(a.halt.at)} · {a.halt.kind === 'day' ? '다음 거래일에 다시 돕니다' : '다시 켜려면 비밀번호가 필요합니다'}
@@ -198,7 +198,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
 
       {a.last.positions && a.last.positions.length > 0 && (
         <>
-          <h3 className="at-h">봇이 가진 종목</h3>
+          <h3 className="at-h">팀장이 산 종목</h3>
           <ul className="at-pos">
             {a.last.positions.map((p) => {
               const pct = p.avg ? (p.price / p.avg - 1) * 100 : 0;
@@ -219,12 +219,12 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
       )}
       {a.last.foreign && a.last.foreign.length > 0 && (
         <p className="sub at-foreign">
-          봇이 건드리지 않는 보유: {a.last.foreign.map((f) => `${f.name} ${f.qty}주`).join(', ')} · 이 계좌에서 직접 사고팔지 마세요
+          팀장이 건드리지 않는 보유: {a.last.foreign.map((f) => `${f.name} ${f.qty}주`).join(', ')} · 이 계좌에서 직접 사고팔지 마세요
         </p>
       )}
 
       <div className="at-actions">
-        <button type="button" className="btn sm danger" disabled={busy || a.mode === 'off' || !!a.halt} onClick={() => run(() => post(`${base}/halt`, {}), '봇을 멈췄습니다')}>
+        <button type="button" className="btn sm danger" disabled={busy || a.mode === 'off' || !!a.halt} onClick={() => run(() => post(`${base}/halt`, {}), '팀장을 멈췄습니다')}>
           정지
         </button>
         <button
@@ -232,7 +232,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
           className="btn sm"
           disabled={busy || a.mode === 'off' || !a.last.positions?.length}
           onClick={() => {
-            if (window.confirm('봇이 가진 종목을 지금 전부 시장가로 팝니다. 계속할까요?')) void run(() => post(`${base}/flatten`, {}), '전량 청산을 요청했습니다');
+            if (window.confirm('팀장이 산 종목을 지금 전부 시장가로 팝니다. 계속할까요?')) void run(() => post(`${base}/flatten`, {}), '전량 청산을 요청했습니다');
           }}
         >
           전량 청산
@@ -317,7 +317,7 @@ export default function AutoTradeCard({ market = 'kr', teamId = '' }: { market?:
           a.teamFrom === teamId ? (
             <b>이 팀이 맡고 있습니다</b>
           ) : a.mode === 'live' ? (
-            <span className="o-warn">지금은 {a.teams.find((t) => t.id === a.teamFrom)?.name ?? '다른 팀'} 이(가) 맡고 있습니다. 바꾸려면 먼저 주문 멈춤이나 꺼짐으로 돌리세요</span>
+            <span className="o-warn">지금은 {a.teams.find((t) => t.id === a.teamFrom)?.name ?? '다른 팀'} 이(가) 맡고 있습니다. 바꾸려면 먼저 꺼짐으로 돌리세요</span>
           ) : (
             <button type="button" className="btn pri sm" onClick={() => run(() => put(`${base}/team`, { source: teamId }), '이 팀에 맡겼습니다')}>
               이 팀에 맡기기

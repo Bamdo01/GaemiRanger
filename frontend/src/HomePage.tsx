@@ -79,8 +79,8 @@ export default function HomePage() {
             autoFocus
             maxLength={500}
             disabled={busy || !bot}
-            placeholder={bot ? `${bot.name}에게 묻기` : '봇 불러오는 중'}
-            aria-label="봇에게 묻기"
+            placeholder={bot ? `${bot.name}에게 묻기` : '불러오는 중'}
+            aria-label="스킬에게 묻기"
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -90,7 +90,7 @@ export default function HomePage() {
             }}
           />
           <div className="home-ask-row">
-            <div className="home-pills" role="group" aria-label="물어볼 봇">
+            <div className="home-pills" role="group" aria-label="물어볼 스킬">
               {bots.slice(0, 8).map((a) => (
                 <button key={a.id} type="button" className="home-pill" aria-pressed={a.id === bot?.id} onClick={() => {
                     setPick(a.id);
@@ -134,7 +134,7 @@ export default function HomePage() {
       )}
 
       {recent.length > 0 && (
-        <section className="home-feed" aria-label="봇 소식">
+        <section className="home-feed" aria-label="소식">
           {recent.map((a) => (
             <Link key={a.id} to={`/ants/people/${a.id}`} className="home-card">
               <div className="home-card-h">

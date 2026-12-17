@@ -83,3 +83,15 @@ def test_today_has_no_paper_teams_and_no_fake_orders(live_only):
     assert t["rank"] == []
     texts = " ".join(f["text"] for f in t["feed"])
     assert "REAL" in texts and "FAKE" not in texts and "삼성전자" not in texts
+
+
+def test_a_skill_keeps_its_steps_and_the_meeting_session_reads_them(client):
+    """2026-12-17 사용자: 팀원은 스킬. 작업 순서를 고쳐 저장하면 회의 세션 지시문에 들어간다"""
+    from app import ants
+
+    ant = next(a for a in ants.all_() if a["role"] == "risk")
+    r = client.put(f"/api/ants/{ant['id']}", json={"steps": "1. 비중 확인\n2. 손절선 확인"})
+    assert r.status_code == 200, r.text
+    assert ants.get(ant["id"])["steps"] == "1. 비중 확인\n2. 손절선 확인"
+    text = ants.profile_text(ants.resolve({"ant": ant["id"]}))
+    assert "작업 순서" in text and "손절선 확인" in text

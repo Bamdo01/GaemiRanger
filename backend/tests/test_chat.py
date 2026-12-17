@@ -211,7 +211,7 @@ def test_chat_api_error_paths(client, monkeypatch, ant):
     monkeypatch.setattr(ai, "configured", lambda: True)
     url = f"/api/ants/{ant['id']}/chat"
     r = client.post("/api/ants/없는봇/chat", json={"text": "안녕"})
-    assert r.status_code == 404 and "봇" in r.json()["detail"] and "개미" not in r.json()["detail"]
+    assert r.status_code == 404 and "스킬" in r.json()["detail"] and "개미" not in r.json()["detail"]
     assert client.post(url, json={}).status_code == 422  # 본문에 text 가 없음
     assert client.post(url, content="글자만", headers={"content-type": "application/json"}).status_code == 422
     too_long = client.post(url, json={"text": "가" * (ants.CHAT_TEXT_MAX + 1)})

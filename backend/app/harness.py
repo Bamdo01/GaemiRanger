@@ -151,7 +151,7 @@ ROLES = {
     "strategist": ("시장 전략가", "지금 시장 분위기를 읽고, 이 시장에 돈을 얼마나 둘지(현금 비중 포함) 의견을 낸다."),
     "analyst": ("종목 분석가", "사거나 팔 종목 후보를 최대 3개, 데이터에 있는 근거와 함께 낸다."),
     "risk": ("리스크 관리자", "다른 팀원 의견의 위험을 짚는다. 위험이 크면 그 종목 매수를 반대한다 (반대한 종목은 다음 토론까지 매수가 막힌다)."),
-    "manager": ("최종 결정자", "팀 의견을 모아 최종 주문안을 낸다. 반대된 종목은 사지 않는다."),
+    "manager": ("팀장", "팀 의견을 모아 최종 주문안을 낸다. 반대된 종목은 사지 않는다."),
 }
 PERSONAS = {
     "buffett": ("워런 버핏", "좋은 회사(꾸준한 이익, 강한 경쟁력)를 적당한 값에 사서 오래 갖고 간다. 유행과 단기 등락에 휘둘리지 않는다."),
@@ -271,11 +271,11 @@ def check_graph(team: list[dict], raw: object) -> list[dict]:
             raise ValueError("연결 모양이 올바르지 않습니다")
         f, t, w = str(e.get("from", "")), str(e.get("to", "")), e.get("w", 2)
         if f not in ids or t not in ids:
-            raise ValueError("팀에 없는 개미가 연결에 있습니다")
+            raise ValueError("팀에 없는 스킬이 연결에 있습니다")
         if f == t:
             raise ValueError("자기 자신에게는 넘길 수 없습니다")
         if f in mgr:
-            raise ValueError("최종 결정자는 마지막에 판단하므로 다른 개미에게 넘길 수 없습니다")
+            raise ValueError("팀장은 마지막에 판단하므로 다른 스킬에게 넘길 수 없습니다")
         if w not in (1, 2, 3):
             raise ValueError("믿음은 1(낮음)·2(보통)·3(높음)만 됩니다")
         if (f, t) in seen:
@@ -697,7 +697,7 @@ async def decide(a: dict, mkt: str, why: str = "정기", executor=None, context=
             team = team_of(a)
             mgr = next((m for m in team if m["role"] == "manager"), None)
             if not mgr:
-                raise ValueError("팀에 최종 결정자 개미가 없음")
+                raise ValueError("팀에 팀장 스킬이 없음")
             if len(team) > 1:
                 d = await _team(a, mkt, ctx, rec)
             else:

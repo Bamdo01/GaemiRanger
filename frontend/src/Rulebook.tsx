@@ -6,7 +6,7 @@ import type { RuleRow, RuleSection, Rulebook as RB } from './company';
 
 // 전체 규칙 (2026-12-03 사용자: 정한 규칙들을 한눈에). 서버가 지금 실제로 쓰는 값을 그대로 모아 준다 (company.rulebook).
 // 값마다 누가 정하는지를 붙인다: 내가 정함(비밀번호로 바꿈) / 개미가 정함(범위 안) / 코드가 지킴(바꿀 수 없음)
-const WHO: Record<string, string> = { user: '내가 정함', ant: '봇이 정함', code: '코드가 지킴' };
+const WHO: Record<string, string> = { user: '내가 정함', ant: '스킬이 정함', code: '코드가 지킴' };
 
 export default function Rulebook() {
   const { live } = useServer();

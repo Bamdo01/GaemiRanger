@@ -16,7 +16,7 @@ type Game = ReturnType<typeof createGame>;
 const SIDE_KEY = 'gaemi.gameSide';
 const ROOMS_KEY = 'gaemi.gameRooms';
 const SEATOF: Record<string, string> = { strategist: 'find', analyst: 'dig', risk: 'no', manager: 'go' };
-const MENU: [string, string][] = [['시세', '/market'], ['자산', '/assets'], ['주문', '/order'], ['개미', '/ants'], ['규칙', '/rules'], ['기록', '/log'], ['설정', '/settings']];
+const MENU: [string, string][] = [['시세', '/market'], ['자산', '/assets'], ['주문', '/order'], ['팀', '/ants'], ['규칙', '/rules'], ['기록', '/log'], ['설정', '/settings']];
 
 /** 게임 화면 (넓은 화면 전용). 로그인 전에는 로그인 화면만 보여 준다 */
 export default function GameRoot() {
@@ -228,13 +228,13 @@ function GamePage() {
         <span className="g-chip">{status.server ? (status.kis?.configured ? `${mode.name} · 한투 연결` : '예시 데이터') : '예시 데이터 (서버 없음)'}</span>
         {bot && bot.mode !== 'off' && (
           <button type="button" className={`g-chip btn ${bot.halted ? 'halt' : ''}`} onClick={() => openNow('/ants?bot=1')}>
-            봇 {bot.mode === 'live' ? '자동' : '주문 멈춤'}
+            팀장 {bot.mode === 'live' ? '자동' : '꺼짐'}
             {bot.halted ? ' · 정지' : ''}
           </button>
         )}
         {usBot && usBot.mode !== 'off' && (
           <button type="button" className={`g-chip btn ${usBot.halted ? 'halt' : ''}`} onClick={() => openNow('/ants?bot=us')}>
-            미국 봇 {usBot.mode === 'live' ? '자동' : '주문 멈춤'}
+            미국 팀장 {usBot.mode === 'live' ? '자동' : '꺼짐'}
             {usBot.halted ? ' · 정지' : ''}
           </button>
         )}
@@ -314,7 +314,7 @@ function GamePage() {
             시세 화면
           </button>
           <h2 style={{ marginTop: 10 }}>우리 회사</h2>
-          {!entries.length && <p className="g-sec">{status.server ? '아직 팀이 없습니다. 개미 메뉴에서 만들 수 있습니다.' : '서버가 없어 팀을 못 봅니다.'}</p>}
+          {!entries.length && <p className="g-sec">{status.server ? '아직 팀이 없습니다. 팀 메뉴에서 만들 수 있습니다.' : '서버가 없어 팀을 못 봅니다.'}</p>}
           {entries.map((t) => {
             const i = roomKeys.indexOf(t.key);
             return (

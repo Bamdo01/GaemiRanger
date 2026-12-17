@@ -145,7 +145,7 @@ def add(ant: dict, f: dict, from_feed: str = "") -> dict:
     fields = check(f)
     rs = ant.setdefault("routines", [])
     if len(rs) >= MAX_PER_ANT:
-        raise ValueError(f"루틴은 개미 한 마리에 {MAX_PER_ANT}개까지입니다. 안 쓰는 루틴을 지워 주세요")
+        raise ValueError(f"루틴은 스킬 하나에 {MAX_PER_ANT}개까지입니다. 안 쓰는 루틴을 지워 주세요")
     ant["routineSeq"] = int(ant.get("routineSeq") or 0) + 1
     now = _now()
     r = {"id": f"r{ant['routineSeq']}", **fields, "enabled": True, "createdAt": _iso(now), "lastRun": None, "runs": []}

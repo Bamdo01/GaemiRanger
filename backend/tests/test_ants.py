@@ -198,7 +198,7 @@ def test_role_change_keeps_every_team_valid(client):
     by = {x["name"]: x for x in harness.data["ants"]}
     # 팀의 최종 결정자·혼자 개미의 역할은 바꿀 수 없다 (그 팀에 결정자가 없어짐)
     for name in ("결정 개미", "혼자 개미"):
-        with pytest.raises(ValueError, match="최종 결정자"):
+        with pytest.raises(ValueError, match="팀장"):
             ants.update(by[name], {"role": "analyst"})
     assert by["결정 개미"]["role"] == "manager"
     # 분석가끼리 바꾸는 건 된다. 팀 밖 개미는 얼마든지
@@ -208,4 +208,4 @@ def test_role_change_keeps_every_team_valid(client):
     ants.update(free, {"role": "risk"})
     assert free["role"] == "risk"
     r = client.put(f"/api/ants/{by['결정 개미']['id']}", json={"role": "analyst"})
-    assert r.status_code == 400 and "최종 결정자" in r.json()["detail"]
+    assert r.status_code == 400 and "팀장" in r.json()["detail"]

@@ -12,6 +12,7 @@ export type Ant = {
   temper: string;
   motto: string;
   philosophy: string;
+  steps?: string;
   color: number;
   tagline: string;
   job: string;

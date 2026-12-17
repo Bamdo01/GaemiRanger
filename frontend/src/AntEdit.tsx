@@ -23,22 +23,24 @@ export type Draft = {
   dislikes: string[];
   risk: number;
   philosophy: string;
+  steps: string;
   color: number;
   face: Face;
 };
-type TextKey = 'name' | 'tagline' | 'job' | 'personality' | 'voice' | 'motto' | 'backstory' | 'philosophy';
+type TextKey = 'name' | 'tagline' | 'job' | 'personality' | 'voice' | 'motto' | 'backstory' | 'philosophy' | 'steps';
 type TagKey = 'likes' | 'dislikes';
 type TextField = { k: TextKey; label: string; rows: number; ph: string };
 
 const TEXT: TextField[] = [
   { k: 'name', label: '이름', rows: 1, ph: '예: 시황 브리퍼' },
-  { k: 'tagline', label: '한 줄 소개', rows: 1, ph: '예: 배당을 먼저 보는 봇' },
+  { k: 'tagline', label: '한 줄 소개', rows: 1, ph: '예: 배당을 먼저 보는 분석가' },
   { k: 'job', label: '맡은 일', rows: 3, ph: '예: 배당을 10년 넘게 늘린 회사를 찾아 오래 들고 간다' },
   { k: 'personality', label: '성격', rows: 4, ph: '예: 느긋하고 말수가 적다. 급등주 이야기가 나오면 한숨부터 쉰다' },
   { k: 'voice', label: '말투', rows: 2, ph: '예: 존댓말, 짧게, 숫자부터' },
   { k: 'motto', label: '말버릇', rows: 1, ph: '예: 싸게 사서 오래 간다' },
   { k: 'backstory', label: '배경 이야기', rows: 4, ph: '예: 작은 배당주 하나로 시작해 20년째 같은 벤치에서 주식 책을 읽는다' },
   { k: 'philosophy', label: '투자 철학', rows: 4, ph: '예: 배당을 10년 넘게 늘린 회사만 산다. 한 번 사면 1년은 팔지 않는다' },
+  { k: 'steps', label: '작업 순서', rows: 6, ph: '예: 1. 오늘 많이 움직인 보유 종목을 고른다 2. 뉴스 제목으로 이유를 찾는다 3. 살 후보·팔 후보를 근거와 함께' },
 ];
 const byKey = (k: TextKey) => TEXT.find((f) => f.k === k) as TextField;
 const temperOf = (risk: number) => (risk <= 33 ? 'cons' : risk <= 66 ? 'mid' : 'aggr');
@@ -163,7 +165,7 @@ function useRegen(hintOf: () => string, draftOf: () => Record<string, unknown>, 
 }
 
 /* ---------- 새 개미 만들기 (모든 칸을 한 화면에) ---------- */
-const EMPTY: Draft = { name: '', role: 'analyst', persona: 'buffett', tagline: '', job: '', personality: '', voice: '', motto: '', backstory: '', likes: [], dislikes: [], risk: 50, philosophy: '', color: 0, face: { acc: 'auto', mood: 'auto' } };
+const EMPTY: Draft = { name: '', role: 'analyst', persona: 'buffett', tagline: '', job: '', personality: '', voice: '', motto: '', backstory: '', likes: [], dislikes: [], risk: 50, philosophy: '', steps: '', color: 0, face: { acc: 'auto', mood: 'auto' } };
 
 export function AntCreate({ x, done }: { x: View; done: (id?: string) => void }) {
   const lim = x.catalog.fields.limits;
@@ -184,7 +186,7 @@ export function AntCreate({ x, done }: { x: View; done: (id?: string) => void })
       <FaceEditor color={d.color} face={d.face} role={d.role} risk={d.risk} onColor={(color) => set({ color })} onFace={(face) => set({ face })} />
       {x.ai && (
         <div className="em-form ant-gen">
-          <input className="in" value={hint} maxLength={300} placeholder="어떤 개미? 예: 배당주만 모으는 느긋한 개미" aria-label="AI 에게 줄 개미 설명" onChange={(e) => setHint(e.target.value)} />
+          <input className="in" value={hint} maxLength={300} placeholder="어떤 스킬? 예: 배당주만 보는 느긋한 분석가" aria-label="AI 에게 줄 스킬 설명" onChange={(e) => setHint(e.target.value)} />
           <button
             type="button"
             className="btn sm"
@@ -241,6 +243,7 @@ export function AntCreate({ x, done }: { x: View; done: (id?: string) => void })
       <TagsEditor label="싫어하는 것" value={d.dislikes} onChange={(dislikes) => set({ dislikes })} max={x.catalog.fields.tagMax} len={x.catalog.fields.tagLen} ai={ai('dislikes')} />
       <RiskEditor value={d.risk} onChange={(risk) => set({ risk })} ai={ai('risk')} />
       <TextEditor f={byKey('philosophy')} value={d.philosophy} max={lim.philosophy} onChange={(philosophy) => set({ philosophy })} ai={ai('philosophy')} />
+      <TextEditor f={byKey('steps')} value={d.steps} max={lim.steps} onChange={(steps) => set({ steps })} ai={ai('steps')} />
       {msg && <p className={msg.startsWith('안 됨') ? 'o-warn' : 'o-ok'}>{msg}</p>}
       <div className="em-form">
         <button
@@ -470,14 +473,14 @@ export function AntProfile({ a, x, reload }: Ctx) {
   const c: Ctx = { a, x, reload };
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
-  const texts: TextKey[] = ['tagline', 'job', 'personality', 'voice', 'motto', 'backstory', 'philosophy'];
+  const texts: TextKey[] = ['tagline', 'job', 'personality', 'voice', 'motto', 'backstory', 'philosophy', 'steps'];
   const empty = texts.filter((k) => !val(a, k)).length + (a.likes.length ? 0 : 1) + (a.dislikes.length ? 0 : 1);
   // 빈 칸만 AI 로 채운다. 역할·투자관·위험 성향·이름·색은 건드리지 않는다 (성향이 바뀌면 판단이 달라지므로)
   const fill = async () => {
     setBusy(true);
     setMsg('');
     try {
-      const hint = `이미 있는 봇의 빈 칸만 채운다. 이름 ${a.name}, ${a.title}, 성향 ${x.catalog.tempers[a.temper]?.name}, 말버릇 ${a.motto || '없음'}, 투자 철학 ${a.philosophy || '없음'}. 역할·투자관·성향은 그대로 두고 어울리게.`;
+      const hint = `이미 있는 스킬의 빈 칸만 채운다. 이름 ${a.name}, ${a.title}, 성향 ${x.catalog.tempers[a.temper]?.name}, 말버릇 ${a.motto || '없음'}, 투자 철학 ${a.philosophy || '없음'}. 역할·투자관·성향은 그대로 두고 어울리게.`;
       const d = await post<Record<string, unknown>>('/api/ants/generate', { hint });
       const patch: Record<string, unknown> = {};
       for (const k of texts) if (!val(a, k) && typeof d[k] === 'string' && d[k]) patch[k] = d[k];
@@ -498,7 +501,7 @@ export function AntProfile({ a, x, reload }: Ctx) {
     <section className="pf" aria-label={`${a.name} 프로필`}>
       <div className="pf-top">
         <span className="sub">
-          {a.by === '개발자' ? '개발자가 더함' : a.by === '본부' ? '운용 본부가 뽑음' : a.by === '기본' ? '처음부터 있던 봇' : '내가 만듦'} · {a.createdAt.slice(0, 10)}
+          {a.by === '개발자' ? '개발자가 더함' : a.by === '본부' ? '운용 본부가 뽑음' : a.by === '기본' ? '처음부터 있던 스킬' : '내가 만듦'} · {a.createdAt.slice(0, 10)}
         </span>
         <span className="grow" />
         {x.ai && empty > 0 && (
@@ -521,6 +524,7 @@ export function AntProfile({ a, x, reload }: Ctx) {
       <TagsCard k="dislikes" label="싫어하는 것" c={c} />
       <RiskCard c={c} />
       <TextCard f={byKey('philosophy')} c={c} />
+      <TextCard f={byKey('steps')} c={c} />
       <div className="pf-card">
         <div className="pf-k">소속 팀</div>
         <p className="pf-v">{a.teams.length ? a.teams.map((t) => t.name).join(', ') : '없음'}</p>

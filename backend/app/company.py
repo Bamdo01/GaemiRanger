@@ -297,7 +297,7 @@ def demote(aid: str) -> dict:
     kr, us = autotrade.load(), autotrade_us.load()
     on = [n for n, s in (("국내", kr), ("미국", us)) if s["mode"] != "off" and s["teamFrom"] == aid]
     if on:
-        raise HTTPException(409, f"{'·'.join(on)} 봇이 켜져 있습니다. 먼저 꺼짐으로 돌리세요")
+        raise HTTPException(409, f"{'·'.join(on)} 팀장 자동이 켜져 있습니다. 먼저 꺼짐으로 돌리세요")
     if kr["teamFrom"] == aid:
         autotrade.clear_team()
     if us["teamFrom"] == aid:
@@ -637,7 +637,7 @@ def agenda() -> list[dict]:
     out.append({"tone": "", "text": f"운용 본부 회의 {evolve.hq_view()['next'][5:16].replace('T', ' ')}"})
     st = autotrade.load()
     if st["mode"] != "off":
-        out.append({"tone": "warn" if st["halt"] else "", "text": f"실계좌 봇 {autotrade.MODES[st['mode']]}" + (f" · 정지: {st['halt']['why']}" if st["halt"] else "")})
+        out.append({"tone": "warn" if st["halt"] else "", "text": f"팀장 {autotrade.MODES[st['mode']]}" + (f" · 정지: {st['halt']['why']}" if st["halt"] else "")})
     return out
 
 
@@ -649,7 +649,7 @@ def inbox() -> list[dict]:
         out.append({"kind": "order", "text": f"확인을 기다리는 주문 {pend}건", "to": "/rules?tab=mine"})
     st = autotrade.load()
     if st["halt"]:
-        out.append({"kind": "halt", "text": f"실계좌 봇 정지: {st['halt']['why']}", "to": "/ants?bot=1"})
+        out.append({"kind": "halt", "text": f"팀장 정지: {st['halt']['why']}", "to": "/ants?bot=1"})
     live_id = _live_team_id()
     for a in harness.load()["accounts"]:
         if a["id"] == live_id:

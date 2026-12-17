@@ -6,17 +6,17 @@ type ById = (id: string) => TeamAnt | undefined;
 
 /** 저장할 수 있는 팀이면 null, 아니면 이유 */
 export function teamError(ids: string[], byId: ById): string | null {
-  if (ids.length === 0) return '개미를 한 마리 이상 넣어 주세요';
+  if (ids.length === 0) return '스킬을 하나 이상 넣어 주세요';
   if (ids.length > TEAM_MAX) return `팀은 ${TEAM_MAX}마리까지입니다 (지금 ${ids.length}마리)`;
-  if (new Set(ids).size !== ids.length) return '같은 개미가 두 번 들어갔습니다';
+  if (new Set(ids).size !== ids.length) return '같은 스킬이 두 번 들어갔습니다';
   const ants = ids.map(byId);
   const unknown = ants.findIndex((a) => !a);
-  if (unknown >= 0) return `없는 개미가 들어 있습니다 (${ids[unknown]})`;
+  if (unknown >= 0) return `없는 스킬이 들어 있습니다 (${ids[unknown]})`;
   const rest = ants.find((a) => a && a.status !== 'active');
   if (rest) return `${rest.name} 은 휴직 중이라 넣을 수 없습니다`;
   const managers = ants.filter((a) => a && a.role === 'manager').length;
-  if (managers === 0) return '최종 결정자 역할의 개미가 한 마리 필요합니다';
-  if (managers > 1) return `최종 결정자는 한 마리만 둘 수 있습니다 (지금 ${managers}마리)`;
+  if (managers === 0) return '팀장 스킬이 하나 필요합니다';
+  if (managers > 1) return `팀장은 하나만 둘 수 있습니다 (지금 ${managers}개)`;
   return null;
 }
 

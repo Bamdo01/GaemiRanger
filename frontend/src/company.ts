@@ -91,7 +91,7 @@ export type NotifyView = {
   todayHeld: number;
 };
 
-export const ROLE_NAME: Record<string, string> = { strategist: '시장 전략가', analyst: '종목 분석가', risk: '리스크 관리자', manager: '최종 결정자' };
+export const ROLE_NAME: Record<string, string> = { strategist: '시장 전략가', analyst: '종목 분석가', risk: '리스크 관리자', manager: '팀장' };
 export const MARKET_NAME: Record<string, string> = { kr: '국내', us: '미국' };
 
 // 팀 연결 (그래프, 2026-12-04): 보내는 개미의 의견을 받는 개미가 읽는다. w = 믿음 (1 낮음 · 2 보통 · 3 높음)

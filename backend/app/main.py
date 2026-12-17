@@ -626,6 +626,7 @@ class AntIn(BaseModel):
     temper: str | None = None
     motto: str | None = None
     philosophy: str | None = None
+    steps: str | None = None
     color: int | None = None
     tagline: str | None = None
     job: str | None = None
@@ -711,7 +712,7 @@ def start_harness(aid: str, b: WatchStart):
     if not config.PAPER:
         raise HTTPException(409, "가상 매매는 껐습니다. 실전만 합니다")
     if harness.state["running"]:
-        raise HTTPException(409, "개미들이 판단하는 중입니다. 잠시 뒤 다시 해 주세요")
+        raise HTTPException(409, "팀이 판단하는 중입니다. 잠시 뒤 다시 해 주세요")
     try:
         harness.start_watch(a, b.amount)
     except ValueError as e:
@@ -767,7 +768,7 @@ def new_ant(b: AntIn):
 def put_ant(ant_id: str, b: AntIn):
     x = ants.get(ant_id)
     if not x:
-        raise HTTPException(404, "없는 봇입니다")
+        raise HTTPException(404, "없는 스킬입니다")
     try:
         ants.update(x, {k: v for k, v in b.model_dump(exclude_none=True).items() if not (k == "name" and not v)})
     except ValueError as e:
@@ -783,7 +784,7 @@ def put_ant(ant_id: str, b: AntIn):
 def ant_status(ant_id: str, b: AntStatus):
     x = ants.get(ant_id)
     if not x:
-        raise HTTPException(404, "없는 봇입니다")
+        raise HTTPException(404, "없는 스킬입니다")
     try:
         ants.set_status(x, b.status)
     except ValueError as e:
@@ -822,7 +823,7 @@ class RoutineIn(BaseModel):
 def _ant_or_404(ant_id: str) -> dict:
     x = ants.get(ant_id)
     if not x:
-        raise HTTPException(404, "없는 봇입니다")
+        raise HTTPException(404, "없는 스킬입니다")
     return x
 
 
@@ -888,7 +889,7 @@ async def run_routine(ant_id: str, rid: str):
     if not r:
         raise HTTPException(404, "없는 루틴입니다")
     if x.get("status") != "active":
-        raise HTTPException(400, "휴직 중인 개미의 루틴은 돌리지 않습니다")
+        raise HTTPException(400, "휴직 중인 스킬의 루틴은 돌리지 않습니다")
     e = await routines.run_one(x, r, "지금 시험")
     harness._save()
     return {"run": e, "routine": routines.view(r)}
@@ -898,7 +899,7 @@ async def run_routine(ant_id: str, rid: str):
 async def ant_chat(ant_id: str, b: AntChat):
     x = ants.get(ant_id)
     if not x:
-        raise HTTPException(404, "없는 봇입니다")
+        raise HTTPException(404, "없는 스킬입니다")
     if not ai.configured():
         raise HTTPException(503, "AI 가 연결돼 있지 않습니다")
     try:
@@ -913,7 +914,7 @@ async def ant_chat(ant_id: str, b: AntChat):
 def ant_feed(ant_id: str, before: str = "", limit: int = 30):
     x = ants.get(ant_id)
     if not x:
-        raise HTTPException(404, "없는 봇입니다")
+        raise HTTPException(404, "없는 스킬입니다")
     return ants.feed_page(x, before, limit)
 
 

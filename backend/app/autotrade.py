@@ -803,7 +803,7 @@ async def flatten(why: str = "사용자가 전량 청산을 눌렀습니다") ->
     st = load()
     now = _now()
     if st["mode"] == "off":
-        raise HTTPException(409, "봇이 꺼져 있습니다")
+        raise HTTPException(409, "팀장 자동이 꺼져 있습니다")
     if not session_regular(now):
         raise HTTPException(409, "정규장 시간에만 청산할 수 있습니다")
     tok = URGENT.set(True)
@@ -862,7 +862,7 @@ async def set_mode(mode: str, password: str = "", force: bool = False) -> dict:
                 bad = "; ".join(c["name"] for c in pf["checks"] if not c["ok"] and c["block"])
                 raise HTTPException(409, detail={"code": "PREFLIGHT", "msg": f"시작 전 점검을 통과하지 못했습니다: {bad}", "checks": pf["checks"]})
         if old == "live" and st["pos"] and not force:
-            raise HTTPException(409, detail={"code": "HOLDING", "msg": f"봇이 산 보유 {len(st['pos'])}종목이 남아 있습니다. 먼저 전량 청산하거나, 그대로 두려면 '보유를 두고 바꾸기'를 고르세요"})
+            raise HTTPException(409, detail={"code": "HOLDING", "msg": f"팀장이 산 보유 {len(st['pos'])}종목이 남아 있습니다. 먼저 전량 청산하거나, 그대로 두려면 '보유를 두고 바꾸기'를 고르세요"})
         if mode == "watch":
             st["shadow"] = {"cash": L["capital"], "pos": {}, "n": 0}
             st["pos"], st["intent"], st["closing"], st["miss"] = {}, {}, {}, {}
@@ -920,7 +920,7 @@ def clear_team() -> None:
     """맡은 팀을 비운다 (팀을 모의로 돌릴 때). 봇이 꺼져 있을 때만 (2026-12-07): 도는 중에 판단할 팀이 사라지지 않게"""
     st = load()
     if st["mode"] != "off":
-        raise HTTPException(409, "봇이 켜져 있습니다. 먼저 꺼짐으로 돌리세요")
+        raise HTTPException(409, "팀장 자동이 켜져 있습니다. 먼저 꺼짐으로 돌리세요")
     st["team"], st["teamFrom"], st["teamAt"], st["debate"] = [], "", _iso(), {}
     _save()
     activity.log("autotrade", "결정 팀을 비움 (모의로 돌림)")
@@ -930,7 +930,7 @@ def halt_now(why: str = "사용자가 정지를 눌렀습니다") -> str:
     """새 매수·판단을 멈춘다 (비밀번호 없이). 보유 손절·목표·마감 청산은 계속 돈다"""
     st = load()
     if st["mode"] == "off":
-        return "봇이 꺼져 있습니다"
+        return "팀장 자동이 꺼져 있습니다"
     if st["halt"] and st["halt"]["kind"] == "bot":
         return "이미 정지 중입니다"
     st["halt"] = {"kind": "bot", "at": _iso(), "why": why, "flat": False}
@@ -956,7 +956,7 @@ async def decide_now() -> dict:
     st = load()
     now = _now()
     if st["mode"] not in ("live", "watch"):
-        raise HTTPException(409, "봇이 꺼져 있습니다")
+        raise HTTPException(409, "팀장 자동이 꺼져 있습니다")
     if not session_regular(now):
         raise HTTPException(409, "정규장 시간에만 판단합니다")
     if why := halt_reason(st, now):

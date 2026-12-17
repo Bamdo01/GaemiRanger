@@ -38,7 +38,7 @@ const MENU: [string, string][] = [
   ['order', '주문'],
   ['assets', '내 자산'],
   ['rules', '규칙'],
-  ['ants', '봇'],
+  ['ants', '팀'],
   ['log', '기록'],
   ['settings', '설정'],
 ];
@@ -84,14 +84,14 @@ export default function App(_: { embedded?: boolean } = {}) {
         </nav>
         <span className="grow" />
         {bot && bot.mode !== 'off' && (
-          <Link to="/ants?bot=1" className={`badge bot ${bot.halted ? 'halt' : bot.mode}`} aria-label={`실계좌 봇 ${bot.mode === 'live' ? '자동' : '주문 멈춤'}${bot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
-            봇 {bot.mode === 'live' ? '자동' : '주문 멈춤'}
+          <Link to="/ants?bot=1" className={`badge bot ${bot.halted ? 'halt' : bot.mode}`} aria-label={`팀장 ${bot.mode === 'live' ? '자동' : '꺼짐'}${bot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
+            팀장 {bot.mode === 'live' ? '자동' : '꺼짐'}
             {bot.halted ? ' · 정지' : ''}
           </Link>
         )}
         {usBot && usBot.mode !== 'off' && (
-          <Link to="/ants?bot=us" className={`badge bot ${usBot.halted ? 'halt' : usBot.mode}`} aria-label={`미국 봇 ${usBot.mode === 'live' ? '자동' : '주문 멈춤'}${usBot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
-            미국 봇 {usBot.mode === 'live' ? '자동' : '주문 멈춤'}
+          <Link to="/ants?bot=us" className={`badge bot ${usBot.halted ? 'halt' : usBot.mode}`} aria-label={`미국 팀장 ${usBot.mode === 'live' ? '자동' : '꺼짐'}${usBot.halted ? ', 정지됨' : ''}. 눌러서 열기`}>
+            미국 팀장 {usBot.mode === 'live' ? '자동' : '꺼짐'}
             {usBot.halted ? ' · 정지' : ''}
           </Link>
         )}
@@ -122,7 +122,7 @@ export default function App(_: { embedded?: boolean } = {}) {
       )}
       {bot?.halted && bot.mode !== 'off' && (
         <p className={bot.kind === 'day' ? 'pending-banner' : 'emergency-banner'} role="alert">
-          {bot.kind === 'day' ? '실계좌 봇이 오늘은 쉽니다' : '실계좌 봇이 멈췄습니다'}: {bot.why}{' '}
+          {bot.kind === 'day' ? '팀장이 오늘은 쉽니다' : '팀장이 멈췄습니다'}: {bot.why}{' '}
           <Link to="/ants?bot=1" className="btn sm">
             열어 보기
           </Link>
@@ -130,7 +130,7 @@ export default function App(_: { embedded?: boolean } = {}) {
       )}
       {usBot?.halted && usBot.mode !== 'off' && (
         <p className={usBot.kind === 'day' ? 'pending-banner' : 'emergency-banner'} role="alert">
-          {usBot.kind === 'day' ? '미국 봇이 오늘은 쉽니다' : '미국 봇이 멈췄습니다'}: {usBot.why}{' '}
+          {usBot.kind === 'day' ? '미국 팀장이 오늘은 쉽니다' : '미국 팀장이 멈췄습니다'}: {usBot.why}{' '}
           <Link to="/ants?bot=us" className="btn sm">
             열어 보기
           </Link>
@@ -204,7 +204,7 @@ const TABS: [string, string, string][] = [
   ['assets', '내 자산', 'wallet'],
   ['market', '시장', 'grid'],
   ['stock', '종목', 'chart'],
-  ['ants', '봇', 'ant'],
+  ['ants', '팀', 'ant'],
 ];
 const MORE: [string, string][] = [
   ['rules', '규칙'],

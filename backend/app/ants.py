@@ -17,8 +17,8 @@ COLORS = ["#c0392b", "#d35400", "#b7950b", "#27ae60", "#16a085", "#2980b9", "#8e
 NICK = {"buffett": "버핏", "graham": "그레이엄", "lynch": "린치", "bogle": "보글", "dalio": "달리오", "momentum": "모멘텀", "neutral": ""}
 ROLE_NICK = {"strategist": "전략", "analyst": "분석", "risk": "지킴", "manager": "결정"}
 # 칸 길이 (글자 수). 화면은 harness.view() 의 catalog.fields 로 받아 같은 값을 쓴다
-LIMITS = {"name": 12, "motto": 60, "tagline": 40, "job": 200, "personality": 500, "voice": 100, "backstory": 500, "philosophy": 500}
-TEXT_FIELDS = ("motto", "tagline", "job", "personality", "voice", "backstory", "philosophy")
+LIMITS = {"name": 12, "motto": 60, "tagline": 40, "job": 200, "personality": 500, "voice": 100, "backstory": 500, "philosophy": 500, "steps": 800}
+TEXT_FIELDS = ("motto", "tagline", "job", "personality", "voice", "backstory", "philosophy", "steps")
 TAG_MAX, TAG_LEN = 8, 20
 FACE_ACC = ["auto", "none", "crown", "beret", "glasses", "hardhat", "cap", "headband"]
 FACE_MOOD = ["auto", "calm", "smile", "grin", "sleepy"]
@@ -131,7 +131,7 @@ def check(f: dict, partial: bool = False) -> dict:
 def create(f: dict, by: str = "사용자") -> dict:
     c = check({**f, "name": f.get("name") or _name_for(f.get("role", "analyst"), f.get("persona", "neutral"))})
     if any(x["name"] == c["name"] for x in all_()):
-        raise ValueError("같은 이름의 개미가 이미 있습니다")
+        raise ValueError("같은 이름의 스킬이 이미 있습니다")
     ant = {"id": _next_id(), **c, "status": "active", "by": by, "createdAt": _iso(), "lessons": [], "log": [], "stats": {}, "reviewedN": 0}
     all_().append(ant)
     return ant
@@ -140,13 +140,13 @@ def create(f: dict, by: str = "사용자") -> dict:
 def update(ant: dict, f: dict) -> None:
     c = check(f, partial=True)
     if "name" in c and any(x["name"] == c["name"] and x is not ant for x in all_()):
-        raise ValueError("같은 이름의 개미가 이미 있습니다")
+        raise ValueError("같은 이름의 스킬이 이미 있습니다")
     if "role" in c and c["role"] != ant["role"]:
         # 팀에 들어 있는 개미의 역할을 바꾸면 그 팀에 최종 결정자가 꼭 한 마리여야 한다
         for acc in teams_of(ant["id"]):
             roles = [c["role"] if m.get("ant") == ant["id"] else (get(m.get("ant", "")) or {}).get("role") for m in acc.get("team") or []]
             if roles.count("manager") != 1:
-                raise ValueError(f"'{acc['name']}' 팀에는 최종 결정자 역할의 개미가 꼭 한 마리여야 해서 역할을 바꿀 수 없습니다. 먼저 팀을 고치세요")
+                raise ValueError(f"'{acc['name']}' 팀에는 팀장 스킬이 꼭 하나여야 해서 역할을 바꿀 수 없습니다. 먼저 팀을 고치세요")
     if "temper" in c and "risk" not in c and c["temper"] != ant.get("temper"):
         ant.pop("risk", None)  # 성향만 바꿨으면 예전 숫자는 맞지 않으니 지운다 (성향이 기준)
     ant.update(c)
@@ -160,7 +160,7 @@ def set_status(ant: dict, status: str) -> None:
     if status not in ("active", "rest"):
         raise ValueError("상태가 잘못됨")
     if status == "rest" and teams_of(ant["id"]):
-        raise ValueError("팀에 들어가 있는 개미는 먼저 팀에서 빼야 휴직할 수 있습니다: " + ", ".join(a["name"] for a in teams_of(ant["id"])))
+        raise ValueError("팀에 들어가 있는 스킬은 먼저 팀에서 빼야 휴직할 수 있습니다: " + ", ".join(a["name"] for a in teams_of(ant["id"])))
     ant["status"] = status
 
 
@@ -171,7 +171,7 @@ def resolve(m: dict) -> dict | None:
         return None
     return {
         "id": ant["id"], "ant": ant["id"], "role": ant["role"], "persona": ant["persona"], "temper": ant["temper"], "name": ant["name"],
-        "motto": ant.get("motto", ""), "philosophy": ant.get("philosophy", ""), "color": ant.get("color", 0),
+        "motto": ant.get("motto", ""), "philosophy": ant.get("philosophy", ""), "steps": ant.get("steps", ""), "color": ant.get("color", 0),
         "tagline": ant.get("tagline", ""), "job": ant.get("job", ""), "personality": ant.get("personality", ""), "voice": ant.get("voice", ""),
         "backstory": ant.get("backstory", ""), "likes": ant.get("likes") or [], "dislikes": ant.get("dislikes") or [],
         "risk": ant.get("risk") if isinstance(ant.get("risk"), int) else None,  # 직접 정한 숫자만 (없으면 성향만 쓴다)
@@ -196,6 +196,9 @@ def profile_text(m: dict, full: bool = False) -> str:
         lines.append(f"말버릇: {m['motto']} (의견에 자연스럽게 묻어나게)")
     if m.get("philosophy"):
         lines.append(f"[네 투자 철학 (사용자가 정함, 따른다)] {m['philosophy']}")
+    if m.get("steps"):
+        # 2026-12-17 사용자: 팀원은 스킬. 회의 때 스킬마다 새 세션에서 이 작업 순서대로 본다
+        lines.append(f"[네 스킬: 작업 순서 (이 순서대로 보고 의견을 낸다)]\n{m['steps']}")
     if m.get("risk") is not None:
         lines.append(f"위험 성향: {m['risk']}/100 (0 은 아주 보수, 100 은 아주 공격)")
     if full:
@@ -219,7 +222,7 @@ def check_team(team: list) -> list[dict]:
         aid = x.get("ant") if isinstance(x, dict) else str(x)
         ant = get(aid or "")
         if not ant:
-            raise ValueError(f"없는 개미: {aid}")
+            raise ValueError(f"없는 스킬: {aid}")
         if ant["status"] != "active":
             raise ValueError(f"{ant['name']} 은 휴직 중입니다")
         if aid in seen:
@@ -227,7 +230,7 @@ def check_team(team: list) -> list[dict]:
         seen.add(aid)
         out.append({"ant": aid})
     if sum(1 for m in out if get(m["ant"])["role"] == "manager") != 1:
-        raise ValueError("최종 결정자 역할의 개미가 꼭 한 명 있어야 합니다")
+        raise ValueError("팀장 스킬이 꼭 하나 있어야 합니다")
     return out
 
 
@@ -282,12 +285,13 @@ GEN = """너는 가상 투자 팀에 들어갈 개미 캐릭터를 만든다. �
 {"name": "개미 이름 (12자 이내, 끝에 '개미'를 붙이면 좋다)", "role": "...", "persona": "...", "risk": 0~100 (0 아주 보수, 100 아주 공격),
  "tagline": "한 줄 소개 (40자 이내)", "job": "맡은 일 (200자 이내, 무엇을 어떻게 보는지)", "personality": "성격 (500자 이내)", "voice": "말투 (100자 이내, 예: 반말 짧게 숫자부터)",
  "backstory": "배경 이야기 (500자 이내)", "likes": ["좋아하는 것 (각 20자, 8개까지)"], "dislikes": ["싫어하는 것"],
- "motto": "말버릇 한 문장 (40자 이내)", "philosophy": "이 개미의 투자 철학 (500자 이내. 판단 지시문에 들어간다. 구체적으로: 무엇을 사고 언제 팔지)", "color": 0~7}"""
+ "motto": "말버릇 한 문장 (40자 이내)", "philosophy": "이 개미의 투자 철학 (500자 이내. 판단 지시문에 들어간다. 구체적으로: 무엇을 사고 언제 팔지)",
+ "steps": "작업 순서 (800자 이내. 회의 때 이 순서대로 본다. 번호를 붙인 3~6단계, 주어진 데이터로 할 수 있는 일만)", "color": 0~7}"""
 
 FIELD_GEN = """너는 개미 캐릭터의 칸 하나를 다시 만든다. 사용자가 준 지금 초안과 설명을 보고, 요청한 칸만 새로 써서 JSON 하나로 답한다: {"<칸 이름>": 값}
 다른 칸과 어울리게 쓴다. 글 칸은 정해진 글자 수 안에서, likes·dislikes 는 낱말 목록, risk 는 0~100 숫자."""
 
-FIELD_NAMES = ("name", "motto", "tagline", "job", "personality", "voice", "backstory", "likes", "dislikes", "risk", "philosophy")
+FIELD_NAMES = ("name", "motto", "tagline", "job", "personality", "voice", "backstory", "likes", "dislikes", "risk", "philosophy", "steps")
 
 
 async def generate(hint: str, field: str | None = None, draft: dict | None = None) -> dict:
@@ -458,9 +462,9 @@ async def chat(ant: dict, text: str, ctx: str) -> dict:
     if len(text) > CHAT_TEXT_MAX:
         raise ValueError(f"한 번에 {CHAT_TEXT_MAX}자까지 말할 수 있습니다")
     if ant.get("status") != "active":
-        raise ValueError("휴직 중인 개미는 대화하지 않습니다. 먼저 복귀시키세요")
+        raise ValueError("휴직 중인 스킬은 대화하지 않습니다. 먼저 복귀시키세요")
     if chat_left(ant) <= 0:
-        raise ValueError(f"오늘은 이 개미와 {CHAT_PER_DAY}번 말했습니다. 내일 다시 말을 걸어 주세요")
+        raise ValueError(f"오늘은 이 스킬과 {CHAT_PER_DAY}번 말했습니다. 내일 다시 말을 걸어 주세요")
     with ai.tag("개미 대화"):
         raw = await ai.ask_optional(chat_system(ant), _chat_prompt(ant, text, ctx), 900)  # 하루 한도에서 하네스 몫은 남긴다
     try:
@@ -488,7 +492,7 @@ def view(ant: dict) -> dict:
     return {
         **{k: ant.get(k) for k in keys},
         "tagline": ant.get("tagline", ""), "job": ant.get("job", ""), "personality": ant.get("personality", ""), "voice": ant.get("voice", ""),
-        "backstory": ant.get("backstory", ""), "likes": ant.get("likes") or [], "dislikes": ant.get("dislikes") or [],
+        "backstory": ant.get("backstory", ""), "likes": ant.get("likes") or [], "dislikes": ant.get("dislikes") or [], "steps": ant.get("steps", ""),
         "risk": risk_of(ant), "riskSet": isinstance(ant.get("risk"), int),
         "face": ant.get("face") or {"acc": "auto", "mood": "auto"},
         "chatLeft": chat_left(ant), "routineN": len(ant.get("routines") or []),

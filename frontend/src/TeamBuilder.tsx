@@ -54,7 +54,7 @@ function Picker({ title, list, roleName, onPick, onClose }: { title: string; lis
           </button>
         </div>
         {list.length === 0 ? (
-          <p className="sub tp-empty">고를 수 있는 봇이 없습니다</p>
+          <p className="sub tp-empty">고를 수 있는 스킬이 없습니다</p>
         ) : (
           <ul className="tp-list">
             {list.map((a) => (
@@ -100,7 +100,7 @@ export function TeamBuilder({ ants, roles, value, onChange, edit, onOpen }: { an
         <Card a={mgrAnt} roleName={roleName(mgrAnt)} onOpen={!edit && onOpen ? () => onOpen(mgrAnt.id) : undefined} onRemove={edit ? () => remove(mgrAnt.id) : undefined} />
       ) : edit ? (
         <button type="button" className="tb-empty tb-empty-mgr" onClick={() => setPick('manager')}>
-          ＋ 최종 결정자 넣기
+          ＋ 팀장 넣기
         </button>
       ) : (
         <p className="sub">결정자가 없습니다</p>
@@ -111,7 +111,7 @@ export function TeamBuilder({ ants, roles, value, onChange, edit, onOpen }: { an
           const a = byId(id);
           return (
             <li key={id}>
-              {a ? <Card a={a} roleName={roleName(a)} onOpen={!edit && onOpen ? () => onOpen(a.id) : undefined} onRemove={edit ? () => remove(id) : undefined} /> : <span className="sub">없는 봇 {id}</span>}
+              {a ? <Card a={a} roleName={roleName(a)} onOpen={!edit && onOpen ? () => onOpen(a.id) : undefined} onRemove={edit ? () => remove(id) : undefined} /> : <span className="sub">없는 스킬 {id}</span>}
             </li>
           );
         })}
@@ -127,7 +127,7 @@ export function TeamBuilder({ ants, roles, value, onChange, edit, onOpen }: { an
       </ul>
       {pick && (
         <Picker
-          title={pick === 'manager' ? '최종 결정자 고르기' : '팀원 고르기'}
+          title={pick === 'manager' ? '팀장 고르기' : '팀원 고르기'}
           list={free.filter((a) => (pick === 'manager' ? a.role === 'manager' : a.role !== 'manager'))}
           roleName={roleName}
           onClose={() => setPick(null)}
