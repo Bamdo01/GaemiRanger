@@ -98,7 +98,7 @@ function KrStockPage() {
         <WatchList stocks={stocks} watch={watch} held={port.rows.map((r) => r.code)} cur={s.code} onGo={go} />
       </aside>
       <main className="st3-col st3-center">
-        <StockHead s={s} live={live} watched={watched} onWatch={() => setWatch(watched ? watch.filter((c) => c !== s.code) : [...watch, s.code])} onAsk={() => navigate(`/home?ask=${encodeURIComponent(`${s.name} 지금 어떻게 봐?`)}`)} />
+        <StockHead s={s} live={live} watched={watched} onWatch={() => setWatch(watched ? watch.filter((c) => c !== s.code) : [...watch, s.code])} />
         <div className="seg st3-tabs" role="group" aria-label="종목 보기">
           {CENTER_TABS.map(([k, l]) => (
             <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)}>
@@ -133,7 +133,7 @@ const CENTER_TABS: ['chart' | 'info' | 'mine', string][] = [
 ];
 
 /* ---------- 머리 ---------- */
-function StockHead({ s, live, watched, onWatch, onAsk }: { s: Stock; live: boolean; watched: boolean; onWatch: () => void; onAsk: () => void }) {
+function StockHead({ s, live, watched, onWatch }: { s: Stock; live: boolean; watched: boolean; onWatch: () => void }) {
   const d = s.price - s.prev;
   const daily = useMemo(() => (live ? [] : sampleDaily(s)), [s, live]);
   const today = live ? { o: s.open ?? 0, h: s.high ?? 0, l: s.low ?? 0 } : daily[daily.length - 1];
@@ -172,10 +172,6 @@ function StockHead({ s, live, watched, onWatch, onAsk }: { s: Stock; live: boole
           </div>
         ))}
       </dl>
-      <span className="grow" />
-      <button type="button" className="btn glow st-ask" onClick={onAsk}>
-        봇에게 묻기
-      </button>
     </section>
   );
 }
