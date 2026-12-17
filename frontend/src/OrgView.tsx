@@ -9,6 +9,7 @@ import { suggestTeam, teamError } from './teamRules';
 import { pctText, toneOf, useCompany, type LiveDept, type Member, type TeamCard } from './company';
 import { signed } from './lib';
 import { ErrorBox, Loading } from './ui';
+import { useLiveOnly } from './viewPrefs';
 
 // 조직도 (2026-12-03 사용자: 부서·사원 개념. 사원 = 개미, 개미를 모아 팀, 팀은 가상 돈으로 검증하다 쓸만하면 실전 부서로).
 // 실전 부서 = 진짜 돈(실계좌 봇, 한 번에 한 팀) / 모의 부서 = 가상 돈 팀들. 같은 개미가 여러 팀에 들어갈 수 있어 '대기 사원'은 두지 않는다 (2026-12-03 사용자)
@@ -27,6 +28,7 @@ export function Faces({ members, size = 34 }: { members: Member[]; size?: number
 export default function OrgView({ x, reload }: { x: View; reload: () => void }) {
   const c = useCompany();
   const [adding, setAdding] = useState(false);
+  const [liveOnly, setLiveOnly] = useLiveOnly();
   const [sp] = useSearchParams();
   const nav = useNavigate();
   if (!c.data) return c.error ? <ErrorBox msg={c.error} onRetry={c.reload} /> : <Loading rows={4} label="조직도를 불러오는 중" />;
@@ -53,6 +55,11 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
         <header>
           <h2 id="h-co-teams">팀</h2>
           <span className="grow" />
+          {o.live && o.teams.some((t) => t.stage === 'paper') && (
+            <button type="button" className="btn sm" aria-pressed={!liveOnly} onClick={() => setLiveOnly(!liveOnly)}>
+              {liveOnly ? `지켜보기 ${o.teams.filter((t) => t.stage === 'paper').length}개 보기` : '실전만 보기'}
+            </button>
+          )}
           <button type="button" className={`btn sm${adding ? '' : ' pri'}`} aria-expanded={adding} onClick={() => setAdding(!adding)}>
             {adding ? '닫기' : '＋ 새 팀'}
           </button>
@@ -68,7 +75,7 @@ export default function OrgView({ x, reload }: { x: View; reload: () => void }) 
               </li>
             )}
             {o.teams
-              .filter((t) => t.stage === 'paper')
+              .filter((t) => t.stage === 'paper' && !(liveOnly && o.live))
               .map((t) => (
                 <li key={t.id}>
                   <TeamCardView t={t} />

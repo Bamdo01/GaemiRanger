@@ -1,0 +1,34 @@
+// "실전만 보기" 점검: 기본은 지켜보기 팀·가상 거래가 화면에서 숨겨지고, 버튼으로 되돌릴 수 있다.
+const { chromium } = require('playwright');
+const BASE = process.env.BASE || 'http://127.0.0.1:8002';
+(async () => {
+  const b = await chromium.launch();
+  const p = await b.newPage({ viewport: { width: 1280, height: 800 } });
+  const ok = (n, v) => console.log((v ? 'OK   ' : 'FAIL ') + n);
+  await p.goto(BASE + '/');
+  await p.evaluate(() => fetch('/api/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: 'test-password-1234' }) }));
+  const go = async (r) => { await p.goto(BASE + '/?v=' + Date.now() + '#' + r); await p.waitForTimeout(1500); };
+  const text = () => p.evaluate(() => document.body.innerText);
+  await go('/ants');
+  let t = await text();
+  ok('오늘: 진짜 돈 카드가 보임', t.includes('진짜 돈'));
+  ok('오늘: 기본은 팀 순위 숨김', !t.includes('팀 순위'));
+  ok('오늘: 방금 한 일에 지켜보기 팀 거래 없음', !(await p.$$eval('.td-feed .td-head small', (els) => els.map((e) => e.textContent))).some((x) => !/실전|주문 멈춤/.test(x)));
+  ok('오늘: 되돌리는 버튼', t.includes('지켜보기 팀도 보기'));
+  await p.click('text=지켜보기 팀도 보기'); await p.waitForTimeout(500);
+  t = await text();
+  ok('오늘: 누르면 팀 순위가 돌아옴', t.includes('팀 순위') && t.includes('실전만 보기'));
+  await p.click('text=실전만 보기'); await p.waitForTimeout(500);
+  ok('오늘: 다시 누르면 숨김', !(await text()).includes('팀 순위'));
+  await go('/ants?tab=team');
+  t = await text();
+  const cards = await p.$$eval('.co-teams > li', (e) => e.length);
+  ok('팀: 기본은 실전 팀 카드만 (' + cards + '개)', cards === 1);
+  ok('팀: 지켜보기 N개 보기 버튼', /지켜보기 \d+개 보기/.test(t));
+  await p.click('text=/지켜보기 \\d+개 보기/'); await p.waitForTimeout(500);
+  ok('팀: 누르면 지켜보기 팀이 돌아옴', (await p.$$eval('.co-teams > li', (e) => e.length)) > 1);
+  await p.reload(); await p.waitForTimeout(1200);
+  ok('설정이 새로고침 뒤에도 남음', (await p.$$eval('.co-teams > li', (e) => e.length)) > 1);
+  await p.evaluate(() => localStorage.removeItem('view.liveOnly'));
+  await b.close();
+})();

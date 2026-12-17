@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { usePoll } from './api';
 import AntFace from './AntFace';
 import { Journal } from './CompanyStatus';
+import { useLiveOnly } from './viewPrefs';
 import { fmt, signPct } from './lib';
 import { ErrorBox, Loading } from './ui';
 
@@ -52,8 +53,13 @@ export default function TodayView() {
   const t = usePoll<Today>('/api/company/today', 30_000, true);
   const nav = useNavigate();
   const [all, setAll] = useState(false);
+  const [liveOnly, setLiveOnly] = useLiveOnly();
   if (!t.data) return t.error ? <ErrorBox msg={t.error} /> : <Loading rows={5} label="오늘을 불러오는 중" />;
-  const { live, rank, feed } = t.data;
+  const { live, rank } = t.data;
+  // 실전만 보기: 지켜보기 팀 순위는 감추고, 방금 한 일은 실전 것만
+  const hasLive = !!live;
+  const only = liveOnly && hasLive;
+  const feed = only ? t.data.feed.filter((f) => f.live) : t.data.feed;
   return (
     <div className="td">
       {live ? (
@@ -79,6 +85,7 @@ export default function TodayView() {
         </div>
       )}
 
+      {!only && (
       <section className="td-sec" aria-labelledby="h-td-rank">
         <h2 id="h-td-rank">
           팀 순위 <small>지켜보기</small>
@@ -103,6 +110,7 @@ export default function TodayView() {
           ))}
         </ol>
       </section>
+      )}
 
       <section className="td-sec" aria-labelledby="h-td-feed">
         <h2 id="h-td-feed">방금 한 일</h2>
@@ -132,8 +140,13 @@ export default function TodayView() {
         <button type="button" className="btn sm td-all" aria-expanded={all} onClick={() => setAll(!all)}>
           {all ? '전체 기록 닫기' : '전체 기록'}
         </button>
-        {all && <Journal />}
+        {all && <Journal liveTid={only ? live!.tid : undefined} />}
       </section>
+      {hasLive && (
+        <button type="button" className="btn sm td-all" aria-pressed={!liveOnly} onClick={() => setLiveOnly(!liveOnly)}>
+          {liveOnly ? '지켜보기 팀도 보기' : '실전만 보기'}
+        </button>
+      )}
     </div>
   );
 }

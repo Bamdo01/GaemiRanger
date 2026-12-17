@@ -83,11 +83,11 @@ const KINDS: [string, string][] = [['all', '전체'], ['meeting', '회의'], ['t
 const KIND_NAME: Record<string, string> = Object.fromEntries(KINDS);
 
 /** 업무 일지: 회의·매매·마감 보고·복기·본부 결정·인사를 시간순으로 */
-export function Journal({ tid }: { tid?: string }) {
+export function Journal({ tid, liveTid }: { tid?: string; liveTid?: string }) {
   const j = usePoll<{ items: JournalRow[] }>('/api/company/journal?limit=120', 30_000, true);
   const [kind, setKind] = useState('all');
   const nav = useNavigate();
-  const rows = (j.data?.items ?? []).filter((r) => (kind === 'all' || r.kind === kind) && (!tid || !r.tid || r.tid === tid));
+  const rows = (j.data?.items ?? []).filter((r) => (kind === 'all' || r.kind === kind) && (!tid || !r.tid || r.tid === tid) && (!liveTid || r.tid === liveTid));
   return (
     <section className="co-journal" aria-label="업무 일지">
       <header>
