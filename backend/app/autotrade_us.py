@@ -941,6 +941,19 @@ def brief() -> dict:
     return {"mode": st["mode"], "halted": bool(h), "why": h["why"] if h else "", "kind": h["kind"] if h else ""}
 
 
+def _real_numbers(st: dict) -> dict:
+    """화면에 보일 오늘·누적 숫자. 옛 '주문 멈춤' 가짜 장부의 숫자는 빼고 보인다 (파일은 그대로).
+    2026-12-17 사용자: 달러 거래를 한 적이 없는데 계좌에 -달러가 보인다 → 가짜 장부 평가(kind shadow)·가짜 청산 통계를 숨김"""
+    last, day, stats, peak = st["last"], st["day"], st["stats"], st["peak"]
+    if not config.PAPER:
+        if (last or {}).get("kind") == "shadow":
+            last, peak = {}, None
+            day = {**day, "start": None, "orders": 0, "buys": 0, "realized": 0.0, "closed": 0}
+        if not _real(st["orders"]):
+            stats = {"n": 0, "win": 0, "pnl": 0.0}
+    return {"day": day, "peak": peak, "last": last, "stats": stats}
+
+
 def _real(orders: list) -> list:
     """실전 주문만 (2026-12-17 사용자: 가짜 거래는 안 한다. 옛 '주문 멈춤' 기록은 파일에만 남기고 화면에는 안 보인다)"""
     return orders if config.PAPER else [o for o in orders if not o.get("shadow")]
@@ -955,7 +968,7 @@ async def view() -> dict:
     return {
         "mode": st["mode"], "modeName": MODES[st["mode"]], "limits": L, "defaults": DEFAULT_LIMITS,
         "fields": [{"key": k, "label": lb, "unit": u, "group": gp, "min": lo, "max": hi, "step": sp, "kind": kd} for k, lb, u, gp, lo, hi, sp, kd in FIELDS],
-        "halt": st["halt"], "day": st["day"], "peak": st["peak"], "last": st["last"], "stats": st["stats"], "history": [h for h in st["history"][-120:] if config.PAPER or h.get("mode") != "watch"], "intraday": st["intraday"]["pts"], "effPos": round(eff, 2),
+        "halt": st["halt"], **_real_numbers(st), "history": [h for h in st["history"][-120:] if config.PAPER or h.get("mode") != "watch"], "intraday": st["intraday"]["pts"], "effPos": round(eff, 2),
         "orders": _real(st["orders"])[-30:], "trades": _real(st["orders"]), "decisions": st["decisions"][-12:], "changed": st["changed"][-10:],
         "team": [{"id": m["id"], "name": harness.agent_name(m), "role": m["role"]} for m in harness.team_of({"team": st["team"]})], "teamFrom": st["teamFrom"], "teamAt": st.get("teamAt", ""),
         "teams": [{"id": a["id"], "name": a["name"], "n": len(a["team"])} for a in harness.load()["accounts"]],

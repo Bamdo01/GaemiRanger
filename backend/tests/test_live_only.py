@@ -95,3 +95,19 @@ def test_a_skill_keeps_its_steps_and_the_meeting_session_reads_them(client):
     assert ants.get(ant["id"])["steps"] == "1. 비중 확인\n2. 손절선 확인"
     text = ants.profile_text(ants.resolve({"ant": ant["id"]}))
     assert "작업 순서" in text and "손절선 확인" in text
+
+
+@pytest.mark.parametrize("mod", BOTS)
+def test_fake_ledger_numbers_are_not_shown(live_only, mod):
+    """주문 멈춤 때의 가짜 장부 평가·청산 통계는 화면 숫자에서 빠진다 (2026-12-17 사용자: 달러 거래가 없는데 -달러)"""
+    st = mod.load()
+    st["last"] = {"at": "2026-12-17T05:59:45+09:00", "equity": 196.76, "pnlDay": -0.59, "kind": "shadow"}
+    st["day"] = {**st["day"], "orders": 6, "realized": -0.58, "closed": 3}
+    st["stats"] = {"n": 6, "win": 2, "pnl": -3.2}
+    st["orders"] = [order("2026-12-16T23:00:00+09:00", True)]
+    n = mod._real_numbers(st)
+    assert n["last"] == {} and n["day"]["orders"] == 0 and n["stats"]["n"] == 0
+    st["last"] = {**st["last"], "kind": "real"}
+    st["orders"].append(order("2026-12-17T10:00:00+09:00", False))
+    n = mod._real_numbers(st)
+    assert n["last"]["pnlDay"] == -0.59 and n["stats"]["n"] == 6
