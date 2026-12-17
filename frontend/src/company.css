@@ -473,7 +473,7 @@ a.rb-chip:hover { border-color: var(--sec); }
 .lp-trades .num { text-align: right; font-variant-numeric: tabular-nums; }
 /* 계좌 탭 (2026-12-17): 계좌 하나에 한 줄, 누르면 조작·거래내역 */
 .acc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.acc-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 12px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
+.acc-row { width: 100%; display: flex; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .acc-row.on { border-color: var(--accent, var(--line)); }
 .acc-row .grow { flex: 1; }
 .acc-name { font-size: 16px; }
@@ -481,6 +481,3 @@ a.rb-chip:hover { border-color: var(--sec); }
 .acc-pnl { font-variant-numeric: tabular-nums; }
 .acc-chev { width: 18px; text-align: center; color: var(--sec); }
 .acc-detail { padding: 14px 0 4px; display: flex; flex-direction: column; gap: 14px; }
-.acc-pick { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.acc-pw { display: inline-flex; gap: 6px; align-items: center; }
-.acc-pw .in { width: 140px; }
