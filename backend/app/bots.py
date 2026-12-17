@@ -50,6 +50,20 @@ BOTS: list[dict] = [
         "likes": ["분산", "손절", "현금 비중"],
         "steps": "1. 한 종목·한 업종에 몰린 비중을 본다\n2. 손실 중인 종목과 손절선까지 남은 거리를 본다\n3. 앞 팀원이 낸 매수 후보의 변동성을 본다\n4. 위험이 큰 후보는 반대(block)하고 이유를 한 줄로",
     },
+    {
+        # 2026-12-17 사용자: 유튜버 전인구경제연구소(인구신)가 말하는 것을 반대로 말하는 스킬. 영상 제목은 자동으로 (feeds.py)
+        "name": "인구신 개미",
+        "role": "strategist",
+        "persona": "neutral",
+        "temper": "mid",
+        "color": 6,
+        "tagline": "전인구경제연구소와 반대로 본다",
+        "job": "전인구경제연구소 새 영상 제목에서 시장 방향 주장을 읽고, 그 반대 시나리오의 근거를 데이터에서 찾는다.",
+        "voice": "존댓말, 짧게, '반대로 보면'으로 시작",
+        "likes": ["역발상", "반대 근거"],
+        "steps": "1. [최근 영상 제목]에서 시장·종목 방향 주장을 고른다 (제목으로 분명한 것만)\n2. 그 주장의 반대 방향을 한 줄로 쓴다\n3. 주어진 시세·지수·뉴스 제목에서 반대 방향의 근거를 찾는다\n4. 근거가 없으면 '반대 근거 약함'이라고 말한다\n5. 이 시장 비중을 영상과 반대로 늘림·줄임 중 하나로, 근거가 약하면 유지",
+        "channel": {"id": "UCznImSIaxZR7fdLCICLdgaQ", "name": "전인구경제연구소"},
+    },
 ]
 
 
@@ -61,12 +75,17 @@ def sync(data: dict) -> list[str]:
         if b["name"] in have:
             # 2026-12-17: 작업 순서(steps)가 생기기 전에 만든 스킬은 빈 칸만 채운다 (사용자가 쓴 것은 건드리지 않는다)
             old = next(a for a in data["ants"] if a.get("name") == b["name"])
+            if b.get("channel") and old.get("channel") != b["channel"]:
+                old["channel"] = dict(b["channel"])  # 읽는 채널은 개발자가 정한다 (화면에서 못 고침)
+                made.append(b["name"])
             if b.get("steps") and not old.get("steps"):
                 old["steps"] = b["steps"][: ants.LIMITS["steps"]]
                 made.append(b["name"])
             continue
         try:
-            ants.create(dict(b), by="개발자")
+            ant = ants.create(dict(b), by="개발자")
+            if b.get("channel"):
+                ant["channel"] = dict(b["channel"])
         except (ValueError, KeyError) as e:
             # 개발자가 잘못 적은 줄 하나 때문에 서버가 못 뜨면 안 된다: 그 봇만 건너뛰고 기록한다
             log.error("봇 목록 '%s' 을(를) 만들 수 없어 건너뜁니다: %s", b.get("name"), e)

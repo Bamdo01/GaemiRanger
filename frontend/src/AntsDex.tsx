@@ -13,6 +13,8 @@ export type Ant = {
   motto: string;
   philosophy: string;
   steps?: string;
+  /** 읽는 유튜브 채널과 최근 영상 제목 (개발자 스킬만) */
+  channel?: { name: string; titles: string[]; error: string } | null;
   color: number;
   tagline: string;
   job: string;

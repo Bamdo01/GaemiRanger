@@ -775,6 +775,7 @@ button.sum-item { font: inherit; color: inherit; text-align: left; cursor: point
 .pf-card { padding: 13px 15px; border-radius: 16px; background: var(--panel); border: 1px solid var(--line); }
 .pf-k { font-size: 12px; font-weight: 700; color: var(--sec); margin-bottom: 4px; }
 .pf-v { margin: 0; font-size: 14.5px; line-height: 1.55; white-space: pre-wrap; word-break: break-word; }
+.pf-titles { padding-left: 18px; white-space: normal; }
 .pf-empty { color: var(--sec); font-style: italic; }
 .pf-tags { display: flex; flex-wrap: wrap; gap: 6px; }
 .pf-tag { padding: 3px 11px; border-radius: 99px; background: var(--seg); font-size: 13px; }

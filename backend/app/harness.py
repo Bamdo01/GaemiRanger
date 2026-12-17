@@ -822,6 +822,16 @@ def _say(m: dict, d: dict) -> dict:
     return {"id": m["id"], "ant": m["id"], "color": m.get("color", 0), "role": m["role"], "persona": m["persona"], "temper": m["temper"], "name": agent_name(m), "text": str(d.get("opinion") or "")[:600], "stance": d.get("stance"), "picks": [x for x in (d.get("picks") or []) if isinstance(x, dict)][:3], "block": [str(x).upper() for x in (d.get("block") or [])][:10]}
 
 
+async def _feed_text(m: dict) -> str:
+    """유튜브 채널을 읽는 스킬이면 그 채널의 최근 영상 제목 (feeds.py). 아니면 빈 글"""
+    f = m.get("channel")
+    if not f:
+        return ""
+    from . import feeds
+
+    return feeds.block(f.get("name") or "채널", await feeds.recent(f["id"]))
+
+
 async def _team(a: dict, mkt: str, ctx: str, rec: dict) -> dict:
     """장마다 하루 첫 판단은 팀 전체 토론 (전략가 → 분석가 → 리스크 → 매니저), 그 뒤 매시간은 매니저만 그 토론을 보고 판단"""
     team = team_of(a)
@@ -838,7 +848,7 @@ async def _team(a: dict, mkt: str, ctx: str, rec: dict) -> dict:
         for m in speak_order(a):
             srcs = {e["from"]: e["w"] for e in edges if e["to"] == m["id"]}
             said = _said_text(talk, srcs)
-            prompt = ctx + ("\n\n[앞선 팀원 의견]\n" + said if said else "") + "\n\n" + ASK[m["role"]]
+            prompt = ctx + await _feed_text(m) + ("\n\n[앞선 팀원 의견]\n" + said if said else "") + "\n\n" + ASK[m["role"]]
             try:
                 talk.append(_say(m, _parse(await ai.ask_system(_agent_system(a, m, mkt), prompt), need_orders=False)))
             except Exception as e:  # noqa: BLE001 - 한 명이 실패해도 토론은 계속

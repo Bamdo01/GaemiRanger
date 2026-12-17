@@ -525,6 +525,20 @@ export function AntProfile({ a, x, reload }: Ctx) {
       <RiskCard c={c} />
       <TextCard f={byKey('philosophy')} c={c} />
       <TextCard f={byKey('steps')} c={c} />
+      {a.channel && (
+        <div className="pf-card">
+          <div className="pf-k">읽는 채널 · {a.channel.name}</div>
+          {a.channel.titles.length ? (
+            <ul className="pf-v pf-titles">
+              {a.channel.titles.map((t) => (
+                <li key={t}>{t}</li>
+              ))}
+            </ul>
+          ) : (
+            <p className="pf-v sub">{a.channel.error ? '영상 제목을 못 가져왔습니다' : '첫 회의 때 가져옵니다'}</p>
+          )}
+        </div>
+      )}
       <div className="pf-card">
         <div className="pf-k">소속 팀</div>
         <p className="pf-v">{a.teams.length ? a.teams.map((t) => t.name).join(', ') : '없음'}</p>

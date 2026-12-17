@@ -176,6 +176,7 @@ def resolve(m: dict) -> dict | None:
         "backstory": ant.get("backstory", ""), "likes": ant.get("likes") or [], "dislikes": ant.get("dislikes") or [],
         "risk": ant.get("risk") if isinstance(ant.get("risk"), int) else None,  # 직접 정한 숫자만 (없으면 성향만 쓴다)
         "face": ant.get("face") or {"acc": "auto", "mood": "auto"},
+        "channel": ant.get("channel"),  # 읽는 유튜브 채널 {"id", "name"} (개발자 스킬만, feeds.py)
     }
 
 
@@ -487,12 +488,23 @@ async def chat(ant: dict, text: str, ctx: str) -> dict:
     return {"user": user_item, "reply": reply_item, "left": chat_left(ant)}
 
 
+def _channel_view(ant: dict) -> dict | None:
+    from . import feeds
+
+    f = ant.get("channel")
+    if not f:
+        return None
+    c = feeds.cached(f["id"])
+    return {"name": f.get("name", ""), "titles": [x["title"] for x in c["items"][:5]], "error": c.get("error", "")}
+
+
 def view(ant: dict) -> dict:
     keys = ("id", "name", "role", "persona", "temper", "motto", "philosophy", "color", "status", "by", "createdAt", "reviewedAt")
     return {
         **{k: ant.get(k) for k in keys},
         "tagline": ant.get("tagline", ""), "job": ant.get("job", ""), "personality": ant.get("personality", ""), "voice": ant.get("voice", ""),
         "backstory": ant.get("backstory", ""), "likes": ant.get("likes") or [], "dislikes": ant.get("dislikes") or [], "steps": ant.get("steps", ""),
+        "channel": _channel_view(ant),
         "risk": risk_of(ant), "riskSet": isinstance(ant.get("risk"), int),
         "face": ant.get("face") or {"acc": "auto", "mood": "auto"},
         "chatLeft": chat_left(ant), "routineN": len(ant.get("routines") or []),
