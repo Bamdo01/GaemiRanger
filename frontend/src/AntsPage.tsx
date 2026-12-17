@@ -15,10 +15,11 @@ import { ago, KIND_PREFIX, seenAt, type FeedKind } from './antsUtil';
 // 팀 = 결재함·지금·팀 목록 (OrgView), 사원 = 개미 목록과 개미 방 (/ants/people/:id), 일지 = 회사 업무 일지. 팀 하나는 /ants/team/:id (TeamRoom)
 // 2026-12-07: [오늘 | 팀 | 사원]. 오늘 = 진짜 돈·팀 순위·방금 한 일 (일지는 오늘 맨 아래 '전체 기록')
 type Top = 'today' | 'team' | 'people';
+// 2026-12-17 사용자: 순서는 팀 · 스킬 · 기록 ('오늘' 이름은 기록으로). 처음 열면 팀
 const TOPS: [Top, string][] = [
-  ['today', '오늘'],
   ['team', '팀'],
   ['people', '스킬'],
+  ['today', '기록'],
 ];
 
 /** 주소 /ants 와 /ants/people/:id. 휴대폰은 목록 → 방으로 넘어가고, PC 는 왼쪽 목록 + 오른쪽 방을 같이 보여 준다 */
@@ -35,7 +36,7 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   const nav = useNavigate();
   const q = sp.get('tab');
   // 개미를 골랐으면 언제나 사원 탭 (이전에는 주소에서 탭이 빠져 조직으로 튀었다)
-  const tab: Top = selected || q === 'people' ? 'people' : q === 'team' || sp.get('bot') ? 'team' : 'today';
+  const tab: Top = selected || q === 'people' ? 'people' : q === 'log' || q === 'today' ? 'today' : 'team';
   usePageTitle(TOPS.find(([k]) => k === tab)![1]);
   if (!h.live)
     return (
@@ -53,7 +54,7 @@ export default function AntsPage({ selected = '' }: { selected?: string }) {
   const x = h.data;
   // 옛 주소 (?tab=accounts&a=paper2) 는 그 팀의 방으로
   if (q === 'accounts') return <Navigate to={sp.get('a') ? `/ants/team/${encodeURIComponent(sp.get('a')!)}?tab=perf` : '/ants'} replace />;
-  const setTab = (t: Top) => nav(t === 'today' ? '/ants' : `/ants?tab=${t}`, { replace: true });
+  const setTab = (t: Top) => nav(t === 'team' ? '/ants' : `/ants?tab=${t === 'today' ? 'log' : t}`, { replace: true });
   const active = x.ants.filter((a) => a.status === 'active').length;
   const sel = x.ants.find((a) => a.id === selected) ?? [...x.ants].filter((a) => a.status === 'active').sort(byRecent)[0];
   const count: Record<Top, string> = { today: '', team: String(x.accounts.length), people: String(active) };
