@@ -41,13 +41,13 @@ async def _no_net_async(*a, **k):
 httpx.HTTPTransport.handle_request = _no_net
 httpx.AsyncHTTPTransport.handle_async_request = _no_net_async
 
-from app import activity, ai, alerts, autotrade, autotrade_us, feeds, guard, harness, ledger, market, notify, orders, prices, rules, settings, views  # noqa: E402
+from app import activity, ai, alerts, assistant, autotrade, autotrade_us, feeds, guard, harness, ledger, market, notify, orders, prices, rules, settings, views  # noqa: E402
 
 # 모듈마다 데이터 파일 이름. 시험마다 tmp_path 로 옮긴다
 FILES = [
     (activity, "FILE"), (alerts, "FILE"), (alerts, "SETTINGS"), (alerts, "SEEN"), (guard, "FILE"),
     (autotrade, "FILE"), (autotrade_us, "FILE"), (harness, "FILE"), (ledger, "FILE"), (notify, "FILE"), (notify, "LOG"), (orders, "LOG"), (rules, "FILE"), (rules, "EVENTS"), (settings, "FILE"),
-    (ai, "LIMITS_FILE"), (ai, "STATS_FILE"), (views, "CACHE"), (feeds, "FILE"),
+    (ai, "LIMITS_FILE"), (ai, "STATS_FILE"), (views, "CACHE"), (feeds, "FILE"), (assistant, "FILE"),
 ]
 
 
@@ -72,6 +72,7 @@ def isolated(tmp_path, monkeypatch):
     ai.on_limit = None
     views._cache_state.update(loaded=False, saved=0.0)
     feeds._state.update(loaded=False, data={})
+    assistant.reset_for_tests()
     views._seen.clear()
     views._inflight.clear()
     monkeypatch.setattr(ai, "ask_system", _ai_forbidden)

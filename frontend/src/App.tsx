@@ -31,6 +31,7 @@ const TeamRoom = lazy(pages.team);
 const StockPage = lazy(pages.stock);
 const StockHome = lazy(() => pages.stock().then((m) => ({ default: m.StockHome })));
 const SettingsPage = lazy(pages.settings);
+const Assistant = lazy(() => import('./Assistant'));
 
 const MENU: [string, string][] = [
   // 2026-12-17 사용자: 홈은 일단 숨긴다 (코드는 남김, /home 은 내 자산으로)
@@ -166,6 +167,11 @@ export default function App({ embedded = false }: { embedded?: boolean } = {}) {
         </Routes>
         </Suspense>
       </main>
+      {status.server && !embedded && (
+        <Suspense fallback={null}>
+          <Assistant />
+        </Suspense>
+      )}
       {/* 휴대폰: 아래 탭 (자주 쓰는 4개 + 더보기). 위쪽 메뉴는 숨긴다 */}
       <nav className="tabbar" aria-label="주 메뉴 (휴대폰)">
         {TABS.map(([id, label, icon]) => (

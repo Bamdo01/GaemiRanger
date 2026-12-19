@@ -521,7 +521,8 @@ def _prompt(msgs: list[dict]) -> str:
     return f"[지금까지 대화]\n{past}\n\n[지금 질문]\n{msgs[-1]['content']}"
 
 
-async def _claude_code(system: str, msgs: list[dict]) -> AsyncIterator[str]:
+async def _claude_code(system: str, msgs: list[dict], session: str | None = None, resume: bool = False) -> AsyncIterator[str]:
+    """session 이 있으면 그 Claude Code 세션을 만들거나(resume False) 이어 쓴다(True). 없으면 남기지 않는 한 번짜리 (비서만 세션을 쓴다)"""
     work = config.DATA / "ai-work"  # 빈 폴더에서 돌린다 (프로젝트 파일·설정을 읽지 않게)
     work.mkdir(exist_ok=True)
     env = {**os.environ, "DISABLE_AUTOUPDATER": "1", "DISABLE_TELEMETRY": "1"}
@@ -533,7 +534,7 @@ async def _claude_code(system: str, msgs: list[dict]) -> AsyncIterator[str]:
         claude_bin(), "-p",
         "--output-format", "stream-json", "--include-partial-messages", "--verbose",
         "--tools", "",  # 도구 없음: 파일·명령·주문 아무것도 못 한다
-        "--strict-mcp-config", "--no-session-persistence", "--setting-sources", "",
+        "--strict-mcp-config", *(["--resume" if resume else "--session-id", session] if session else ["--no-session-persistence"]), "--setting-sources", "",
         "--model", config.AI_MODEL,
         "--system-prompt", system,
     ]

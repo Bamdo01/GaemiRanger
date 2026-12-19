@@ -164,6 +164,8 @@ def apply_fakes(live: bool, setter=setattr) -> None:
     setter(ai, "brief", fakes.brief)
     setter(ai, "answer", fakes.answer)
     setter(ai, "configured", lambda: True)
+    setter(ai, "_claude_code", fakes.claude_code)  # 비서 세션도 진짜 Claude 를 띄우지 않게
+    setter(ai, "backend", lambda: "claude-code")
     if not live:
         setter(harness, "price_of", fakes.price_of)
         setter(harness, "session_open", lambda asset: True)

@@ -295,3 +295,11 @@ class FakeUSBroker:
         self.canceled.append(no)
         self.open = [o for o in self.open if o["no"] != no]
         return True
+
+
+async def claude_code(system: str, msgs: list, session=None, resume=False):
+    """가짜 ai._claude_code (비서 세션): 진짜 Claude 를 띄우지 않고 이어 쓰는지만 답에 보인다"""
+    q = msgs[-1]["content"].rsplit("[사용자]", 1)[-1].strip()
+    for x in [f"({'세션 이어 감' if resume else '새 세션'}) ", "가짜 비서 답입니다. ", f"받은 말: {q[:40]}"]:
+        await asyncio.sleep(0.2)
+        yield x

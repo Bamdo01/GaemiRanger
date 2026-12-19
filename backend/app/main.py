@@ -17,7 +17,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import activity, ai, alerts, ants, auth, autotrade, autotrade_us, company, evolve, guard, config, harness, ledger, market, notify, orders, prices, realtime, routines, rules, settings, stockctx, stockdata, telegram, usorders, views
+from . import activity, ai, alerts, ants, assistant, auth, autotrade, autotrade_us, company, evolve, guard, config, harness, ledger, market, notify, orders, prices, realtime, routines, rules, settings, stockctx, stockdata, telegram, usorders, views
 from .kis import URGENT, KISError, kis
 from .universe import UNIVERSE
 
@@ -588,6 +588,50 @@ async def ai_chat(b: ai.ChatIn):
     q = "세 줄 리뷰" if b.review else b.messages[-1].content[:60]
     activity.log("ai", f"AI {ai.INVESTORS[b.investor].split(' (')[0]} 관점: {q}")
     return StreamingResponse(gen, media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+# ---------- 비서 (2026-12-19): 세션 하나를 이어 가는 웹 대화 ----------
+class AssistantIn(BaseModel):
+    text: str
+    page: str = ""
+
+
+def _assistant_ctx() -> str:
+    """비서가 매번 받는 지금 상태: 포트폴리오·규칙, 계좌(국내·미국 자동매매), 팀과 스킬"""
+    try:
+        port = get_portfolio("all") if config.kis_configured() else None
+    except HTTPException:
+        port = None
+    rules_text = [r["text"] for r in rules.view()["rules"] if r["state"] == "watching"]
+    teams = harness.load()["accounts"]
+    names = {a["id"]: a["name"] for a in teams}
+    parts: list[tuple[str, object]] = []
+    for label, mod in (("국내 자동매매", autotrade), ("미국 자동매매", autotrade_us)):
+        st = mod.load()
+        real = mod._real(st["orders"])
+        today = [o for o in real if str(o.get("at", "")).startswith(st["day"].get("day", "-"))]
+        last = mod._real_numbers(st)["last"]
+        parts.append((label, f"{'켜짐(자동)' if st['mode'] == 'live' else '꺼짐'}{' · 정지: ' + st['halt']['why'] if st.get('halt') else ''} · 연결 팀 {names.get(st['teamFrom'], '없음')} · 오늘 손익 {last.get('pnlDay', '자료 없음')} · 오늘 진짜 주문 {len(today)}건 · 누적 진짜 주문 {len(real)}건"))
+    parts.append(("팀", "; ".join(f"{a['name']}({', '.join(harness.agent_name(m) + ('[결정자]' if m.get('role') == 'manager' else '') for m in harness.team_of(a))})" for a in teams)))
+    parts.append(("스킬", ", ".join(x["name"] + ("" if x.get("status") == "active" else "(쉬는 중)") for x in ants.all_())))
+    return ai.context(port, rules_text) + "\n\n[계좌·팀]\n" + assistant.dumps_ctx(parts)
+
+
+@app.get("/api/assistant", dependencies=api)
+def get_assistant():
+    return {**assistant.view(), "ai": ai.configured()}
+
+
+@app.post("/api/assistant", dependencies=api)
+async def post_assistant(b: AssistantIn):
+    if not ai.configured():
+        raise HTTPException(503, "AI 가 연결되어 있지 않습니다")
+    text = b.text.strip()[:4000]
+    if not text:
+        raise HTTPException(400, "할 말을 적어 주세요")
+    ctx = _assistant_ctx()
+    activity.log("ai", f"비서: {text[:60]}")
+    return StreamingResponse(assistant.chat(text, b.page[:80], ctx), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
 
 @app.get("/api/ai/usage", dependencies=api)
