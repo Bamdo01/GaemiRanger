@@ -16,7 +16,7 @@ from datetime import datetime
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from . import config, market, orders, prices, views
+from . import activity, config, market, orders, prices, views
 from .kis import KISError, kis
 
 ORDER = "/uapi/overseas-stock/v1/trading/order"
@@ -69,7 +69,7 @@ async def buyable(sym: str, excd: str, price: float) -> dict:
 
 
 async def place(o: USOrderIn, by: str = "화면") -> dict:
-    rec = {"at": _now().isoformat(timespec="seconds"), "mode": config.KIS_MODE, "market": "us", **o.model_dump(), "by": by}
+    rec = {"at": _now().isoformat(timespec="seconds"), "mode": config.KIS_MODE, "market": "us", **o.model_dump(), "by": activity.who(by)}
 
     def refuse(msg: str, status: int = 400):
         orders._log({**rec, "result": "거절", "reason": msg})
@@ -183,7 +183,7 @@ async def list_open() -> list[dict]:
 
 
 async def cancel(no: str, by: str = "화면") -> dict:
-    rec = {"at": _now().isoformat(timespec="seconds"), "mode": config.KIS_MODE, "market": "us", "action": "취소", "orderNo": no, "by": by}
+    rec = {"at": _now().isoformat(timespec="seconds"), "mode": config.KIS_MODE, "market": "us", "action": "취소", "orderNo": no, "by": activity.who(by)}
     o = next((x for x in await list_open() if x["no"] == no), None)
     if not o:
         orders._log({**rec, "result": "거절", "reason": "미체결 주문을 찾지 못함"})

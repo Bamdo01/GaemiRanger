@@ -320,7 +320,7 @@ class PriceIn(BaseModel):
 def _rec_text(r: dict) -> str:
     k = {"buy": "매수", "sell": "매도", "div": "배당·이자", "value": "금액 평가"}.get(r["kind"], r["kind"])
     if r["kind"] in ("buy", "sell"):
-        return f"{r['date']} {k} {r['name']} {r['qty']:g} × {r['price']:,.2f} {r['currency']}"
+        return f"{r['date']} {k} {r['name']} {r['qty']:.10g} × {r['price']:,.2f} {r['currency']}"
     return f"{r['date']} {k} {r['name']} {r['amount']:,.0f} {r['currency']}"
 
 
@@ -614,7 +614,26 @@ def _assistant_ctx() -> str:
         parts.append((label, f"{'켜짐(자동)' if st['mode'] == 'live' else '꺼짐'}{' · 정지: ' + st['halt']['why'] if st.get('halt') else ''} · 연결 팀 {names.get(st['teamFrom'], '없음')} · 오늘 손익 {last.get('pnlDay', '자료 없음')} · 오늘 진짜 주문 {len(today)}건 · 누적 진짜 주문 {len(real)}건"))
     parts.append(("팀", "; ".join(f"{a['name']}({', '.join(harness.agent_name(m) + ('[결정자]' if m.get('role') == 'manager' else '') for m in harness.team_of(a))})" for a in teams)))
     parts.append(("스킬", ", ".join(x["name"] + ("" if x.get("status") == "active" else "(쉬는 중)") for x in ants.all_())))
-    return ai.context(port, rules_text) + "\n\n[계좌·팀]\n" + assistant.dumps_ctx(parts)
+    return ai.context(port, rules_text) + "\n\n[계좌·팀]\n" + assistant.dumps_ctx(parts) + "\n\n[이름표]\n" + _assistant_ids(teams)
+
+
+def _assistant_ids(teams: list[dict]) -> str:
+    """비서가 실행할 때 가리킬 이름·id (수기 계좌·기록, 규칙, 팀, 스킬, 오늘 낸 주문). 서버 안 자료만 읽는다"""
+    lg = ledger.view()
+    acct = {a["id"]: a["name"] for a in lg["accounts"]}
+    recs = [f"{r['id']}({acct.get(r['account'], r['account'])} {_rec_text(r)})" for r in lg["records"][:40]]
+    rl = [f"{r['id']}({r.get('name', r.get('code', ''))} {r.get('text') or rules.describe(r)} · {r.get('state', '')})" for r in rules.view()["rules"]]
+    od = [f"{o.get('orderNo')}({o.get('market', 'kr')} {o.get('code') or o.get('symbol', '')} {activity.SIDE.get(o.get('side'), '')} {o.get('qty', 0)}주 {o.get('price', 0)})" for o in orders.today_log() if o.get("result") == "접수" and not o.get("action") and o.get("orderNo")]
+    parts: list[tuple[str, object]] = [
+        ("수기 계좌", ", ".join(f"{a['name']}({a['id']})" for a in lg["accounts"]) or "없음"),
+        ("수기 기록(최근)", "; ".join(recs)),
+        ("규칙", "; ".join(rl)),
+        ("팀", "; ".join(f"{a['name']}({a['id']})" for a in teams)),
+        ("스킬", "; ".join(f"{x['name']}({x['id']}, {x.get('role')})" for x in ants.all_())),
+        ("오늘 낸 주문", "; ".join(od)),
+        ("주문 한도", {k: settings.get(k) for k in ("orderLimit", "dailyMaxOrders", "dailyMaxAmount", "allowMarket", "emergency")}),
+    ]
+    return assistant.dumps_ctx(parts)
 
 
 @app.get("/api/assistant", dependencies=api)
@@ -632,6 +651,23 @@ async def post_assistant(b: AssistantIn):
     ctx = _assistant_ctx()
     activity.log("ai", f"비서: {text[:60]}")
     return StreamingResponse(assistant.chat(text, b.page[:80], ctx), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
+class AssistantRunIn(BaseModel):
+    id: str
+    password: str = ""
+
+
+@app.post("/api/assistant/run", dependencies=api)
+async def post_assistant_run(b: AssistantRunIn):
+    """비밀번호가 필요한 할 일을 화면의 비밀번호 칸으로 실행한다. 비밀번호는 여기서만 쓰고 남기지 않는다"""
+    return await assistant.run_pending(b.id[:20], b.password)
+
+
+@app.post("/api/assistant/cancel", dependencies=api)
+async def post_assistant_cancel(b: AssistantRunIn):
+    await assistant.cancel_pending(b.id[:20])
+    return {"ok": True}
 
 
 @app.get("/api/ai/usage", dependencies=api)

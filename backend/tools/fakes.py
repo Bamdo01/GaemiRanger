@@ -303,3 +303,23 @@ async def claude_code(system: str, msgs: list, session=None, resume=False):
     for x in [f"({'세션 이어 감' if resume else '새 세션'}) ", "가짜 비서 답입니다. ", f"받은 말: {q[:40]}"]:
         await asyncio.sleep(0.2)
         yield x
+    # 말에 따라 할 일 블록을 낸다 (화면에서 실행·비밀번호 칸을 눌러 보게)
+    acts = [v for k, v in ASSISTANT_ACTS if k in q]
+    if acts:
+        await asyncio.sleep(0.2)
+        yield "\n```action\n" + json.dumps([a for x in acts for a in x], ensure_ascii=False) + "\n```"
+
+
+# 시험 서버 비서: 말 속 낱말 → 할 일 (assistant_actions.py 형식)
+ASSISTANT_ACTS = [
+    ("업비트", [{"type": "ledger_account_add", "name": "업비트"}, {"type": "ledger_record_add", "account": "업비트", "kind": "buy", "asset": "coin", "symbol": "BTC", "qty": 0.01407048, "price": 106553026}]),
+    ("한도", [{"type": "limits", "orderLimit": 2_000_000}]),
+    ("자동매매 켜", [{"type": "bot_mode", "market": "kr", "mode": "live"}]),
+    ("자동매매 꺼", [{"type": "bot_mode", "market": "kr", "mode": "off"}]),
+    ("비상 정지 켜", [{"type": "emergency", "on": True}]),
+    ("비상 정지 풀", [{"type": "emergency", "on": False}]),
+    ("손절", [{"type": "rule_add", "code": "005930", "kind": "stop", "pct": 5, "mode": "notify"}]),
+    ("삼성전자 열", [{"type": "open", "stock": "005930"}]),
+    ("스킬", [{"type": "skill_add", "name": "비서개미", "role": "analyst", "persona": "lynch", "temper": "mid"}]),
+    ("잘못", [{"type": "ledger_record_add", "account": "없는계좌", "asset": "coin", "symbol": "BTC", "qty": 1, "price": 1}]),
+]
