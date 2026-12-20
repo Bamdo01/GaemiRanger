@@ -69,6 +69,7 @@ def isolated(tmp_path, monkeypatch):
     notify._loaded["log"] = False
     ai._lim.update(loaded=False, windows={}, alerted={}, at=0.0)
     ai._stats.update(loaded=False, hours={})
+    ai._count.update(day="", n=0)
     ai.on_limit = None
     views._cache_state.update(loaded=False, saved=0.0)
     feeds._state.update(loaded=False, data={})

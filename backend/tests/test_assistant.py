@@ -364,3 +364,26 @@ def test_open_returns_a_screen_address_only(fake):
     m = do(fake, {"type": "open", "stock": "005930"}, {"type": "open", "page": "규칙"}, {"type": "open", "team": tm["name"]}, {"type": "open", "path": "https://evil.example"})
     assert [x.get("nav") for x in m] == ["/stock/005930", "/rules", f"/ants/team/{tm['id']}", None]
     assert not m[3]["ok"] and "비서가 함" not in log_lines()  # 화면 이동은 기록하지 않는다
+
+
+def test_changed_instructions_move_to_a_new_session(fake, monkeypatch):
+    """지시문이 바뀌면 옛 세션을 이어 쓰지 않는다 (옛 지시문대로 "직접 못 합니다"만 답하던 것). 대화는 요약으로 넘긴다"""
+    say("배당주가 좋아")
+    old = fake.calls[0]["session"]
+    monkeypatch.setattr(assistant, "SYSTEM", assistant.SYSTEM + " 바뀜")
+    fake.reply = "- 배당주를 좋아함"
+    say("이어서")
+    ask, new = fake.calls[1], fake.calls[2]
+    assert ask["session"] == old and ask["resume"]
+    assert new["session"] != old and not new["resume"] and "배당주를 좋아함" in new["prompt"]
+    say("또")
+    assert fake.calls[3]["session"] == new["session"] and fake.calls[3]["resume"]
+
+
+def test_assistant_leaves_the_bot_share_of_daily_calls(client, fake):
+    """비서가 자동매매 판단 몫의 AI 호출까지 쓰지 않는다"""
+    ai.usage()
+    ai._count["n"] = ai.config.AI_DAILY_LIMIT - ai.HARNESS_RESERVE
+    r = client.post("/api/assistant", json={"text": "안녕"})
+    assert r.status_code == 429 and "자동매매 몫" in r.json()["detail"]
+    assert not fake.calls and assistant.view()["messages"] == []

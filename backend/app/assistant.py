@@ -10,6 +10,7 @@
 """
 
 import asyncio
+import hashlib
 import json
 import os
 import uuid
@@ -62,7 +63,7 @@ SYSTEM = """너는 '개미레인저'의 비서다. 개미레인저는 사용자 
 - open {stock} 또는 {team} 또는 {page: 시장|자산|주문|규칙|기록|팀|설정}: 사용자 화면을 그곳으로 옮긴다"""
 
 SUMMARY_ASK = """지금까지 우리 대화를 다음 세션에 넘길 요약으로 써 줘. 숫자 상태(계좌·보유)는 다음에 새로 주니 빼고,
-사용자의 생각·선호·정한 것·하던 일·남은 일 위주로. 줄마다 '- '로 시작, 40줄 이내."""
+사용자의 생각·선호·정한 것·하던 일·남은 일 위주로. 네가 무엇을 할 수 있고 없는지는 바뀔 수 있으니 쓰지 마. 줄마다 '- '로 시작, 40줄 이내."""
 
 _state: dict = {}
 _lock = asyncio.Lock()
@@ -70,6 +71,10 @@ _lock = asyncio.Lock()
 
 def _now() -> str:
     return datetime.now(KST).isoformat(timespec="seconds")
+
+
+def _sys_ver() -> str:
+    return hashlib.sha256(SYSTEM.encode()).hexdigest()[:12]
 
 
 def load() -> dict:
@@ -82,7 +87,7 @@ def load() -> dict:
             # 깨진 파일은 덮어쓰지 않고 따로 보관 (다른 기록 파일과 같은 방식)
             FILE.replace(FILE.with_name(f"{FILE.name}.corrupt-{datetime.now().strftime('%Y%m%d-%H%M%S')}"))
             d = {}
-        _state.update({"session": d.get("session"), "chars": int(d.get("chars") or 0), "summary": d.get("summary") or "", "summarizedAt": d.get("summarizedAt") or "", "messages": list(d.get("messages") or [])[-KEEP:],
+        _state.update({"session": d.get("session"), "sys": d.get("sys") or "", "chars": int(d.get("chars") or 0), "summary": d.get("summary") or "", "summarizedAt": d.get("summarizedAt") or "", "messages": list(d.get("messages") or [])[-KEEP:],
                        "seq": int(d.get("seq") or 0), "pending": dict(d.get("pending") or {}), "results": list(d.get("results") or [])})
     return _state
 
@@ -188,7 +193,7 @@ async def _run(prompt: str, session: str, resume: bool) -> AsyncIterator[str]:
     yield "".join(b.text for b in r.content if b.type == "text")
 
 
-async def _summarize() -> None:
+async def _summarize(why: str = "대화가 길어져") -> None:
     """세션이 길면 요약을 받아 두고 새 세션으로 넘어간다. 요약이 안 되면 이전 요약을 지키고 그대로 새로 시작한다"""
     st = load()
     if not st["session"]:
@@ -204,7 +209,7 @@ async def _summarize() -> None:
     if s and not s.startswith("[") and "\n[AI" not in s:
         st["summary"] = s[:6000]
     st["session"], st["chars"], st["summarizedAt"] = None, 0, _now()
-    _add("note", "대화가 길어져 요약하고 새 세션으로 이어 갑니다")
+    _add("note", f"{why} 요약하고 새 세션으로 이어 갑니다")
     _save()
 
 
@@ -212,6 +217,9 @@ async def chat(text: str, page: str, ctx: str) -> AsyncIterator[str]:
     """한 번에 하나씩 (같은 세션을 두 프로그램이 동시에 이어 쓰지 않게)"""
     async with _lock:
         st = load()
+        if st["session"] and st["sys"] != _sys_ver():
+            # 이어 쓰는 세션은 새 지시문을 줘도 옛 지시문대로 답한다 (2026-12-20 진짜 Claude 로 확인: 계속 "직접 못 합니다")
+            await _summarize("비서 기능이 바뀌어")
         first = not st["session"]
         session = st["session"] or str(uuid.uuid4())
         prompt = _prompt(text, ctx, page, first)
@@ -237,6 +245,7 @@ async def chat(text: str, page: str, ctx: str) -> AsyncIterator[str]:
                 st["messages"].remove(m)  # 할 일만 낸 답은 결과 줄만 보인다
         if not failed:
             st["session"] = session if ai.backend() == "claude-code" else None
+            st["sys"] = _sys_ver()
             st["chars"] += len(prompt) + len(answer)
         _save()
         if st["chars"] > LIMIT_CHARS:

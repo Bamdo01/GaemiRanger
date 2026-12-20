@@ -648,6 +648,9 @@ async def post_assistant(b: AssistantIn):
     text = b.text.strip()[:4000]
     if not text:
         raise HTTPException(400, "할 말을 적어 주세요")
+    if not ai.budget_ok():  # 자동매매 판단 몫은 남긴다 (다른 대화와 같은 규칙)
+        u = ai.usage()
+        raise HTTPException(429, f"오늘 AI 호출이 {u['left']}번 남아 비서는 쉽니다 (하루 {u['limit']}번 중 {u['reserve']}번은 자동매매 몫)")
     ctx = _assistant_ctx()
     activity.log("ai", f"비서: {text[:60]}")
     return StreamingResponse(assistant.chat(text, b.page[:80], ctx), media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
