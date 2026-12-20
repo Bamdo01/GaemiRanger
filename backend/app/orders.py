@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from fastapi import HTTPException
 from pydantic import BaseModel, Field
 
-from . import config, market
+from . import activity, config, market
 from .kis import KISError, kis
 
 ORDER = "/uapi/domestic-stock/v1/trading/order-cash"
@@ -51,7 +51,7 @@ def today_log() -> list[dict]:
 
 
 async def place(o: OrderIn, by: str = "화면") -> dict:
-    rec = {"at": datetime.now(market.KST).isoformat(timespec="seconds"), "mode": config.KIS_MODE, **o.model_dump(), "by": by}
+    rec = {"at": datetime.now(market.KST).isoformat(timespec="seconds"), "mode": config.KIS_MODE, **o.model_dump(), "by": activity.who(by)}
 
     def refuse(msg: str, status: int = 400):
         _log({**rec, "result": "거절", "reason": msg})
@@ -249,7 +249,7 @@ async def _rvsecncl(o: dict, cancel: bool, price: int = 0, qty: int = 0) -> dict
 
 
 async def cancel(no: str) -> dict:
-    rec = {"at": datetime.now(market.KST).isoformat(timespec="seconds"), "mode": config.KIS_MODE, "action": "취소", "orderNo": no, "by": "화면"}
+    rec = {"at": datetime.now(market.KST).isoformat(timespec="seconds"), "mode": config.KIS_MODE, "action": "취소", "orderNo": no, "by": activity.who()}
     if not market.market_open():
         _log({**rec, "result": "거절", "reason": "장 시간 밖"})
         raise HTTPException(400, "장중(09:00~15:30)에만 취소할 수 있습니다")
@@ -279,7 +279,7 @@ async def cancel_all() -> dict:
 
 
 async def modify(no: str, m: ModifyIn) -> dict:
-    rec = {"at": datetime.now(market.KST).isoformat(timespec="seconds"), "mode": config.KIS_MODE, "action": "정정", "orderNo": no, "price": m.price, "qty": m.qty, "by": "화면"}
+    rec = {"at": datetime.now(market.KST).isoformat(timespec="seconds"), "mode": config.KIS_MODE, "action": "정정", "orderNo": no, "price": m.price, "qty": m.qty, "by": activity.who()}
 
     def refuse(msg: str, status: int = 400):
         _log({**rec, "result": "거절", "reason": msg})

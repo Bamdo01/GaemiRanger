@@ -1092,6 +1092,12 @@ textarea.in { padding: 9px 12px; height: auto; min-height: 42px; line-height: 1.
 .as-msg.user { align-self: flex-end; background: rgba(120, 140, 255, 0.18); }
 .as-msg.assistant { align-self: flex-start; background: rgba(255, 255, 255, 0.05); }
 .as-note { margin: 0; align-self: center; font-size: 12px; opacity: 0.6; }
+.as-act { margin: 0; align-self: stretch; padding: 7px 10px; border-radius: 10px; border-left: 3px solid var(--line); background: rgba(255, 255, 255, 0.03); font-size: 13px; white-space: pre-wrap; overflow-wrap: anywhere; display: flex; flex-direction: column; gap: 6px; }
+.as-act.ok { border-left-color: #3fb68b; }
+.as-act.bad { border-left-color: #e5534b; }
+.as-act.wait { border-left-color: #d29922; }
+.as-pw { display: flex; gap: 6px; }
+.as-pw .in { flex: 1; min-width: 0; }
 .as-err { margin: 0 14px; }
 .as-form { display: flex; gap: 8px; padding: 10px 14px; border-top: 1px solid var(--line); }
 .as-form textarea { flex: 1; resize: none; }

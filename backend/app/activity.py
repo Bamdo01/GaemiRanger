@@ -3,14 +3,22 @@
 """
 
 import json
+from contextvars import ContextVar
 from datetime import datetime, timedelta
 
 from . import config, market
 
 FILE = config.DATA / "activity.jsonl"
+ACTOR: ContextVar[str] = ContextVar("actor", default="화면")  # 비서가 실행할 때는 "비서" (assistant_actions.run)
+
+
+def who(by: str = "화면") -> str:
+    """'화면'으로 남길 기록을 비서가 했으면 '비서'로"""
+    return ACTOR.get() if by == "화면" else by
 
 
 def log(kind: str, text: str, by: str = "화면", result: str = "", **extra) -> None:
+    by = who(by)
     rec = {"at": datetime.now(market.KST).isoformat(timespec="seconds"), "kind": kind, "text": text, "by": by, "result": result, **extra}
     with FILE.open("a", encoding="utf-8") as f:
         f.write(json.dumps(rec, ensure_ascii=False) + "\n")

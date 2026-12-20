@@ -131,3 +131,6 @@ export function won(n: number): string {
 }
 /** 주식 수를 억·만 단위로: 1.2억주, 1,234만주 */
 export const shares = (n: number) => (n >= 1e8 ? `${(n / 1e8).toFixed(1)}억주` : n >= 1e4 ? `${fmt(n / 1e4)}만주` : `${fmt(n)}주`);
+
+/** 비서 답 안의 할 일 블록(```action)은 서버가 실행한다. 글자가 오는 동안에도 보이지 않게 */
+export const hideActions = (s: string) => s.replace(/```action[\s\S]*?(```|$)/g, '').replace(/\n{3,}/g, '\n\n').trim();
