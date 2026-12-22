@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { api, post, put, refreshAll, usePoll } from './api';
+import { api, del, post, put, refreshAll, usePoll } from './api';
 import AntFace from './AntFace';
 import { useHarness, type Acct, type View, botName } from './HarnessPage';
 import { Faces } from './OrgView';
@@ -61,6 +61,7 @@ export default function TeamRoom() {
 
 function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }) {
   const [sp, setSp] = useSearchParams();
+  const go = useNavigate();
   const q = sp.get('tab') ?? '';
   const tab: Tab = TABS.find(([k]) => k === q)?.[0] ?? OLD_TAB[q] ?? 'meetings';
   const setTab = (t: Tab) => {
@@ -119,6 +120,24 @@ function TeamRoomView({ x, a, reload }: { x: View; a: Acct; reload: () => void }
                 {a.name}{' '}
                 <button type="button" className="co-pencil" onClick={() => setRenaming(true)} aria-label="팀 이름 고치기">
                   고치기
+                </button>
+                <button
+                  type="button"
+                  className="co-pencil"
+                  aria-label="팀 지우기"
+                  onClick={async () => {
+                    if (!window.confirm(`${a.name} 팀을 지울까요?`)) return;
+                    try {
+                      await del(`/api/harness/${a.id}`);
+                      refreshAll();
+                      co.reload();
+                      go('/ants?tab=team', { replace: true });
+                    } catch (e) {
+                      setMsg(err(e));
+                    }
+                  }}
+                >
+                  지우기
                 </button>
               </b>
             )}

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { api, post, usePoll } from './api';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { api, del, post, refreshAll, usePoll } from './api';
 import AntFace from './AntFace';
 import { ChatBar, DraftCard, type RoutineDraft } from './AntChat';
 import { AntProfile } from './AntEdit';
@@ -70,6 +70,7 @@ export function AntRoomView({ x, a, reload, embedded = false }: { x: View; a: An
     setSp(n, { replace: true });
   };
   const [msg, setMsg] = useState('');
+  const go = useNavigate();
   const status = a.status === 'rest' ? '휴직 중' : `${a.teams.length ? `근무 중 · ${a.teams.map((t) => t.name).join(', ')}` : '대기 중 · 소속 없음'}${a.nextRoutine ? ` · 다음 루틴 ${fmtAt(a.nextRoutine)}` : ''}`;
   return (
     <div className={`ar ${tab === 'feed' ? 'ar-chat' : ''} ${embedded ? 'ar-embedded' : ''}`}>
@@ -105,6 +106,23 @@ export function AntRoomView({ x, a, reload, embedded = false }: { x: View; a: An
             }}
           >
             {a.status === 'rest' ? '복귀' : '휴직'}
+          </button>
+          <button
+            type="button"
+            className="btn sm"
+            onClick={async () => {
+              if (!window.confirm(`${a.name} 스킬을 지울까요?`)) return;
+              setMsg('');
+              try {
+                await del(`/api/ants/${a.id}`);
+                refreshAll();
+                go('/ants?tab=people', { replace: true });
+              } catch (e) {
+                setMsg(err(e));
+              }
+            }}
+          >
+            지우기
           </button>
         </header>
         {msg && <p className="o-warn">{msg}</p>}

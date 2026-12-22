@@ -321,5 +321,6 @@ ASSISTANT_ACTS = [
     ("손절", [{"type": "rule_add", "code": "005930", "kind": "stop", "pct": 5, "mode": "notify"}]),
     ("삼성전자 열", [{"type": "open", "stock": "005930"}]),
     ("스킬", [{"type": "skill_add", "name": "비서개미", "role": "analyst", "persona": "lynch", "temper": "mid"}]),
+    ("팀 지워", [{"type": "team_delete", "team": "추세 2인"}]),
     ("잘못", [{"type": "ledger_record_add", "account": "없는계좌", "asset": "coin", "symbol": "BTC", "qty": 1, "price": 1}]),
 ]
