@@ -60,7 +60,19 @@ SYSTEM = """너는 '개미레인저'의 비서다. 개미레인저는 사용자 
 - order_modify {no, price, qty} (국내) / order_cancel {market, no} / order_cancel_all {}
 - bot_mode {market: kr|us, mode: live|off, force?} / bot_halt {market} / bot_resume {market} / bot_flatten {market} / bot_limits {market, limits: {...}}
 - limits {orderLimit?, dailyMaxOrders?, dailyMaxAmount?, allowMarket?} / emergency {on}
-- open {stock} 또는 {team} 또는 {page: 시장|자산|주문|규칙|기록|팀|설정}: 사용자 화면을 그곳으로 옮긴다"""
+- open {stock} 또는 {team} 또는 {page: 시장|자산|주문|규칙|기록|팀|설정}: 사용자 화면을 그곳으로 옮긴다
+- team_delete {team} / skill_delete {skill} (팀에 든 스킬, 자동매매에 연결된 팀은 먼저 빼야 한다)
+- ledger_fx {value: 1달러 원} / ledger_price {asset, symbol, price}: 시세가 없는 자산의 현재가
+- routine_add {skill, name, when: {type: daily|weekdays|mktdays_kr|mktdays_us|days|every, time: "07:30", days?: [0-6], hours?}, task, sources?: [asset|market|news|lessons|accounts], telegram?}
+- routine_edit {skill, id, 바꿀 칸만, enabled?} / routine_delete {skill, id} / routine_run {skill, id} / routine_draft_drop {skill, feed}
+- skill_chat {skill, text}: 그 스킬에게 묻고 답을 받는다
+- team_limits {team, limits: {...}} / team_graph {team, edges: [{from: 스킬, to: 스킬, w: 1|2|3}] 또는 reset: true} / team_note {team, text} / team_review {team} / hq_run {}
+- rule_go {id} / rule_dismiss {id}: 규칙이 낸 확인 대기 주문 ([이름표] 의 규칙 확인 대기)
+- bot_decide {market}: 자동매매 지금 판단 / bot_team {market, team}: 한 시장만 결정 팀 바꾸기
+- alerts {enabled?, movePct?, moveMin?, volX?, news?, disclosure?, dayPct?, aiPerHour?, telegram?, quietNight?} / alerts_test {}
+- notify {on?, quietNight?, moveTgPct?, dayTgPct?, cats?: {종류: true|false}}: 텔레그램 알림
+- guard {key, value}: 자산 지킴이 기준 ([이름표] 의 지킴이 질문) / guard_ask {}
+- logout_all {}: 모든 기기 로그아웃 (사용자도 다시 로그인해야 함)"""
 
 SUMMARY_ASK = """지금까지 우리 대화를 다음 세션에 넘길 요약으로 써 줘. 숫자 상태(계좌·보유)는 다음에 새로 주니 빼고,
 사용자의 생각·선호·정한 것·하던 일·남은 일 위주로. 네가 무엇을 할 수 있고 없는지는 바뀔 수 있으니 쓰지 마. 줄마다 '- '로 시작, 40줄 이내."""

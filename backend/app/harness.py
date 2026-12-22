@@ -1022,6 +1022,22 @@ def create(name: str, team: list, start: float = START) -> dict:
     return a
 
 
+def delete(aid: str) -> dict:
+    """팀 지우기 (2026-12-22 사용자). 판단 중인 팀, 마지막 팀은 지우지 않는다. 잘못되면 ValueError.
+    자동매매에 연결된 팀인지는 main.del_harness 가 본다 (이 모듈은 주문 쪽을 가져오지 않는다)"""
+    load()
+    a = account(aid)
+    if not a:
+        raise LookupError("없는 팀입니다")
+    if str(state.get("running") or "").split(":")[0] == aid:
+        raise ValueError("팀이 판단하는 중입니다. 잠시 뒤 다시 해 주세요")
+    if len(data["accounts"]) <= 1:
+        raise ValueError("팀이 하나는 있어야 합니다")
+    data["accounts"] = [x for x in data["accounts"] if x["id"] != aid]
+    _save()
+    return a
+
+
 def set_team(a: dict, team: list) -> None:
     a["team"] = check_team(team)
     a["strategy"] = "team" if len(a["team"]) > 1 else "ai"

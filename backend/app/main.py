@@ -632,6 +632,9 @@ def _assistant_ids(teams: list[dict]) -> str:
         ("스킬", "; ".join(f"{x['name']}({x['id']}, {x.get('role')})" for x in ants.all_())),
         ("오늘 낸 주문", "; ".join(od)),
         ("주문 한도", {k: settings.get(k) for k in ("orderLimit", "dailyMaxOrders", "dailyMaxAmount", "allowMarket", "emergency")}),
+        ("루틴", "; ".join(f"{x['name']}: {r['id']}({r.get('name', '')}{'' if r.get('enabled', True) else ', 꺼짐'})" for x in ants.all_() for r in x.get("routines") or [])),
+        ("규칙 확인 대기", "; ".join(f"{p['id']}({p.get('name', '')} {p.get('text', '')})" for p in rules.view()["pending"])),
+        ("지킴이 질문", "; ".join(f"{k}: " + ", ".join(f"{v}={n}" for v, n in q["options"]) for k, q in guard.QUESTIONS.items())),
     ]
     return assistant.dumps_ctx(parts)
 
@@ -759,6 +762,21 @@ def put_harness_team(aid: str, b: HarnessTeam):
     return {"ok": True}
 
 
+@app.delete("/api/harness/{aid}", dependencies=api)
+def del_harness(aid: str):
+    on = [n for n, mod in (("국내", autotrade), ("미국", autotrade_us)) if mod.load()["teamFrom"] == aid]
+    if on:
+        raise HTTPException(409, f"{'·'.join(on)} 자동매매에 연결된 팀입니다. 먼저 연결에서 빼세요")
+    try:
+        a = harness.delete(aid)
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(409, str(e)) from e
+    activity.log("harness", f"팀 지움: {a['name']}")
+    return {"ok": True}
+
+
 @app.get("/api/harness", dependencies=api)
 async def get_harness():
     return await harness.view()
@@ -861,6 +879,22 @@ def put_ant(ant_id: str, b: AntIn):
     harness._save()
     activity.log("harness", f"개미 고침: {x['name']}")
     return ants.view(x)
+
+
+@app.delete("/api/ants/{ant_id}", dependencies=api)
+def del_ant(ant_id: str):
+    x = ants.get(ant_id)
+    if not x:
+        raise HTTPException(404, "없는 스킬입니다")
+    if any(m.get("ant") == ant_id for mod in (autotrade, autotrade_us) for m in mod.load()["team"]):
+        raise HTTPException(400, "자동매매 결정 팀에 들어 있는 스킬입니다. 먼저 연결 팀을 바꾸세요")
+    try:
+        ants.delete(x)
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from e
+    harness._save()
+    activity.log("harness", f"스킬 지움: {x['name']}")
+    return {"ok": True}
 
 
 @app.post("/api/ants/{ant_id}/status", dependencies=api)

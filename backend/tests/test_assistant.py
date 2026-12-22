@@ -387,3 +387,114 @@ def test_assistant_leaves_the_bot_share_of_daily_calls(client, fake):
     r = client.post("/api/assistant", json={"text": "안녕"})
     assert r.status_code == 429 and "자동매매 몫" in r.json()["detail"]
     assert not fake.calls and assistant.view()["messages"] == []
+
+
+# ---------- 2026-12-22 사용자: "팀 삭제는 안 되던데" → 쓰기 API 를 모두 잇고, 빠지면 시험이 잡는다 ----------
+from app import alerts, assistant_actions, guard, notify  # noqa: E402
+
+
+def test_every_write_api_is_an_assistant_action_or_left_out_on_purpose():
+    from app import main
+
+    writes = {f"{m} {r.path}" for r in main.app.routes for m in getattr(r, "methods", ()) if m in ("POST", "PUT", "DELETE", "PATCH") and r.path.startswith("/api/") and "{rest:path}" not in r.path}
+    covered = {x for v in assistant_actions.ROUTES.values() for x in v}
+    assert writes - covered - set(assistant_actions.NOT_ACTIONS) == set(), "비서가 못 하는 쓰기 API 가 있습니다"
+    assert covered <= writes and set(assistant_actions.ROUTES) <= set(assistant_actions.NAMES)
+    assert set(assistant_actions.NAMES) - {"open"} == set(assistant_actions.ROUTES)
+    for t in assistant_actions.NAMES:
+        assert t in assistant.SYSTEM, f"AI 에게 알려 주지 않은 할 일: {t}"
+
+
+def test_team_and_skill_delete(fake, client):
+    harness.load()
+    do(fake, {"type": "skill_add", "name": "지울결정", "role": "manager"}, {"type": "team_add", "name": "지울팀", "skills": ["지울결정"]})
+    assert not do(fake, {"type": "skill_delete", "skill": "지울결정"})[0]["ok"]  # 팀에 들어 있음
+    tm = next(a for a in harness.load()["accounts"] if a["name"] == "지울팀")
+    assert do(fake, {"type": "team_promote", "team": "지울팀"})[0]["ok"]
+    bad = do(fake, {"type": "team_delete", "team": "지울팀"})[0]
+    assert not bad["ok"] and "연결" in bad["text"] and harness.account(tm["id"])
+    do(fake, {"type": "team_demote", "team": "지울팀"})
+    assert do(fake, {"type": "team_delete", "team": "지울팀"})[0]["ok"] and not harness.account(tm["id"])
+    assert do(fake, {"type": "skill_delete", "skill": "지울결정"})[0]["ok"] and not ants.get_by_name("지울결정")
+    assert "팀 지움: 지울팀" in log_lines() and "스킬 지움: 지울결정" in log_lines()
+    assert not do(fake, {"type": "team_delete", "team": "없는팀"})[0]["ok"]
+    # 화면에서도 같은 API
+    do(fake, {"type": "skill_add", "name": "화면스킬"})
+    assert client.delete(f"/api/ants/{ants.get_by_name('화면스킬')['id']}").status_code == 200
+    accts = harness.load()["accounts"]
+    for a in accts[1:]:
+        if autotrade.load()["teamFrom"] != a["id"]:
+            assert client.delete(f"/api/harness/{a['id']}").status_code == 200
+    last = harness.load()["accounts"]
+    if len(last) == 1:
+        assert client.delete(f"/api/harness/{last[0]['id']}").status_code == 409  # 하나는 남는다
+
+
+def test_ledger_fx_and_manual_price(fake):
+    assert do(fake, {"type": "ledger_fx", "value": 1450})[0]["ok"] and ledger.load()["fx"]["USD"] == 1450
+    assert not do(fake, {"type": "ledger_fx", "value": 5})[0]["ok"]
+    assert do(fake, {"type": "ledger_price", "asset": "etc", "symbol": "art", "price": 3000})[0]["ok"] and ledger.load()["prices"]["etc:ART"]["price"] == 3000
+
+
+def test_routines(fake):
+    harness.load()
+    x = next(a for a in ants.all_() if a["status"] == "active")
+    m = do(fake, {"type": "routine_add", "skill": x["name"], "name": "아침 정리", "when": {"type": "daily", "time": "07:30"}, "task": "어제 시장 정리"})[0]
+    assert m["ok"], m["text"]
+    rid = x["routines"][-1]["id"]
+    assert not do(fake, {"type": "routine_add", "skill": x["name"], "name": "틀림", "when": {"type": "daily", "time": "25시"}, "task": "x"})[0]["ok"]
+    assert do(fake, {"type": "routine_edit", "skill": x["name"], "id": rid, "enabled": False})[0]["ok"] and x["routines"][-1]["enabled"] is False
+    assert do(fake, {"type": "routine_delete", "skill": x["name"], "id": rid})[0]["ok"] and not any(r["id"] == rid for r in x.get("routines") or [])
+    assert not do(fake, {"type": "routine_run", "skill": x["name"], "id": rid})[0]["ok"]  # 없는 루틴
+    assert not do(fake, {"type": "routine_draft_drop", "skill": x["name"], "feed": "없음"})[0]["ok"]
+
+
+def test_team_limits_graph_note(fake):
+    tm = harness.load()["accounts"][1]
+    assert do(fake, {"type": "team_limits", "team": tm["name"], "limits": {"maxTradesDay": 5}})[0]["ok"] and harness.lim(tm)["maxTradesDay"] == 5
+    ids = [m["id"] for m in harness.team_of(tm)]
+    mgr = next(m for m in harness.team_of(tm) if m["role"] == "manager")
+    other = next(m for m in harness.team_of(tm) if m["role"] != "manager")
+    assert do(fake, {"type": "team_graph", "team": tm["name"], "edges": [{"from": other["name"], "to": mgr["name"], "w": 3}]})[0]["ok"]
+    assert not do(fake, {"type": "team_graph", "team": tm["name"], "edges": [{"from": mgr["name"], "to": other["name"]}]})[0]["ok"]  # 결정자에서 나감
+    assert do(fake, {"type": "team_graph", "team": tm["name"], "reset": True})[0]["ok"] and len(ids) > 1
+    m = do(fake, {"type": "team_note", "team": tm["name"], "text": "이번 주는 현금 비중을 늘려"})[0]
+    assert m["ok"], m["text"]
+    assert not do(fake, {"type": "team_note", "team": tm["name"], "text": " "})[0]["ok"]
+
+
+def test_rule_confirm_queue(fake, kis_on, monkeypatch):
+    monkeypatch.setattr(rules, "pending", {"p1": {"id": "p1", "rule": "u1", "code": "005930", "name": "삼성전자", "kind": "stop", "text": "손절", "price": 70000, "at": time.time(), "until": time.time() + 60}})
+    assert do(fake, {"type": "rule_dismiss", "id": "p1"})[0]["ok"] and "p1" not in rules.pending
+    assert not do(fake, {"type": "rule_go", "id": "없음"})[0]["ok"]
+
+
+def test_bot_team_decide_and_settings_pages(fake, client, kis_on, monkeypatch):
+    tm = harness.load()["accounts"][1]
+    assert do(fake, {"type": "bot_team", "market": "us", "team": tm["name"]})[0]["ok"] and autotrade_us.load()["teamFrom"] == tm["id"]
+    autotrade.load()["mode"] = "live"
+    m = do(fake, {"type": "bot_team", "market": "kr", "team": tm["name"]})[0]
+    assert m["pending"]
+    assert client.post("/api/assistant/run", json={"id": m["pending"], "password": PASSWORD}).json()["ok"] and autotrade.load()["teamFrom"] == tm["id"]
+    autotrade.load()["mode"] = "off"
+    bad = do(fake, {"type": "bot_decide", "market": "kr"})[0]
+    assert not bad["ok"] and "꺼져" in bad["text"]
+    assert do(fake, {"type": "alerts", "movePct": 4})[0]["ok"] and alerts.settings()["movePct"] == 4
+    assert not do(fake, {"type": "alerts", "movePct": 99})[0]["ok"]
+    assert do(fake, {"type": "notify", "quietNight": False})[0]["ok"] and notify.settings()["quietNight"] is False
+    off = do(fake, {"type": "notify", "on": False})[0]
+    assert off["pending"] and notify.settings()["on"]
+    assert client.post("/api/assistant/run", json={"id": off["pending"], "password": PASSWORD}).json()["ok"] and not notify.settings()["on"]
+    lo = do(fake, {"type": "logout_all"})[0]
+    assert lo["pending"]
+    assert client.post("/api/assistant/run", json={"id": lo["pending"], "password": PASSWORD}).json()["ok"]
+    assert client.get("/api/assistant").status_code == 401  # 모든 기기 로그아웃 = 지금 이 창도
+
+
+def test_guard_answer(fake):
+    key = next(iter(guard.QUESTIONS))
+    val = guard.QUESTIONS[key]["options"][0][0]
+    g = do(fake, {"type": "guard", "key": key, "value": val})[0]
+    assert g["ok"], g["text"]
+    assert guard.load()["answers"][key] == val
+    assert not do(fake, {"type": "guard", "key": key, "value": "없는값"})[0]["ok"]

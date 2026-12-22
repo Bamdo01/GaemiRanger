@@ -156,6 +156,17 @@ def teams_of(aid: str) -> list[dict]:
     return [a for a in harness.load()["accounts"] if any(m.get("ant") == aid for m in a.get("team") or [])]
 
 
+def delete(ant: dict) -> None:
+    """스킬 지우기 (2026-12-22 사용자). 팀에 들어 있거나 코드로 넣은 스킬은 지우지 않는다. 잘못되면 ValueError.
+    자동매매 결정 팀에 든 스킬인지는 main.del_ant 가 본다 (이 모듈은 주문 쪽을 가져오지 않는다)"""
+    if teams_of(ant["id"]):
+        raise ValueError("팀에 들어가 있는 스킬은 먼저 팀에서 빼야 지울 수 있습니다: " + ", ".join(a["name"] for a in teams_of(ant["id"])))
+    if ant.get("by") == "개발자":
+        raise ValueError("코드로 넣은 스킬은 지울 수 없습니다. 쉬게 할 수는 있습니다")
+    lst = all_()
+    lst[:] = [x for x in lst if x["id"] != ant["id"]]
+
+
 def set_status(ant: dict, status: str) -> None:
     if status not in ("active", "rest"):
         raise ValueError("상태가 잘못됨")

@@ -55,6 +55,66 @@ NAMES = {
     "limits": "주문 한도 바꾸기",
     "emergency": "비상 정지",
     "open": "화면 이동",
+    # 2026-12-22 사용자: "팀 삭제는 안 되던데" → 사이트의 쓰기 기능을 모두 잇는다 (test_assistant 가 빠진 것을 잡는다)
+    "team_delete": "팀 지우기",
+    "skill_delete": "스킬 지우기",
+    "ledger_fx": "환율 직접 넣기",
+    "ledger_price": "현재가 직접 넣기",
+    "routine_add": "루틴 만들기",
+    "routine_edit": "루틴 고치기",
+    "routine_delete": "루틴 지우기",
+    "routine_run": "루틴 지금 돌리기",
+    "routine_draft_drop": "루틴 초안 버리기",
+    "skill_chat": "스킬에게 말하기",
+    "team_limits": "팀 한도 바꾸기",
+    "team_graph": "팀 연결 바꾸기",
+    "team_note": "팀에 지시 남기기",
+    "team_review": "팀 지금 복기",
+    "hq_run": "운용 본부 지금 실행",
+    "rule_go": "규칙 주문 확인",
+    "rule_dismiss": "규칙 주문 넘기기",
+    "bot_decide": "자동매매 지금 판단",
+    "bot_team": "자동매매 결정 팀 정하기",
+    "alerts": "알림 기준 바꾸기",
+    "alerts_test": "알림 시험 보내기",
+    "notify": "텔레그램 알림 바꾸기",
+    "guard": "자산 지킴이 기준 정하기",
+    "guard_ask": "자산 지킴이 질문 보내기",
+    "logout_all": "모든 기기 로그아웃",
+}
+
+# 사이트의 쓰기 API 마다 비서가 그것을 하는 할 일. 시험이 main.py 의 쓰기 API 와 맞춰 본다 (새 API 가 생기면 여기도)
+ROUTES = {
+    "ledger_account_add": ["POST /api/ledger/accounts"], "ledger_account_rename": ["PUT /api/ledger/accounts/{aid}"], "ledger_account_delete": ["DELETE /api/ledger/accounts/{aid}"],
+    "ledger_record_add": ["POST /api/ledger/records"], "ledger_record_edit": ["PUT /api/ledger/records/{rid}"], "ledger_record_delete": ["DELETE /api/ledger/records/{rid}"],
+    "ledger_fx": ["PUT /api/ledger/fx"], "ledger_price": ["PUT /api/ledger/price"],
+    "skill_add": ["POST /api/ants"], "skill_edit": ["PUT /api/ants/{ant_id}"], "skill_status": ["POST /api/ants/{ant_id}/status"], "skill_delete": ["DELETE /api/ants/{ant_id}"],
+    "skill_chat": ["POST /api/ants/{ant_id}/chat"],
+    "routine_add": ["POST /api/ants/{ant_id}/routines"], "routine_edit": ["PUT /api/ants/{ant_id}/routines/{rid}"], "routine_delete": ["DELETE /api/ants/{ant_id}/routines/{rid}"],
+    "routine_run": ["POST /api/ants/{ant_id}/routines/{rid}/run"], "routine_draft_drop": ["DELETE /api/ants/{ant_id}/feed/{fid}/routine"],
+    "team_add": ["POST /api/harness"], "team_set": ["PUT /api/harness/{aid}/team"], "team_manager": ["PUT /api/harness/{aid}/team"], "team_delete": ["DELETE /api/harness/{aid}"],
+    "team_rename": ["PUT /api/teams/{tid}/name"], "team_limits": ["PUT /api/harness/{aid}/limits"], "team_graph": ["PUT /api/teams/{tid}/graph"], "team_note": ["POST /api/teams/{tid}/notes"],
+    "team_review": ["POST /api/harness/{aid}/review"], "hq_run": ["POST /api/harness/hq/run"],
+    "team_promote": ["POST /api/teams/{tid}/promote"], "team_demote": ["POST /api/teams/{tid}/demote"],
+    "rule_add": ["POST /api/rules"], "rule_state": ["PUT /api/rules/{rid}"], "rule_delete": ["DELETE /api/rules/{rid}"], "rules_halt": ["POST /api/rules/halt"],
+    "rule_go": ["POST /api/rules/pending/{pid}/go"], "rule_dismiss": ["POST /api/rules/pending/{pid}/dismiss"],
+    "order": ["POST /api/orders", "POST /api/us/orders"], "order_modify": ["POST /api/orders/{no}/modify"],
+    "order_cancel": ["POST /api/orders/{no}/cancel", "POST /api/us/orders/{no}/cancel"], "order_cancel_all": ["POST /api/orders/cancel-all"],
+    "bot_mode": ["POST /api/autotrade/mode", "POST /api/autotrade-us/mode"], "bot_halt": ["POST /api/autotrade/halt", "POST /api/autotrade-us/halt"],
+    "bot_resume": ["POST /api/autotrade/resume", "POST /api/autotrade-us/resume"], "bot_flatten": ["POST /api/autotrade/flatten", "POST /api/autotrade-us/flatten"],
+    "bot_limits": ["PUT /api/autotrade/limits", "PUT /api/autotrade-us/limits"], "bot_decide": ["POST /api/autotrade/decide", "POST /api/autotrade-us/decide"],
+    "bot_team": ["PUT /api/autotrade/team", "PUT /api/autotrade-us/team"],
+    "limits": ["PUT /api/settings"], "emergency": ["POST /api/settings/emergency"], "logout_all": ["POST /api/settings/logout-all"],
+    "alerts": ["PUT /api/alerts/settings"], "alerts_test": ["POST /api/alerts/test"], "notify": ["PUT /api/notify"],
+    "guard": ["PUT /api/guard"], "guard_ask": ["POST /api/guard/ask"],
+}
+# 비서가 하지 않는 쓰기 API 와 까닭
+NOT_ACTIONS = {
+    "POST /api/login": "로그인", "POST /api/login/wait": "로그인", "POST /api/login/recovery": "로그인", "POST /api/logout": "로그아웃",
+    "POST /api/ai/chat": "다른 AI 대화 (비서가 직접 답한다)", "POST /api/ants/generate": "초안만 만든다 (비서가 직접 써서 skill_add)",
+    "POST /api/assistant": "비서 자신", "POST /api/assistant/run": "비서 자신", "POST /api/assistant/cancel": "비서 자신",
+    "POST /api/harness/{aid}/enabled": "가짜 거래 (실전만 해서 꺼짐)", "POST /api/harness/{aid}/start": "가짜 거래 (실전만 해서 꺼짐)",
+    "POST /api/harness/{aid}/decide": "가짜 거래 (실전만 해서 꺼짐)", "POST /api/harness/transfer": "가짜 거래 (실전만 해서 꺼짐)",
 }
 
 
@@ -85,8 +145,12 @@ def parse(text: str) -> tuple[str, list[dict], int]:
 
 def needs_password(a: dict) -> bool:
     t = a.get("type")
-    if t in ("limits", "bot_limits", "bot_resume"):
+    if t in ("limits", "bot_limits", "bot_resume", "logout_all"):
         return True
+    if t == "notify":  # 텔레그램 알림 전체 끄기만
+        return a.get("on") is False or str(a.get("on")).lower() in ("false", "off", "끄기")
+    if t == "bot_team":
+        return (autotrade_us if _mk(a) == "us" else autotrade).load()["mode"] == "live"
     if t == "bot_mode":
         return _mode(a) == "live"
     if t == "emergency":
@@ -101,7 +165,7 @@ def label(a: dict) -> str:
     name = NAMES.get(t, t)
     if t == "bot_mode":
         return f"{_mk_name(a)} 자동매매 {'켜기' if _mode(a) == 'live' else '끄기'}"
-    if t in ("bot_halt", "bot_resume", "bot_flatten", "bot_limits"):
+    if t in ("bot_halt", "bot_resume", "bot_flatten", "bot_limits", "bot_decide", "bot_team"):
         return f"{_mk_name(a)} {name}"
     if t == "emergency":
         return f"비상 정지 {'켜기' if _on(a) else '풀기'}"
@@ -389,6 +453,127 @@ async def _do(a: dict, pw: str) -> tuple[str, str]:
         return "비상 정지 켬" if on else "비상 정지 풂", ""
     if t == "open":
         return _open(a)
+    return await _do_more(M, a, pw)
+
+
+async def _do_more(M, a: dict, pw: str) -> tuple[str, str]:
+    t = a["type"]
+    if t == "team_delete":
+        tm = _team(_need(a, "team", "id", what="팀"))
+        M.del_harness(tm["id"])
+        return f"팀 지움: {tm['name']}", ""
+    if t == "skill_delete":
+        x = _skill(_need(a, "skill", "id", what="스킬"))
+        M.del_ant(x["id"])
+        return f"스킬 지움: {x['name']}", ""
+    if t == "ledger_fx":
+        v = _num(a, "value") or _num(a, "usd")
+        await M.put_fx(M.ValueIn(value=v))
+        return f"환율 직접 입력: 1달러 {v:,.2f}원", ""
+    if t == "ledger_price":
+        key = _s(a, "key") or ledger.key_of(str(a.get("asset") or "").lower(), _need(a, "symbol", what="종목").upper())
+        await M.put_price(M.PriceIn(key=key, price=_num(a, "price")))
+        return f"현재가 직접 입력: {key} {_num(a, 'price'):,}", ""
+
+    if t.startswith("routine_"):
+        x = _skill(_need(a, "skill", what="스킬"))
+        if t == "routine_draft_drop":
+            M.drop_routine_draft(x["id"], _need(a, "feed", "id", what="초안 소식 id"))
+            return f"{x['name']} 루틴 초안 버림", ""
+        f = {k: a[k] for k in M.RoutineIn.model_fields if k in a and k != "fromFeed"}
+        if "telegram" in a:
+            f["deliver"] = {"app": True, "telegram": bool(a["telegram"])}
+        if t == "routine_add":
+            r = M.add_routine(x["id"], M.RoutineIn(**f))
+            return f"루틴 만듦: {x['name']} · {r['name']} ({r['text']})", ""
+        rid = _need(a, "id", what="루틴 id")
+        if t == "routine_edit":
+            r = M.put_routine(x["id"], rid, M.RoutineIn(**f))
+            return f"루틴 고침: {x['name']} · {r['name']} ({r['text']}{'' if r.get('enabled', True) else ', 꺼짐'})", ""
+        if t == "routine_delete":
+            M.del_routine(x["id"], rid)
+            return f"루틴 지움: {x['name']} · {rid}", ""
+        r = await M.run_routine(x["id"], rid)
+        run = r.get("run") or {}
+        return f"루틴 돌림: {x['name']} · {r['routine']['name']}" + (f"\n{str(run.get('text') or run.get('error') or '')[:600]}" if run else ""), ""
+    if t == "skill_chat":
+        x = _skill(_need(a, "skill", what="스킬"))
+        r = await M.ant_chat(x["id"], M.AntChat(text=_need(a, "text", what="할 말")))
+        return f"{x['name']}: {str((r.get('reply') or {}).get('text') or '')[:800]}", ""
+
+    if t.startswith("team_"):
+        tm = _team(_need(a, "team", "id", what="팀"))
+        if t == "team_limits":
+            if not isinstance(a.get("limits"), dict) or not a["limits"]:
+                raise Bad("바꿀 한도(limits)를 알려 주세요")
+            r = M.put_harness_limits(tm["id"], M.HarnessLimits(limits=a["limits"]))
+            return f"{tm['name']} 한도 " + (("바꿈: " + ", ".join(r["changes"])) if r["changes"] else "그대로"), ""
+        if t == "team_graph":
+            edges = None if a.get("reset") else a.get("edges")
+            if edges is not None and not isinstance(edges, list):
+                raise Bad("연결(edges)은 목록입니다")
+            if edges:  # 이름으로 준 연결을 id 로
+                edges = [{**e, "from": _skill(str(e.get("from")))["id"], "to": _skill(str(e.get("to")))["id"]} if isinstance(e, dict) else e for e in edges]
+            M.put_team_graph(tm["id"], M.GraphIn(edges=edges))
+            return f"{tm['name']} 연결 " + ("기본으로 되돌림" if edges is None else f"{len(edges)}줄로 바꿈"), ""
+        if t == "team_note":
+            n = await M.post_team_note(tm["id"], M.NoteIn(text=_need(a, "text", what="지시")))
+            reply = (n.get("reply") or {}).get("text") if isinstance(n.get("reply"), dict) else n.get("reply")
+            return f"{tm['name']} 에 지시 남김" + (f"\n결정자: {str(reply)[:600]}" if reply else ""), ""
+        if t == "team_review":
+            M.need_kis()
+            r = await M.harness_review(tm["id"])
+            return f"{tm['name']} 복기함: " + (", ".join(r["reviewed"]) or "복기할 것 없음"), ""
+    if t == "hq_run":
+        M.need_kis()
+        await M.harness_hq_run()
+        return "운용 본부 실행함", ""
+    if t in ("rule_go", "rule_dismiss"):
+        pid = _need(a, "id", what="확인 대기 id")
+        if t == "rule_go":
+            M.need_kis()
+            await M.post_pending_go(pid)
+            return f"규칙 주문 확인: {pid}", ""
+        await M.post_pending_dismiss(pid)
+        return f"규칙 주문 넘김: {pid}", ""
+    if t in ("bot_decide", "bot_team"):
+        us = _mk(a) == "us"
+        if t == "bot_decide":
+            M.need_kis()
+            r = await (M.post_autotrade_us_decide if us else M.post_autotrade_decide)()
+            return f"{_mk_name(a)} 자동매매 판단: {str(r.get('view') or r.get('msg') or '')[:400]}".rstrip(": "), ""
+        tm = _team(_need(a, "team", what="팀"))
+        (M.put_autotrade_us_team if us else M.put_autotrade_team)(M.AutoTeamIn(source=tm["id"], password=pw))
+        return f"{_mk_name(a)} 자동매매 결정 팀: {tm['name']}", ""
+    if t == "alerts":
+        from . import alerts
+
+        cur = alerts.settings()
+        f = {k: a.get(k, cur[k]) for k in alerts.SettingsIn.model_fields}
+        M.put_alert_settings(alerts.SettingsIn(**f))
+        return "알림 기준 바꿈: " + ", ".join(f"{k} {f[k]}" for k in f if f[k] != cur[k]) if any(f[k] != cur[k] for k in f) else "알림 기준 그대로", ""
+    if t == "alerts_test":
+        await M.post_alert_test()
+        return "알림 시험 보냄", ""
+    if t == "notify":
+        f = {k: a[k] for k in ("on", "quietNight", "moveTgPct", "dayTgPct", "cats") if k in a}
+        if "on" in f and not isinstance(f["on"], bool):
+            f["on"] = _on(f)
+        M.put_notify(M.NotifyIn(**f, password=pw))
+        return "텔레그램 알림 바꿈: " + ", ".join(f"{k} {v}" for k, v in f.items()), ""
+    if t == "guard":
+        from . import guard
+
+        M.put_guard(guard.AnswerIn(key=_need(a, "key", what="기준"), value=_need(a, "value", what="값")))
+        return f"자산 지킴이 기준: {guard.QUESTIONS.get(a['key'], {}).get('title', a['key'])} {a['value']}", ""
+    if t == "guard_ask":
+        await M.post_guard_ask()
+        return "자산 지킴이 질문 보냄", ""
+    if t == "logout_all":
+        from fastapi import Response
+
+        M.post_logout_all(M.PasswordIn(password=pw), Response())
+        return "모든 기기 로그아웃", ""
     raise Bad("모르는 할 일입니다")
 
 
